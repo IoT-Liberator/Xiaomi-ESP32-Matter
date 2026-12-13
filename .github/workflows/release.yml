@@ -1,0 +1,87 @@
+name: Build and publish retained-key firmware
+on:
+  push:
+    tags: ['v*.*.*']
+concurrency:
+  group: firmware-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    environment: firmware-release
+    timeout-minutes: 240
+    permissions:
+      contents: write
+    steps:
+      - name: Make room for ESP-IDF, connectedhomeip and build outputs
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf -- /usr/local/lib/android/sdk
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config \
+            bison ccache flex gperf ninja-build libffi-dev libusb-1.0-0-dev \
+            libglib2.0-dev libdbus-1-dev libavahi-client-dev libreadline-dev \
+            clang clang-format llvm libcjson-dev ripgrep
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11.15'
+      - name: Validate tag and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false) | .tag_name' > "$RUNNER_TEMP/published-tags.txt"
+          python3 tools/release-version.py "$GITHUB_REF_NAME" --published-tags "$RUNNER_TEMP/published-tags.txt" >> "$GITHUB_ENV"
+      - name: Host checks
+        run: |
+          ./tools/lint.sh
+          CC=clang CXX=clang++ ./tools/run-host-tests.sh --sanitize --coverage
+      - name: Install pinned SDK
+        run: ./tools/setup-sdk.sh "$RUNNER_TEMP/3h-sdk"
+      - name: Build with retained signing identity
+        shell: bash
+        env:
+          OTA_SIGNING_KEY_PEM: ${{ secrets.OTA_SIGNING_KEY_PEM }}
+          # The public half of the retained MCU key (docs/MCU_UPDATE.md, "Who made the image"):
+          # the image offers only MCU images signed with its private half.
+          MCU_SIGNING_PUBKEY_PEM: ${{ vars.MCU_SIGNING_PUBKEY_PEM }}
+        run: |
+          set -euo pipefail
+          test -n "$OTA_SIGNING_KEY_PEM" || { echo 'Missing retained OTA signing key in firmware-release environment'; exit 1; }
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/3h-release-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$OTA_SIGNING_KEY_PEM" > "$key"
+          unset OTA_SIGNING_KEY_PEM
+          test -n "$MCU_SIGNING_PUBKEY_PEM" || { echo 'Missing MCU_SIGNING_PUBKEY_PEM in firmware-release environment'; exit 1; }
+          printf '%s\n' "$MCU_SIGNING_PUBKEY_PEM" > "$RUNNER_TEMP/mcu-signing-key.pub.pem"
+          export MCU_SIGNING_PUBKEY="$RUNNER_TEMP/mcu-signing-key.pub.pem"
+          # The SDK's export scripts read variables that may be unset, which `set -u` refuses.
+          export ESP_MATTER_PATH="$RUNNER_TEMP/3h-sdk/esp-matter"
+          set +u
+          . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+          . "$RUNNER_TEMP/3h-sdk/esp-matter/export.sh"
+          set -u
+          OTA_SIGNING_KEY="$key" ./tools/build-firmware.sh -DPROJECT_VER="$RELEASE_VERSION" -DPROJECT_VER_NUMBER="$RELEASE_VERSION_NUMBER"
+          python3 tools/verify-firmware.py --key "$key" --tag "$GITHUB_REF_NAME"
+      - name: Attach verified public artifacts
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            build-matter/airpurifier_3h_matter.bin
+            build-matter/airpurifier_3h_matter-ota.bin
+            build-matter/bootloader/bootloader.bin
+            build-matter/partition_table/partition-table.bin
+            build-matter/ota_data_initial.bin
+            build-matter/verification.json
+            build-matter/mcu-signing-key.pub.pem
+            build-matter/source-sha256.json
+            build/host-tests/coverage.txt
+            build/host-tests/rpc-coverage.txt
+            build/host-tests/xiaomi/coverage.txt

@@ -1,0 +1,11 @@
+# The image the end-to-end simulation (sim/e2e/run-emu.sh) runs when it needs to read the firmware's own account of
+# what it does. Same sources as the delivered image; only the logging and the partition table differ. Append it
+# with SDKCONFIG_EXTRA, as for the size measurements (docs/SIZE_BUDGET.md). An image built with it is not a
+# deliverable of this repository: no update test of the ESP32 image can run in it (one application slot).
+CONFIG_THREEH_TEST_LOGGING=y
+# CONFIG_LOG_DEFAULT_LEVEL_ERROR is not set
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# CONFIG_CHIP_LOG_DEFAULT_LEVEL_ERROR is not set
+CONFIG_CHIP_LOG_DEFAULT_LEVEL_PROGRESS=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="sim/e2e/emu/partitions-e2e-test.csv"
+CONFIG_PARTITION_TABLE_FILENAME="sim/e2e/emu/partitions-e2e-test.csv"

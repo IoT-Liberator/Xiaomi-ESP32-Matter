@@ -1,0 +1,16 @@
+# The manufacturer's partition table, as a description of the flash for building and verifying
+# the image. It is never written to a unit: the table already there stays.
+# Figures from a flash dump and a boot log of a stock unit (docs/STORAGE_MAP.md); the subtype of
+# `test` is assumed. This project's uses: nvs = system; the unallocated 0x3f3000-0x3f7fff = Wi-Fi
+# journal, factory record, Xiaomi enrollment (registered at start-up, no entry here);
+# coredump = Matter storage; mimcu = MCU images; minvs = read-only; test = unused.
+# Name, Type, SubType, Offset, Size
+nvs, data, nvs, 0x9000, 0x4000
+otadata, data, ota, 0xd000, 0x2000
+phy_init, data, phy, 0xf000, 0x1000
+miio_fw1, app, ota_0, 0x10000, 0x160000
+miio_fw2, app, ota_1, 0x170000, 0x160000
+test, app, test, 0x2d0000, 0x13000
+mimcu, data, 0xfd, 0x2e3000, 0x100000
+coredump, data, coredump, 0x3e3000, 0x10000
+minvs, data, 0xfe, 0x3f8000, 0x4000

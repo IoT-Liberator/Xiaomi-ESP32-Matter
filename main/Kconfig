@@ -1,0 +1,92 @@
+menu "Xiaomi Bluetooth LE (experimental)"
+
+    config XIAOMI_BLE
+        bool "Share advertising and the NimBLE host with the vendor's FE95 service"
+        default n
+        help
+            Builds main/ble_coordinator.c (docs/XIAOMI_BLE.md): the vendor's FE95 service is
+            registered beside Matter's, and the vendor's advertisement shares the one
+            advertising set with Matter's commissioning advertisement, which always has
+            priority. The service registers and logs in a phone application as the stock
+            firmware does; a registration is admitted only while the unit holds none. After
+            a login, a phone can give a unit without a network its Wi-Fi network, account and
+            region (Wi-Fi provisioning). Off, the image contains none of it and Matter is the
+            only user of Bluetooth LE, as before.
+
+    config XIAOMI_BLE_PRODUCT_ID
+        int "Product number when the MCU gives none (0: never advertise)"
+        depends on XIAOMI_BLE
+        range 0 65535
+        default 0
+        help
+            The MCU gives the product number with `ble_config set` at start; this one is used
+            only until it has. While neither is known the vendor's advertisement is never
+            sent, and only the service is registered.
+
+    config XIAOMI_BLE_BEACON_VERSION
+        int "Version field of the vendor's advertisement"
+        depends on XIAOMI_BLE
+        range 0 15
+        default 3
+        help
+            Four bits of the frame control; 3 on the stock unit.
+
+    config XIAOMI_BLE_BEACON_AUTH_MODE
+        int "Authentication mode field of the vendor's advertisement"
+        depends on XIAOMI_BLE
+        range 0 3
+        default 0
+        help
+            Two bits of the frame control; 0 on the stock unit.
+
+    config XIAOMI_BLE_BEACON_CAPABILITY
+        int "Capability byte of the vendor's advertisement (-1: not sent)"
+        depends on XIAOMI_BLE
+        range -1 255
+        default 29
+        help
+            0x1d on the stock unit. A value with bits 3 and 4 both set is followed by the last
+            two bytes of the Wi-Fi station address, the last first.
+
+endmenu
+
+menu "MCU link"
+
+    config MCU_MIIO_EXT
+        bool "The MCU runs this project's firmware"
+        default n
+        help
+            The MCU link is MIIO in every image. With this option the image also speaks the
+            MIIO extensions of docs/MIIO_EXTENSIONS.md (service 91: pairing code, Auto curves,
+            the panel's commissioning request, the MCU's image report), carries the Auto curve
+            profiles and the MCU updater, and owns the UART through main/mcu_port.c. An MCU that
+            answers the probe with an error stays on plain MIIO. Leave it off for a model that
+            keeps the stock MCU firmware: the image then contains none of this
+            (tools/check-mcu-link-symbols.py).
+
+endmenu
+
+menu "Service lifecycle"
+
+    config SERVICE_PLAN_LOG
+        bool "Print the service plan and the free heap on UART0 when the plan changes"
+        default n
+        help
+            A diagnostic build for docs/SERVICE_LIFECYCLE.md: one line per change of the plan,
+            printed with esp_rom_printf because the image keeps error-level logs only. Off in
+            every release image.
+
+endmenu
+
+menu "Simulation image"
+
+    config THREEH_TEST_LOGGING
+        bool "Keep the log statements of every ESP-IDF component"
+        default n
+        help
+            For the image the end-to-end simulation runs in esp-emu (tools/e2e-test-image.kconfig,
+            sim/e2e/README.md): the top-level CMakeLists.txt then does not
+            compile the components it normally strips of log statements. Never set in a delivered image;
+            the sizes of docs/SIZE_BUDGET.md are for the image without it.
+
+endmenu

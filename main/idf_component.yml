@@ -1,0 +1,5 @@
+dependencies:
+  idf: "==6.0.3"
+  # cJSON left ESP-IDF in v6; the same library from the registry, as esp-matter requires it.
+  espressif/cjson:
+    version: "^1.7.19"

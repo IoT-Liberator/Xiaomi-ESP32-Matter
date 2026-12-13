@@ -1,0 +1,36 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Local boot recovery and station startup completed; does not require IP or Cloud.
+bool wifi_broker_boot_ready(void);
+// A Wi-Fi network is configured.
+bool wifi_broker_network_configured(void);
+// The station is associated with the configured network and has an IPv4 address.
+bool wifi_broker_station_addressed(void);
+// Xiaomi's Wi-Fi set-up over Bluetooth LE (main/xiaomi_ble_net.h), from the NimBLE host: queued
+// for the CHIP task, which copies the candidate and the registration it came with. Admitted only
+// on a unit without a network, a fabric or another transaction in progress.
+struct xiaomi_ble_net_candidate;
+void threeh_wifi_xiaomi_start(const struct xiaomi_ble_net_candidate *candidate,
+                              const uint8_t registration[12]);
+void threeh_wifi_xiaomi_cancel(void);
+// xiaomi_ble_net_status_t of the latest set-up; 6 (idle) before the first.
+uint8_t threeh_wifi_xiaomi_status(void);
+// The Cloud's unbind: forgets the Xiaomi account, the Cloud switch, the BLE registration and the
+// time offset of the committed state; keeps the network, the LAN token and the region. Waits up
+// to 2 s for the CHIP task. False while a transaction is open or when nothing was written.
+bool wifi_broker_forget_account(void);
+#if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
+// CHIP task only. A settled boot snapshot or a commit establishes ownership.
+// A provisional AddNOC alone must never authorize clearing a station.
+void wifi_broker_rvc_fabrics_changed(bool committed, unsigned count);
+// Read under the CHIP stack lock to stop periodic polls while the UART queue drains.
+bool wifi_broker_rvc_restart_pending(void);
+bool rvc_schedule_wifi_restart(void);
+#endif
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,399 @@
+--- a/src/platform/ESP32/ConnectivityManagerImpl_WiFi.cpp
++++ b/src/platform/ESP32/ConnectivityManagerImpl_WiFi.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <platform/CommissionableDataProvider.h>
+ #include <platform/ConnectivityManager.h>
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ 
+ #include <lib/support/CodeUtils.h>
+ #include <lib/support/logging/CHIPLogging.h>
+@@ -348,6 +349,10 @@
+ 
+     // Ensure that ESP station mode is enabled.
+     ReturnErrorOnFailure(Internal::ESP32Utils::EnableStationMode());
++
++    // The application broker owns boot recovery before any reconnect is scheduled.
++    if (threeh_wifi_boot)
++        return threeh_wifi_boot();
+ 
+     // If there is no persistent station provision...
+     if (!IsWiFiStationProvisioned())
+--- a/src/app/clusters/general-commissioning-server/GeneralCommissioningCluster.cpp
++++ b/src/app/clusters/general-commissioning-server/GeneralCommissioningCluster.cpp
+@@ -1,3 +1,4 @@
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ /*
+  *    Copyright (c) 2021-2025 Project CHIP Authors
+  *    All rights reserved.
+@@ -402,6 +403,12 @@
+     MATTER_TRACE_SCOPE("ArmFailSafe", "GeneralCommissioning");
+     auto & failSafeContext = mClusterContext.failSafeContext;
+     Commands::ArmFailSafeResponse::Type response;
++    if (threeh_wifi_can_arm && !threeh_wifi_can_arm())
++    {
++        response.errorCode = CommissioningErrorEnum::kBusyWithOtherAdmin;
++        handler->AddResponse(request.path, response);
++        return std::nullopt;
++    }
+ 
+     ChipLogProgress(FailSafe, "GeneralCommissioning: Received ArmFailSafe (%us)",
+                     static_cast<unsigned>(commandData.expiryLengthSeconds));
+@@ -539,6 +546,14 @@
+         return std::nullopt;
+     }
+ 
++    // The canonical CASE/fabric authentication above must precede this hook.
++    if (threeh_wifi_prepare_complete)
++    {
++        const uint8_t operation = failSafe.AddNocCommandHasBeenInvoked() ? 1 :
++            failSafe.UpdateNocCommandHasBeenInvoked() ? 2 : 3;
++        CheckSuccess(threeh_wifi_prepare_complete(request.GetAccessingFabricIndex(), operation), Failure);
++    }
++
+     // Handle NOC commands
+     if (failSafe.NocCommandHasBeenInvoked())
+     {
+@@ -554,6 +569,9 @@
+         }
+         CheckSuccess(err, Failure);
+     }
++
++    if (threeh_wifi_finalize)
++        CheckSuccess(threeh_wifi_finalize(), Failure);
+ 
+     // Disarm the fail-safe and notify the DeviceControlServer
+     failSafe.DisarmFailSafe();
+--- a/src/credentials/FabricTable.h
++++ b/src/credentials/FabricTable.h
+@@ -502,7 +502,7 @@
+     /**
+      * @brief Clear the commit marker when we are sure we have proceeded with any remaining clean-up
+      */
+-    void ClearCommitMarker();
++    CHIP_ERROR ClearCommitMarker();
+ 
+     // Forget a fabric in memory: doesn't delete any persistent state, just
+     // reverts any pending state (blindly) and then resets the fabric table
+@@ -1156,6 +1156,7 @@
+         }
+         FabricIndex fabricIndex = kUndefinedFabricIndex;
+         bool isAddition         = false;
++        uint64_t brokerGeneration = 0;
+     };
+ 
+     /**
+--- a/src/credentials/FabricTable.cpp
++++ b/src/credentials/FabricTable.cpp
+@@ -1,3 +1,4 @@
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ /*
+  *
+  *    Copyright (c) 2021-2022 Project CHIP Authors
+@@ -1050,15 +1051,13 @@
+         }
+     }
+ 
++    // Partial boot commits may have no loaded FabricInfo but still have stored keys/certs.
++    VerifyOrReturnError(metadataErr == CHIP_NO_ERROR || metadataErr == CHIP_ERROR_PERSISTED_STORAGE_VALUE_NOT_FOUND, metadataErr);
++    ReturnErrorOnFailure(opKeyErr);
++    ReturnErrorOnFailure(opCertsErr);
++    ReturnErrorOnFailure(StoreFabricIndexInfo());
+     if (fabricIsInitialized)
+-    {
+-        // Only return error after trying really hard to remove everything we could
+-        ReturnErrorOnFailure(metadataErr);
+-        ReturnErrorOnFailure(opKeyErr);
+-        ReturnErrorOnFailure(opCertsErr);
+-
+         return CHIP_NO_ERROR;
+-    }
+ 
+     return CHIP_ERROR_NOT_FOUND;
+ }
+@@ -1130,20 +1129,34 @@
+     err = GetCommitMarker(commitMarker);
+     if (err == CHIP_NO_ERROR)
+     {
++        bool preserve = false;
++        if (commitMarker.brokerGeneration)
++        {
++            VerifyOrReturnError(threeh_wifi_recover_marker != nullptr, CHIP_ERROR_INCORRECT_STATE);
++            ReturnErrorOnFailure(threeh_wifi_recover_marker(commitMarker.brokerGeneration, commitMarker.fabricIndex,
++                                                          commitMarker.isAddition, &preserve));
++        }
++        if (preserve)
++        {
++            // Fabric writes preceded the joint durable decision; do not synthesize AddNOC cleanup.
++            VerifyOrReturnError(FindFabricWithIndex(commitMarker.fabricIndex) != nullptr, CHIP_ERROR_INCORRECT_STATE);
++            ReturnErrorOnFailure(ClearCommitMarker());
++            return CHIP_NO_ERROR;
++        }
+         // Found a commit marker! We need to possibly delete a loaded fabric
+         ChipLogError(FabricProvisioning, "Found a FabricTable aborted commit for index 0x%x (isAddition: %d), removing!",
+                      static_cast<unsigned>(commitMarker.fabricIndex), static_cast<int>(commitMarker.isAddition));
+ 
+         mDeletedFabricIndexFromInit = commitMarker.fabricIndex;
+ 
+-        // Can't do better on error. We just have to hope for the best.
+-        (void) Delete(commitMarker.fabricIndex);
++        CHIP_ERROR deletion = Delete(commitMarker.fabricIndex);
++        VerifyOrReturnError(deletion == CHIP_NO_ERROR || deletion == CHIP_ERROR_NOT_FOUND, deletion);
++        ReturnErrorOnFailure(StoreFabricIndexInfo());
+     }
+     else if (err != CHIP_ERROR_PERSISTED_STORAGE_VALUE_NOT_FOUND)
+     {
+-        // Got an error, but somehow value is not missing altogether: inconsistent state but touch nothing.
+-        ChipLogError(FabricProvisioning, "Error loading Table commit marker: %" CHIP_ERROR_FORMAT ", hope for the best!",
+-                     err.Format());
++        // Unknown marker outcome is not permission to reconnect or mutate this fabric.
++        return err;
+     }
+ 
+     return CHIP_NO_ERROR;
+@@ -1466,6 +1479,8 @@
+     ReturnErrorOnFailure(writer.StartContainer(TLV::AnonymousTag(), TLV::kTLVType_Structure, outerType));
+     ReturnErrorOnFailure(writer.Put(kMarkerFabricIndexTag, commitMarker.fabricIndex));
+     ReturnErrorOnFailure(writer.Put(kMarkerIsAdditionTag, commitMarker.isAddition));
++    if (commitMarker.brokerGeneration)
++        ReturnErrorOnFailure(writer.Put(TLV::ContextTag(2), commitMarker.brokerGeneration));
+     ReturnErrorOnFailure(writer.EndContainer(outerType));
+ 
+     const auto markerContextTLVLength = writer.GetLengthWritten();
+@@ -1496,15 +1511,32 @@
+     ReturnErrorOnFailure(reader.Next(kMarkerIsAdditionTag));
+     ReturnErrorOnFailure(reader.Get(outCommitMarker.isAddition));
+ 
+-    // Don't try to exit container: we got all we needed. This allows us to
+-    // avoid erroring-out on newer versions.
+-
+-    return CHIP_NO_ERROR;
+-}
+-
+-void FabricTable::ClearCommitMarker()
+-{
+-    TEMPORARY_RETURN_IGNORED mStorage->SyncDeleteKeyValue(DefaultStorageKeyAllocator::FabricTableCommitMarkerKey().KeyName());
++    // A joint receipt must match the exact transaction; legacy markers have no tag 2.
++    CHIP_ERROR next = reader.Next();
++    if (next == CHIP_NO_ERROR)
++    {
++        VerifyOrReturnError(reader.GetTag() == TLV::ContextTag(2), CHIP_ERROR_INVALID_TLV_TAG);
++        ReturnErrorOnFailure(reader.Get(outCommitMarker.brokerGeneration));
++        VerifyOrReturnError(outCommitMarker.brokerGeneration != 0, CHIP_ERROR_INVALID_ARGUMENT);
++        next = reader.Next();
++    }
++    VerifyOrReturnError(next == CHIP_END_OF_TLV, CHIP_ERROR_INVALID_TLV_ELEMENT);
++    ReturnErrorOnFailure(reader.ExitContainer(containerType));
++    ReturnErrorOnFailure(reader.VerifyEndOfContainer());
++
++    return CHIP_NO_ERROR;
++}
++
++CHIP_ERROR FabricTable::ClearCommitMarker()
++{
++    const auto keyName = DefaultStorageKeyAllocator::FabricTableCommitMarkerKey();
++    const char * key = keyName.KeyName();
++    CHIP_ERROR error = mStorage->SyncDeleteKeyValue(key);
++    VerifyOrReturnError(error == CHIP_NO_ERROR || error == CHIP_ERROR_PERSISTED_STORAGE_VALUE_NOT_FOUND, error);
++    uint8_t value[CommitMarkerContextTLVMaxSize()];
++    uint16_t size = sizeof(value);
++    error = mStorage->SyncGetKeyValue(key, value, size);
++    return error == CHIP_ERROR_PERSISTED_STORAGE_VALUE_NOT_FOUND ? CHIP_NO_ERROR : CHIP_ERROR_PERSISTED_STORAGE_FAILED;
+ }
+ 
+ bool FabricTable::HasOperationalKeyForFabric(FabricIndex fabricIndex) const
+@@ -1949,11 +1981,15 @@
+     }
+ 
+     // ==== Start of actual commit transaction after pre-flight checks ====
+-    CHIP_ERROR stickyError  = StoreCommitMarker(CommitMarker{ fabricIndexBeingCommitted, isAdding });
+-    bool failedCommitMarker = (stickyError != CHIP_NO_ERROR);
+-    if (failedCommitMarker)
+-    {
+-        ChipLogError(FabricProvisioning, "Failed to store commit marker, may be inconsistent if reboot happens during fail-safe!");
++    CommitMarker marker{ fabricIndexBeingCommitted, isAdding };
++    if (threeh_wifi_generation)
++        marker.brokerGeneration = threeh_wifi_generation(fabricIndexBeingCommitted, isAdding);
++    CHIP_ERROR stickyError = StoreCommitMarker(marker);
++    if (stickyError != CHIP_NO_ERROR)
++    {
++        if (marker.brokerGeneration && threeh_wifi_storage_fault)
++            threeh_wifi_storage_fault();
++        return stickyError; // Never mutate fabric state without the recovery marker.
+     }
+ 
+     {
+@@ -2061,6 +2097,9 @@
+     mFabricIndexWithPendingState = kUndefinedFabricIndex;
+     mPendingFabric.Reset();
+ 
++    if (marker.brokerGeneration && stickyError != CHIP_NO_ERROR && threeh_wifi_storage_fault)
++        threeh_wifi_storage_fault(); // Recover prepared receipt before event-loop cleanup can run.
++
+     if (stickyError != CHIP_NO_ERROR)
+     {
+         // Blow-away everything if we got past any storage, even on Update: system state is broken
+@@ -2071,12 +2110,23 @@
+     }
+     else
+     {
++        if (marker.brokerGeneration)
++        {
++            VerifyOrReturnError(threeh_wifi_decide != nullptr, CHIP_ERROR_INCORRECT_STATE);
++            ReturnErrorOnFailure(threeh_wifi_decide(marker.brokerGeneration, fabricIndexBeingCommitted, isAdding));
++        }
+         TEMPORARY_RETURN_IGNORED NotifyFabricCommitted(fabricIndexBeingCommitted);
+     }
+ 
+     // Clear commit marker no matter what: if we got here, there was no reboot and previous clean-ups
+     // did their job.
+-    ClearCommitMarker();
++    CHIP_ERROR clearError = ClearCommitMarker();
++    if (clearError != CHIP_NO_ERROR)
++    {
++        if (marker.brokerGeneration && threeh_wifi_storage_fault)
++            threeh_wifi_storage_fault();
++        return clearError;
++    }
+ 
+     return stickyError;
+ }
+--- a/src/app/server/Server.cpp
++++ b/src/app/server/Server.cpp
+@@ -1,3 +1,4 @@
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ /*
+  *
+  *    Copyright (c) 2021 Project CHIP Authors
+@@ -668,7 +669,10 @@
+                     Server * server = reinterpret_cast<Server *>(arg);
+                     VerifyOrReturn(server != nullptr);
+ 
+-                    server->GetFabricTable().ClearCommitMarker();
++                    CHIP_ERROR clearError = server->GetFabricTable().ClearCommitMarker();
++                    if (clearError != CHIP_NO_ERROR && threeh_wifi_storage_fault)
++                        threeh_wifi_storage_fault();
++                    VerifyOrReturn(clearError == CHIP_NO_ERROR);
+                     ChipLogProgress(AppServer, "Cleared FabricTable pending commit marker");
+                 },
+                 reinterpret_cast<intptr_t>(this));
+--- /dev/null
++++ b/src/platform/ESP32/ThreeHWiFiHooks.h
+@@ -0,0 +1,17 @@
++#pragma once
++// Application-specific, pinned ESP32 broker integration. Absent hooks retain the vendor driver.
++#include <lib/core/CHIPError.h>
++#include <cstdint>
++extern "C" {
++bool threeh_wifi_can_arm() __attribute__((weak));
++void threeh_wifi_factory_reset() __attribute__((weak));
++CHIP_ERROR threeh_wifi_boot() __attribute__((weak));
++CHIP_ERROR threeh_wifi_prepare_complete(uint8_t, uint8_t) __attribute__((weak));
++uint64_t threeh_wifi_generation(uint8_t, bool) __attribute__((weak));
++CHIP_ERROR threeh_wifi_decide(uint64_t, uint8_t, bool) __attribute__((weak));
++CHIP_ERROR threeh_wifi_recover_marker(uint64_t, uint8_t, bool, bool *) __attribute__((weak));
++CHIP_ERROR threeh_wifi_finalize() __attribute__((weak));
++void threeh_wifi_storage_fault() __attribute__((weak));
++// Matter storage: may one more fabric be added (false) or a fabric be updated (true)?
++bool threeh_store_admit_fabric(bool) __attribute__((weak));
++}
+--- a/src/app/FailSafeContext.cpp
++++ b/src/app/FailSafeContext.cpp
+@@ -19,6 +19,7 @@
+  *    @file
+  *          Provides the implementation of the FailSafeContext object.
+  */
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ #include "FailSafeContext.h"
+ #include <app/icd/server/ICDServerConfig.h>
+ #if CHIP_CONFIG_ENABLE_ICD_SERVER
+@@ -97,10 +98,12 @@
+ 
+     if (status != CHIP_NO_ERROR)
+     {
++        if (threeh_wifi_storage_fault) threeh_wifi_storage_fault();
+         ChipLogError(FailSafe, "Failed to post fail-safe timer expired: %" CHIP_ERROR_FORMAT, status.Format());
+     }
+ 
+-    TEMPORARY_RETURN_IGNORED PlatformMgr().ScheduleWork(HandleDisarmFailSafe, reinterpret_cast<intptr_t>(this));
++    CHIP_ERROR scheduled = PlatformMgr().ScheduleWork(HandleDisarmFailSafe, reinterpret_cast<intptr_t>(this));
++    if (scheduled != CHIP_NO_ERROR && threeh_wifi_storage_fault) threeh_wifi_storage_fault();
+ }
+ 
+ CHIP_ERROR FailSafeContext::ArmFailSafe(FabricIndex accessingFabricIndex, System::Clock::Seconds16 expiryLengthSeconds)
+--- a/src/app/clusters/operational-credentials-server/OperationalCredentialsCluster.cpp
++++ b/src/app/clusters/operational-credentials-server/OperationalCredentialsCluster.cpp
+@@ -1,3 +1,4 @@
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ /*
+  *
+  *    Copyright (c) 2021-2025 Project CHIP Authors
+@@ -472,6 +473,10 @@
+     }
+ #endif // CHIP_DEVICE_CONFIG_ENABLE_JOINT_FABRIC
+ 
++    // No fabric is added to a store that could not hold it and what it will write later.
++    VerifyOrExit(!threeh_store_admit_fabric || threeh_store_admit_fabric(false),
++                 nocResponse = NodeOperationalCertStatusEnum::kTableFull);
++
+     err = fabricTable.AddNewPendingFabricWithOperationalKeystore(NOCValue, ICACValue.ValueOr(ByteSpan{}), adminVendorId,
+                                                                  &newFabricIndex);
+     VerifyOrExit(err == CHIP_NO_ERROR, nocResponse = ConvertToNOCResponseStatus(err));
+@@ -617,6 +622,9 @@
+     VerifyOrExit(fabricInfo != nullptr, nocResponse = ConvertToNOCResponseStatus(CHIP_ERROR_INSUFFICIENT_PRIVILEGE));
+     fabricIndex = fabricInfo->GetFabricIndex();
+ 
++    // A commit that runs out of space deletes the fabric being updated: refuse before it starts.
++    VerifyOrExit(!threeh_store_admit_fabric || threeh_store_admit_fabric(true), errorStatus = Status::ResourceExhausted);
++
+     err = fabricTable.UpdatePendingFabricWithOperationalKeystore(fabricIndex, NOCValue, ICACValue.ValueOr(ByteSpan{}));
+     VerifyOrExit(err == CHIP_NO_ERROR, nocResponse = ConvertToNOCResponseStatus(err));
+ 
+@@ -1097,6 +1105,7 @@
+         CHIP_ERROR err = cluster->mOpCredsContext.fabricTable.Delete(fabricIndex);
+         if (err != CHIP_NO_ERROR)
+         {
++            if (err != CHIP_ERROR_NOT_FOUND && threeh_wifi_storage_fault) threeh_wifi_storage_fault();
+             ChipLogError(Zcl, "OpCreds: failed to delete fabric at index %u: %" CHIP_ERROR_FORMAT, fabricIndex, err.Format());
+         }
+     }
+--- a/src/platform/ESP32/ConfigurationManagerImpl.cpp
++++ b/src/platform/ESP32/ConfigurationManagerImpl.cpp
+@@ -1,3 +1,4 @@
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ /*
+  *
+  *    Copyright (c) 2020 Project CHIP Authors
+@@ -474,6 +475,7 @@
+     }
+ #endif // CHIP_DEVICE_CONFIG_ENABLE_WIFI
+ 
++    if (threeh_wifi_factory_reset) threeh_wifi_factory_reset();
+     ChipLogProgress(DeviceLayer, "Performing factory reset");
+ 
+     // Erase all values in the chip-config NVS namespace.
+--- a/src/app/clusters/administrator-commissioning-server/AdministratorCommissioningLogic.cpp
++++ b/src/app/clusters/administrator-commissioning-server/AdministratorCommissioningLogic.cpp
+@@ -1,3 +1,4 @@
++#include <platform/ESP32/ThreeHWiFiHooks.h>
+ /*
+  *    Copyright (c) 2025 Project CHIP Authors
+  *
+@@ -53,6 +54,8 @@
+     VerifyOrReturnError(failSafeContext.IsFailSafeFullyDisarmed(), ClusterStatusCode::ClusterSpecificFailure(StatusCode::kBusy));
+ 
+     VerifyOrReturnError(!commissionMgr.IsCommissioningWindowOpen(), ClusterStatusCode::ClusterSpecificFailure(StatusCode::kBusy));
++    VerifyOrReturnError(!threeh_store_admit_fabric || threeh_store_admit_fabric(false),
++                        ClusterStatusCode::ClusterSpecificFailure(StatusCode::kBusy));
+     VerifyOrReturnError(iterations >= kSpake2p_Min_PBKDF_Iterations,
+                         ClusterStatusCode::ClusterSpecificFailure(StatusCode::kPAKEParameterError));
+     VerifyOrReturnError(iterations <= kSpake2p_Max_PBKDF_Iterations,
+@@ -92,6 +95,8 @@
+ 
+     VerifyOrReturnError(!commissionMgr.IsCommissioningWindowOpen(), ClusterStatusCode::ClusterSpecificFailure(StatusCode::kBusy));
+     VerifyOrReturnError(failSafeContext.IsFailSafeFullyDisarmed(), ClusterStatusCode::ClusterSpecificFailure(StatusCode::kBusy));
++    VerifyOrReturnError(!threeh_store_admit_fabric || threeh_store_admit_fabric(false),
++                        ClusterStatusCode::ClusterSpecificFailure(StatusCode::kBusy));
+     VerifyOrReturnError(commissioningTimeout <= commissionMgr.MaxCommissioningTimeout(), Status::InvalidCommand);
+     VerifyOrReturnError(commissioningTimeout >= commissionMgr.MinCommissioningTimeout(), Status::InvalidCommand);
+     VerifyOrReturnError(commissionMgr.OpenBasicCommissioningWindowForAdministratorCommissioningCluster(

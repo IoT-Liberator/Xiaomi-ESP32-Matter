@@ -1,0 +1,71 @@
+{
+  "connectedhomeip": [
+    {
+      "path": "src/platform/ESP32/ConnectivityManagerImpl_WiFi.cpp",
+      "before_sha256": "ad83fb1561751884e4d15020fb2a83fc7db9ade6d7baadac8f2c16b4b8b3c30a",
+      "after_sha256": "09eb11d560e83fc48b84c5cf7a1751ec9688aa2522b2fd783c9c6a7344d4a0d0"
+    },
+    {
+      "path": "src/app/clusters/general-commissioning-server/GeneralCommissioningCluster.cpp",
+      "before_sha256": "4b1b753ae83c2899c09c440fffa185aef330dbd9bc59e2393ea6ad865c5da36f",
+      "after_sha256": "9fa552697148000b3fcba11374ffe7814f16e1dba1fd4c98b4227283590feb48"
+    },
+    {
+      "path": "src/credentials/FabricTable.h",
+      "before_sha256": "44611d9b31bad51f00742b410c72ccafc7ef70e6b74d043d7760486133f298b2",
+      "after_sha256": "0a7ba1ccad159607b95004bef5facf139050898da34c5b6df5b6831529be0956"
+    },
+    {
+      "path": "src/credentials/FabricTable.cpp",
+      "before_sha256": "4ef28af5492d6cc5702b680609acee93191ae7ce894327217d6ce80dde2582ab",
+      "after_sha256": "635f4ab03be264c8ff0b69be1a46dbb1357d6c22fac59f3be34c1add0c027c99"
+    },
+    {
+      "path": "src/app/server/Server.cpp",
+      "before_sha256": "368f66d7c3450081b856a19b19f1e0072d79e04332a11b20ae14cdf1bbe251a8",
+      "after_sha256": "876a045c640a25e6cb5cb542b04e99c3a119aea3ab9f9aea4b27023a64a2afa4"
+    },
+    {
+      "path": "src/platform/ESP32/ThreeHWiFiHooks.h",
+      "before_sha256": null,
+      "after_sha256": "01c9e0d27a93203245abae55f7ea92ea65c18231b5a10fdeeaa05eb729d74dff"
+    },
+    {
+      "path": "src/app/FailSafeContext.cpp",
+      "before_sha256": "f2d7d1bee921921b25c00909def9149bc81166386c8c31b860bbe31f930e99de",
+      "after_sha256": "e44f365707076e0d2a6663b4019ff7c56fdb7d8ff9c174f5f831d74371b28a50"
+    },
+    {
+      "path": "src/app/clusters/operational-credentials-server/OperationalCredentialsCluster.cpp",
+      "before_sha256": "317f4a58f059f543bee63f3e1fe94a4c318590a734d8815b756764a74362ec7a",
+      "after_sha256": "d5007cde0269354389c10d4f2c33e64ebd5b72eac20117cee30945c65eca2bdf"
+    },
+    {
+      "path": "src/platform/ESP32/ConfigurationManagerImpl.cpp",
+      "before_sha256": "a838e4d2cd62f5508d4c6a2af41bfcacd1fd75067d2247d802783eb10d97644d",
+      "after_sha256": "57b35804472b956ee937bec372a0efbaa0f322f75371c26525e86899fbc0e664"
+    },
+    {
+      "path": "src/app/clusters/administrator-commissioning-server/AdministratorCommissioningLogic.cpp",
+      "before_sha256": "7487c3bb289ae0417573a576c1133499e9fcca2c5a53c001259382ee8f2694e3",
+      "after_sha256": "7499a2f03e616e6579c22224b6bebdd9e11f38c49344ed858ddcf2eaa9a747f6"
+    }
+  ],
+  "esp_matter": [
+    {
+      "path": "components/esp_matter/CMakeLists.txt",
+      "before_sha256": "ed02812dd80b3e24d6bbd58110040108cb554f6760f6d88d7f3dea8bd4dc3e63",
+      "after_sha256": "37c1365f8c5e330ddb4bc367dbc051dbc573fa933ca306a54655a5f898e74d7f"
+    },
+    {
+      "path": "components/esp_matter/zap_common/zap-generated/gen_config.h",
+      "before_sha256": "f57587b9f55fb7b495564baeac68c5988c3f14a4b7b4bf970676770b92ef8a84",
+      "after_sha256": "d59240db2f5fe5edef5bf6e690b1c25589d08df30de398d12f0bfb3ff804f9ca"
+    },
+    {
+      "path": "components/esp_matter/esp_matter_core.cpp",
+      "before_sha256": "701d687e29924a67d325ade12ea447baafce5faa2ae7e56452da29f80103646a",
+      "after_sha256": "385951933480fc2a2e631f889f1d4da050e94bfe1036e864f2cd7c60abb57216"
+    }
+  ]
+}

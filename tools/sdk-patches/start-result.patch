@@ -1,0 +1,42 @@
+--- a/components/esp_matter/esp_matter_core.cpp
++++ b/components/esp_matter/esp_matter_core.cpp
+@@ -164,6 +164,9 @@
+ }
+ } /* lock */
+ 
++// Whether the server and the endpoints started (tools/sdk-patches/start-result.patch).
++static esp_err_t s_chip_init_result = ESP_ERR_INVALID_STATE;
++
+ #ifdef CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER
+ static void deinit_ble_if_commissioned(intptr_t unused)
+ {
+@@ -221,6 +224,7 @@
+         ESP_LOGE(TAG, "Failed to add fabric delegate, err:%" CHIP_ERROR_FORMAT, ret.Format());
+     }
+     ret = chip::Server::GetInstance().Init(initParams);
++    s_chip_init_result = ret == CHIP_NO_ERROR ? ESP_OK : ESP_FAIL;
+     if (ret != CHIP_NO_ERROR) {
+         ESP_LOGE(TAG, "Failed to init server instance, err:%" CHIP_ERROR_FORMAT, ret.Format());
+     }
+@@ -228,6 +232,7 @@
+ #ifdef CONFIG_ESP_MATTER_ENABLE_DATA_MODEL
+     if (endpoint::enable_all() != ESP_OK) {
+         ESP_LOGE(TAG, "Enable all endpoints failure");
++        s_chip_init_result = ESP_FAIL;
+     }
+ #endif // CONFIG_ESP_MATTER_ENABLE_DATA_MODEL
+ #if CHIP_CONFIG_ENABLE_ICD_SERVER
+@@ -359,6 +364,13 @@
+     return esp_matter_started;
+ }
+ 
++// start() goes on when the server or an endpoint fails to start, as it always did; the application
++// reads here whether they did. ESP_ERR_INVALID_STATE until the start has run.
++esp_err_t chip_init_result()
++{
++    return s_chip_init_result;
++}
++
+ esp_err_t set_server_init_params(chip::CommonCaseDeviceServerInitParams *server_init_params)
+ {
+     VerifyOrReturnError(!esp_matter_started, ESP_ERR_INVALID_STATE, ESP_LOGE(TAG, "esp_matter has started"));

@@ -1,0 +1,46 @@
+menu "Time synchronization (SNTP)"
+
+config APP_SNTP_DHCP4_ENABLE
+    bool "Use SNTP servers from DHCPv4"
+    default y
+    help
+        Enable SNTP server provisioning from DHCPv4 when available.
+
+config APP_SNTP_DHCP6_ENABLE
+    bool "Use SNTP servers from DHCPv6"
+    default y
+    help
+        Enable SNTP server provisioning from DHCPv6 when available.
+
+config APP_SNTP_DHCP_TIMEOUT_MS
+    int "DHCPv6 SNTP discovery timeout (ms)"
+    default 15000
+    help
+        Time to wait for DHCPv6 servers on IPv6-only links with DHCPv6 NTP support.
+        DHCPv4 supplies servers before the address event and has no wait.
+
+config APP_SNTP_FALLBACK_SERVER_1
+    string "Fallback SNTP server #1"
+    default "pool.ntp.org"
+    help
+        Fallback NTP server used when DHCP servers are missing.
+
+config APP_SNTP_FALLBACK_SERVER_2
+    string "Fallback SNTP server #2"
+    default "time.google.com"
+    help
+        Optional fallback server used if #1 is unavailable.
+
+config APP_SNTP_FALLBACK_SERVER_3
+    string "Fallback SNTP server #3"
+    default "time.cloudflare.com"
+    help
+        Optional fallback server used if #1/#2 are unavailable.
+
+config APP_SNTP_SMOOTH_SYNC
+    bool "Enable SNTP smooth synchronization"
+    default y
+    help
+        Apply smooth time adjustments when synchronizing via SNTP.
+
+endmenu

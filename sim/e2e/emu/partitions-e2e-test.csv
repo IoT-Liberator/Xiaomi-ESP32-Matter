@@ -1,0 +1,13 @@
+# The partition table of the simulation's verbose test image (tools/e2e-test-image.kconfig), never written to a
+# unit. It is the stock table (partitions-stock.csv) with the two application slots made one: the image with every
+# log statement of every component does not fit a slot of 0x160000 bytes. Every other partition keeps its offset.
+# A unit running it has no second slot, so it cannot show an update of the ESP32 image or its roll-back; the
+# simulation's tests of those use the image of the delivered configuration.
+# Name, Type, SubType, Offset, Size
+nvs, data, nvs, 0x9000, 0x4000
+otadata, data, ota, 0xd000, 0x2000
+phy_init, data, phy, 0xf000, 0x1000
+miio_fw1, app, ota_0, 0x10000, 0x2c0000
+mimcu, data, 0xfd, 0x2e3000, 0x100000
+coredump, data, coredump, 0x3e3000, 0x10000
+minvs, data, 0xfe, 0x3f8000, 0x4000

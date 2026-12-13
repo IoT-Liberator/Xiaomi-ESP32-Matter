@@ -1,0 +1,13 @@
+{
+  "esp_idf": {
+    "version": "v6.0.3",
+    "commit": "76f5dedd9950a3012fee8fb7d5586df21fc67802"
+  },
+  "esp_matter": {
+    "branch": "release/v1.6.1",
+    "commit": "ce699aebe332df35bda1c656aa9f8d3c65d940d8"
+  },
+  "connectedhomeip": {
+    "commit": "0998b87db7aeed765852b778e79cb7d2afb1f909"
+  }
+}

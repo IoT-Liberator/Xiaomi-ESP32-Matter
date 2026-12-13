@@ -1,0 +1,53 @@
+diff --git a/components/esp_matter/CMakeLists.txt b/components/esp_matter/CMakeLists.txt
+index 65a4d94..ec614fe 100644
+--- a/components/esp_matter/CMakeLists.txt
++++ b/components/esp_matter/CMakeLists.txt
+@@ -35,9 +35,13 @@ if (CONFIG_ESP_MATTER_ENABLE_MATTER_SERVER)
+             endif()
+         endforeach()
+ 
+-        list(APPEND SRC_DIRS_LIST "${MATTER_SDK_PATH}/src/app/clusters/on-off-server/codegen"
+-                                  "${MATTER_SDK_PATH}/src/app/clusters/level-control/codegen"
+-                                  "${MATTER_SDK_PATH}/src/app/clusters/color-control-server/codegen")
++        list(APPEND SRC_DIRS_LIST "${MATTER_SDK_PATH}/src/app/clusters/on-off-server/codegen")
++        if (CONFIG_SUPPORT_LEVEL_CONTROL_CLUSTER)
++            list(APPEND SRC_DIRS_LIST "${MATTER_SDK_PATH}/src/app/clusters/level-control/codegen")
++        endif()
++        if (CONFIG_SUPPORT_COLOR_CONTROL_CLUSTER)
++            list(APPEND SRC_DIRS_LIST "${MATTER_SDK_PATH}/src/app/clusters/color-control-server/codegen")
++        endif()
+ 
+         get_supported_esp_matter_cluster_dirs(ESP_MATTER_CLUSTER_DIRS_LIST)
+         list(APPEND SRC_DIRS_LIST ${ESP_MATTER_CLUSTER_DIRS_LIST})
+diff --git a/components/esp_matter/zap_common/zap-generated/gen_config.h b/components/esp_matter/zap_common/zap-generated/gen_config.h
+index 5d6eb84..087c6fe 100644
+--- a/components/esp_matter/zap_common/zap-generated/gen_config.h
++++ b/components/esp_matter/zap_common/zap-generated/gen_config.h
+@@ -148,18 +148,27 @@
+ /* Cluster specific macros which are generic */
+ #define MATTER_DM_PLUGIN_ON_OFF                              // used in level control
+ 
++// As ZAP generates them: a plugin macro exists only where the cluster is part of the build
++// (CONFIG_SUPPORT_*_CLUSTER). The on/off, mode select, groups and level control servers compile
++// their coupling to these clusters under the macros.
++#ifdef CONFIG_SUPPORT_LEVEL_CONTROL_CLUSTER
+ #define MATTER_DM_PLUGIN_LEVEL_CONTROL
+ #define MATTER_DM_PLUGIN_LEVEL_CONTROL_MAXIMUM_LEVEL 254     // used in level control
+ #define MATTER_DM_PLUGIN_LEVEL_CONTROL_MINIMUM_LEVEL 0       // used in level control
+ #define MATTER_DM_PLUGIN_LEVEL_CONTROL_RATE 0                // used in level control
++#endif
+ 
++#ifdef CONFIG_SUPPORT_COLOR_CONTROL_CLUSTER
+ #define MATTER_DM_PLUGIN_COLOR_CONTROL_SERVER_XY             // used in color control
+ #define MATTER_DM_PLUGIN_COLOR_CONTROL_SERVER_TEMP           // used in color control
+ #define MATTER_DM_PLUGIN_COLOR_CONTROL_SERVER_HSV            // used in color control
++#endif
+ 
+ #define MATTER_DM_PLUGIN_GROUPS_SERVER                       // used in scenes, util
+ 
++#ifdef CONFIG_SUPPORT_SCENES_CLUSTER
+ #define MATTER_DM_PLUGIN_SCENES_MANAGEMENT                   // used in groups, level control, on off
++#endif
+ 
+ #define MATTER_DM_PLUGIN_IAS_ZONE_SERVER_ZONE_TYPE 541       // used in ias zone server
+ 

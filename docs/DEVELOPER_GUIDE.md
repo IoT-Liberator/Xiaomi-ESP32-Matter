@@ -1,0 +1,13 @@
+# Developer guide
+
+Use the build commands in [README](../README.md). The exact ESP-IDF 6.0.3 / ESP-Matter 1.6.1 / connectedhomeip revisions are enforced by `sdk-versions.json`. `dependencies.lock` fixes managed component versions.
+
+The implementation boundaries, endpoint table, request/readback behavior, migration layout and SDK-specific hooks are documented in [SDK integration](SDK_INTEGRATION.md). UART wire evidence is in [stock contract](STOCK_UART_CONTRACT.md) and [remaining protocol gaps](STOCK_UART_GAPS.md).
+
+Run `tools/lint.sh` and `CC=clang tools/run-host-tests.sh --sanitize --coverage`. Host coverage includes the pure-C parser, MB3 mapping and Matter conversion/snapshot module. C++ Matter registration and OTA hooks are compiled against the real SDK and independently reviewed; they are not host-executed. The Matter side ran on real 3H units, commissioned with Apple Home (2026-12-11).
+
+The build helper compiles a source mirror in a marked directory without spaces and exports public artifacts to `build-matter`. It does not modify the original dump, flash hardware or write eFuses. SDK configuration is regenerated from defaults, avoiding accidental reuse of the previous UART-only prototype configuration.
+
+The image has a size budget, enforced by `tools/verify-firmware.py`; read [SIZE_BUDGET.md](SIZE_BUDGET.md) before changing `sdkconfig.defaults`. Three rules follow from it. The C library formatter has no 64-bit integer conversions: use `main/decimal64.h`, and expect `tools/check-printf-formats.py` (part of the host tests) to reject `%llu`, `%zu`, `PRIu64` and their relatives. Only error-level log lines are compiled, and only for the application, the Matter stack, `esp_system` and `esp-tls`. Every line of `sdkconfig.defaults` must be the effective value of the build: `tools/check-sdkconfig.py` fails the build on a misspelt or overridden option.
+
+No source outside `main/storage_map.c` names a partition, looks one up or initialises NVS on one: ask `main/storage_map.h` for the label, and read [STORAGE_MAP.md](STORAGE_MAP.md) first. `tools/check-storage-access.py` (part of the host tests) enforces it and rejects every call that writes or erases flash by partition or address. The image is built for one partition layout, the manufacturer's table, which is never rewritten on a unit; `tools/nvs_sizing.py` is where the cost of a change of storage use is counted in NVS entries. Every `nvs_set_*` call of the image goes through `main/matter_store_gate.c`; a new record in Matter's partition is refusable unless `main/matter_store_rule.c` classes it otherwise, and a new must-succeed record has to be added to the reserve there and in the model.
