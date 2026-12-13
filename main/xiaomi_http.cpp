@@ -47,12 +47,13 @@ bool XiaomiHttp::expired() const { return now_us() >= deadline; }
 #endif
 bool XiaomiHttp::wait(bool writing) {
   int64_t remaining = deadline - now_us();
-  if (remaining <= 0 || fd < 0 || fd >= FD_SETSIZE)
+  if (remaining <= 0 || fd < 0 || fd >= FD_SETSIZE) {
 #if XIAOMI_HTTP_DIAGNOSTICS
     return fail(remaining <= 0 ? "deadline" : "invalid fd");
 #else
     return false;
 #endif
+  }
   // Allow a stalled MJSTG1 body to make progress on the existing TCP connection.
   // Connecting and parsing the headers still use the original inactivity limit.
 #if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
