@@ -1,0 +1,185 @@
+name: End-to-end simulation with the real ESP32 image
+# sim/e2e/README.md describes the two source trees and the application image. Espressif’s esp-emu
+# runs the firmware image of this repository, Renode runs the MCU firmware and the stand-in bootloader. The
+# 3H job builds a dedicated image. Run it by hand or on a matching pull request with `final-validation`.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'CMakeLists.txt'
+      - 'components/**'
+      - 'dependencies.lock'
+      - 'main/**'
+      - 'products/zhimi.airpurifier.mb3/**'
+      - 'mcu-revision.txt'
+      - 'sim/e2e/**'
+      - 'partitions-*.csv'
+      - 'sdkconfig.defaults'
+      - 'sdk-*.json'
+      - 'tools/*sdk*.py'
+      - 'tools/sdk-patches/**'
+      - 'tools/setup-sdk.sh'
+      - 'tools/nvs_page_fix.cmake'
+      - 'tools/e2e-test-image.kconfig'
+      - 'tools/build-firmware.sh'
+      - 'tools/build-evidence.py'
+      - 'tools/product_catalog.py'
+      - 'tools/storage_layout.py'
+      - 'tools/release-version.py'
+      - 'tools/release_policy.py'
+      - 'tools/miio_lan.py'
+      - 'tools/mcu_signature.py'
+      - 'tools/sign-mcu-image.py'
+      - '.github/workflows/e2e-emu.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: e2e-emu-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  MCU_ROOT: ${{ github.workspace }}/.mcu
+  RENODE_VERSION: '1.16.1'
+  # SHA-256 of renode-1.16.1.linux-portable.tar.gz as published on the Renode GitHub release (recorded 2026-11-12).
+  RENODE_SHA256: '1a532d4b5b82de0dd154970c401e0c7b0e498d17304b2cecc007e306c8f9617c'
+  # Espressif's emulator, pinned by version and by the SHA-256 of the archive of the release's SHA256SUMS (read on
+  # 2026-12-08). Never `esp-emu update`, never a script piped into a shell. The cosim bus client (wire.py) comes
+  # from the source of the same tag, whose commit is checked.
+  ESP_EMU_VERSION: '1.5.0'
+  ESP_EMU_SHA256: '6913e0dca08023ed0e298499a05ef05518feecfca8c6812ca93ebd9fe5adb9c9'
+  ESP_EMU_SOURCE_COMMIT: '6279ab4acf75f5c0d7d557f7c2d88b40c4a9b283'
+  XTASK_LOCKED: '1'
+jobs:
+  emu:
+    name: 3H ESP32 firmware in esp-emu with the simulated MCU
+    # Runs on a pull request only with the label; a start by hand always runs.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'final-validation')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Make room for ESP-IDF, connectedhomeip and build outputs
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf -- /usr/local/lib/android/sdk
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config \
+            bison ccache flex gperf ninja-build libffi-dev libusb-1.0-0-dev \
+            libglib2.0-dev libdbus-1-dev libavahi-client-dev libreadline-dev \
+            libslirp0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the MCU revision
+        id: mcu
+        run: echo "revision=$(cat mcu-revision.txt)" >> "$GITHUB_OUTPUT"
+      - name: Check out the Rust workspace and Renode fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.MCU_REPOSITORY || 'IoT-Liberator/Xiaomi-STM32-Embassy' }}
+          ref: ${{ steps.mcu.outputs.revision }}
+          path: .mcu
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11.15'
+      - name: Install simulation dependencies
+        run: |
+          python3 -m pip install --require-hashes --no-deps \
+            -r .mcu/sim/renode/requirements.txt -r .mcu/sim/stock-bootloader/requirements.txt -r sim/e2e/emu/requirements.txt
+      - name: Test the esp-emu fixtures
+        run: python3 -m unittest discover -s sim/e2e/emu
+      - name: Select the MCU workspace toolchain (the stand-in images are built with it too)
+        run: |
+          (cd "$MCU_ROOT/mcu" && (rustup show active-toolchain || rustup toolchain install))
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$MCU_ROOT/mcu/rust-toolchain.toml")
+          test -n "$channel"
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .mcu/mcu
+            .mcu/sim/standin
+          key: e2e-emu
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: flip-link@0.1.12
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: renode-cache
+        with:
+          path: ${{ runner.temp }}/renode
+          key: renode-${{ env.RENODE_VERSION }}-${{ env.RENODE_SHA256 }}-${{ runner.os }}
+      - name: Install Renode
+        if: steps.renode-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/renode"
+          curl -fsSL -o "$RUNNER_TEMP/renode.tar.gz" "https://github.com/renode/renode/releases/download/v${RENODE_VERSION}/renode-${RENODE_VERSION}.linux-portable.tar.gz"
+          echo "${RENODE_SHA256}  $RUNNER_TEMP/renode.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/renode.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/renode"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: emu-cache
+        with:
+          path: ${{ runner.temp }}/esp-emu
+          key: esp-emu-${{ env.ESP_EMU_VERSION }}-${{ env.ESP_EMU_SHA256 }}-${{ env.ESP_EMU_SOURCE_COMMIT }}-${{ runner.os }}
+      - name: Install esp-emu (pinned, checked before anything from it is unpacked or run)
+        if: steps.emu-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/esp-emu/bin" "$RUNNER_TEMP/esp-emu/source"
+          archive="esp-emu-${ESP_EMU_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/espressif/esp-emulator/releases/download/v${ESP_EMU_VERSION}/$archive"
+          echo "${ESP_EMU_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" --strip-components=1 -C "$RUNNER_TEMP/esp-emu/bin"
+          # Only the cosim client of the tagged source is used; the commit is checked.
+          git clone --quiet --depth 1 --branch "v${ESP_EMU_VERSION}" https://github.com/espressif/esp-emulator "$RUNNER_TEMP/esp-emu/source"
+          test "$(git -C "$RUNNER_TEMP/esp-emu/source" rev-parse HEAD)" = "$ESP_EMU_SOURCE_COMMIT"
+      - name: Install pinned SDK pair
+        # Pigweed exports its own venv to later Actions steps. The build sources
+        # the SDK below, while pytest and Renode need the simulation Python.
+        run: env -u GITHUB_PATH -u GITHUB_ENV ./tools/setup-sdk.sh "$RUNNER_TEMP/3h-sdk"
+      - name: Build the verbose single-slot 3H image with temporary test keys
+        shell: bash
+        env:
+          ESP_MATTER_PATH: ${{ runner.temp }}/3h-sdk/esp-matter
+          MCU_MODEL: zhimi.airpurifier.mb3
+          MCU_SIGNING_PUBKEY: ${{ runner.temp }}/keys/mcu.pub.pem
+          OTA_SIGNING_KEY: ${{ runner.temp }}/keys/ota.pem
+          SDKCONFIG_EXTRA: ${{ github.workspace }}/tools/e2e-test-image.kconfig
+          MATTER_BUILD_OUT: ${{ runner.temp }}/esp-verbose
+          MATTER_BUILD_STAGE: ${{ runner.temp }}/3h-stage-verbose
+        run: |
+          unset GITHUB_PATH GITHUB_ENV
+          . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+          . "$ESP_MATTER_PATH/export.sh"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$RUNNER_TEMP/keys/mcu.pem"
+          openssl pkey -in "$RUNNER_TEMP/keys/mcu.pem" -pubout -out "$MCU_SIGNING_PUBKEY"
+          espsecure.py generate_signing_key --version 1 "$OTA_SIGNING_KEY"
+          ./tools/build-firmware.sh
+      - name: Stand-in bootloader against the stock bootloader's tests
+        working-directory: .mcu/sim/stock-bootloader
+        run: |
+          (cd ../standin && cargo build --release --locked)
+          python -m pytest -q -rs tests/test_standin.py
+        env:
+          AP3H_EVIDENCE_SEARCH: '0'
+          AP3H_STANDIN_DIR: ${{ env.MCU_ROOT }}/sim/standin/target/thumbv7em-none-eabihf/release
+      - name: Scenarios on the simulation's image (verbose logs; both directions of the MCU update, power cuts, refused image)
+        run: CC=clang ./sim/e2e/run-emu.sh
+        env:
+          RENODE_TEST: ${{ runner.temp }}/renode/renode-test
+          ESP_EMU: ${{ runner.temp }}/esp-emu/bin/esp-emu
+          ESP_EMU_COSIM: ${{ runner.temp }}/esp-emu/source/tools/cosim_tcp
+          ESP_BUILD: ${{ runner.temp }}/esp-verbose
+          E2E_KEYS: ${{ runner.temp }}/keys
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-emu-results
+          # Logs only: the unit's flash image and eFuse file are fixtures, but they are not published.
+          path: |
+            build/e2e-emu/results/*.html
+            build/e2e-emu/results/*.xml
+            build/e2e-emu/results/*.log

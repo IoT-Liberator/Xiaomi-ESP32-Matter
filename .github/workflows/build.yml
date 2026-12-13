@@ -1,0 +1,142 @@
+name: ESP32 Matter build and host tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ab_kconfig:
+        description: >-
+          A/B size measurement (docs/SIZE_BUDGET.md): Kconfig assignments, separated by spaces, for
+          one extra build of the 3H image (MIIO extensions). Its sizes are reported; it is not verified as firmware.
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  # A newer push supersedes a pull request run; runs on main are kept.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Make room for ESP-IDF, connectedhomeip and build outputs
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf -- /usr/local/lib/android/sdk
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config \
+            bison ccache flex gperf ninja-build libffi-dev libusb-1.0-0-dev \
+            libglib2.0-dev libdbus-1-dev libavahi-client-dev libreadline-dev \
+            clang clang-format llvm libcjson-dev ripgrep
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11.15'
+      - name: Host checks
+        run: |
+          ./tools/lint.sh
+          CC=clang CXX=clang++ ./tools/run-host-tests.sh --sanitize --coverage
+      - name: Install pinned SDK pair
+        run: ./tools/setup-sdk.sh "$RUNNER_TEMP/3h-sdk"
+      - name: Check the NVS sizing model against the pinned ESP-IDF
+        # Host build of the library's own NVS sources over a partition in memory
+        # (docs/STORAGE_MAP.md); needs the SDK checkout, not its tools.
+        run: ./tools/nvs-host-check.sh "$RUNNER_TEMP/3h-sdk/esp-idf"
+      - name: Check the common attestation chain against the pinned SDK
+        # Every image presents one test chain for all units (docs/FACTORY_DATA.md): the committed
+        # constants must be exactly what the tool derives from the SDK's own files, and that chain
+        # must verify up to the SDK's test authority.
+        run: |
+          python3 tools/gen-common-attestation.py --sdk "$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip" --check
+          THREEH_CHIP_SDK="$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip" \
+            python3 -m unittest discover -s tests -p "common_attestation_test.py"
+      - name: Check the composition of endpoints 6 to 12 against the pinned data model
+        # The table the 3H image checks after the start (main/matter_autocurve_composition.h)
+        # must be what CHIP's data model requires (docs/AUTO_CURVE.md, "Safe mode").
+        run: |
+          THREEH_CHIP_SDK="$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip" \
+            python3 -m unittest discover -s tests -p "autocurve_composition_test.py"
+      - name: Build and verify signed development firmware
+        shell: bash
+        run: |
+          export ESP_MATTER_PATH="$RUNNER_TEMP/3h-sdk/esp-matter"
+          . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+          . "$ESP_MATTER_PATH/export.sh"
+          umask 077
+          espsecure.py generate_signing_key --version 1 ota-signing-key.pem
+          # The image trusts the public half of a P-256 key drawn for this run; its private half
+          # signs nothing here and is deleted at once (docs/MCU_UPDATE.md, "Who made the image").
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$RUNNER_TEMP/mcu-signing-key.pem"
+          openssl pkey -in "$RUNNER_TEMP/mcu-signing-key.pem" -pubout -out mcu-signing-key.pub.pem
+          rm -f "$RUNNER_TEMP/mcu-signing-key.pem"
+          # The one image of the 3H (zhimi.airpurifier.mb3): MIIO with the service-91 extensions to the
+          # MCU, the MCU updater, the Auto curve endpoints. Its stage is reused by the builds below.
+          MATTER_BUILD_STAGE="$RUNNER_TEMP/3h-stage" ./tools/build-firmware.sh
+          python3 tools/verify-firmware.py
+          python3 tools/product_catalog.py kconfig zhimi.airpurifier.mb3 > "$RUNNER_TEMP/3h.kconfig"
+          python3 tools/check-sdkconfig.py build-matter/sdkconfig.validated sdkconfig.defaults "$RUNNER_TEMP/3h.kconfig"
+          grep -x 'CONFIG_MCU_MIIO_EXT=y' build-matter/sdkconfig.validated
+          # The vendor's Bluetooth LE side is in the 3H image (docs/DECISIONS.md, 2026-12-11).
+          grep -x 'CONFIG_XIAOMI_BLE=y' build-matter/sdkconfig.validated
+          python3 tools/check-mcu-link-symbols.py zhimi.airpurifier.mb3 build-matter/airpurifier_3h_matter.map
+          cat build-matter/size.txt build-matter/chip-build-flags.txt
+          head -n 60 build-matter/size-components.txt
+      - name: A/B size measurement
+        if: github.event_name == 'workflow_dispatch' && inputs.ab_kconfig != ''
+        # A measurement beside the image above: its failure does not change its result.
+        continue-on-error: true
+        shell: bash
+        env:
+          AB_KCONFIG: ${{ inputs.ab_kconfig }}
+        run: |
+          export ESP_MATTER_PATH="$RUNNER_TEMP/3h-sdk/esp-matter"
+          . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+          . "$ESP_MATTER_PATH/export.sh"
+          umask 077
+          # One assignment per line; the build stage is reused, so only what the options change is
+          # compiled again.
+          printf '%s\n' "$AB_KCONFIG" | tr -s '[:space:]' '\n' > "$RUNNER_TEMP/3h-ab.kconfig"
+          SDKCONFIG_EXTRA="$RUNNER_TEMP/3h-ab.kconfig" \
+            MATTER_BUILD_STAGE="$RUNNER_TEMP/3h-stage" MATTER_BUILD_OUT="$RUNNER_TEMP/3h-ab-out" \
+            ./tools/build-firmware.sh
+          python3 tools/check-sdkconfig.py "$RUNNER_TEMP/3h-ab-out/sdkconfig.validated" "$RUNNER_TEMP/3h-ab.kconfig"
+          cat "$RUNNER_TEMP/3h-ab.kconfig" "$RUNNER_TEMP/3h-ab-out/size.txt"
+          mkdir -p build-matter/ab
+          cp "$RUNNER_TEMP/3h-ab.kconfig" build-matter/ab/variant.kconfig
+          for file in size.txt size-components.txt sdkconfig.validated airpurifier_3h_matter.map; do
+            cp "$RUNNER_TEMP/3h-ab-out/$file" build-matter/ab/
+          done
+      - name: Upload public test artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: development-firmware-ephemeral-signing-key
+          path: |
+            build-matter/airpurifier_3h_matter.bin
+            build-matter/airpurifier_3h_matter-ota.bin
+            build-matter/bootloader/bootloader.bin
+            build-matter/partition_table/partition-table.bin
+            build-matter/verification.json
+            build-matter/mcu-signing-key.pub.pem
+            build/host-tests/coverage.txt
+            build/host-tests/rpc-coverage.txt
+            build/host-tests/xiaomi/coverage.txt
+      - name: Upload size evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: size-evidence
+          path: |
+            build-matter/verification.json
+            build-matter/size.txt
+            build-matter/size-components.txt
+            build-matter/sdkconfig.validated
+            build-matter/chip-build-flags.txt
+            build-matter/stack-usage.txt
+            build-matter/airpurifier_3h_matter.map
+            build-matter/ab/

@@ -1,0 +1,13 @@
+#pragma once
+#ifndef MIOT_HOST_TEST
+#error "Synthetic stock fixture is for host tests only"
+#endif
+#include "rvc_stock.h"
+
+// Preserve the production image length. Substitute only the expected digest
+// in the host build of boot_health.c. For offsets n in range(1232656), hash
+// the bytes (0xe9 ^ n ^ (n >> 8) ^ (n >> 16)) & 255 with SHA-256.
+static const uint8_t synthetic_stock_sha256[32] = {
+    0x15, 0xc3, 0xca, 0x0b, 0x12, 0xf1, 0x0e, 0xd1, 0xa8, 0x34, 0x92, 0xbd, 0xdb, 0xf1, 0x15, 0xcd,
+    0xcf, 0x43, 0x5c, 0x77, 0x6b, 0x71, 0x25, 0xf8, 0x90, 0x91, 0x62, 0xd2, 0x28, 0x2f, 0x26, 0x4a};
+#define rvc_stock_sha256 synthetic_stock_sha256

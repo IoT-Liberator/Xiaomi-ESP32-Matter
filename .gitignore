@@ -1,0 +1,32 @@
+build/
+build-*/
+sdkconfig
+sdkconfig.old
+robot/sdkconfig.lab
+robot/sdkconfig.lab.old
+managed_components/
+
+# Per-device provisioning and private signing material
+*.pem
+provisioning/
+sdkconfig.local
+sdkconfig.matter
+sdkconfig.matter.old
+__pycache__/
+
+# Generated LLVM host-test coverage profiles
+*.profraw
+*.profdata
+sim/renode/results/
+sim/**/log.html
+sim/**/report.html
+sim/**/robot_output.xml
+sim/**/*.log
+
+# Private evidence bundle (WP-0.1): never commit, never publish
+.evidence/
+# Private derived analysis artefacts (listings, traces): never commit, never publish
+.evidence-derived/
+
+# External controller checkout used only by integration CI
+/.mcu/

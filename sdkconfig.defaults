@@ -1,0 +1,381 @@
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+
+#enable BT
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+
+# Advertise the Air Purifier type and a per-unit name during commissioning.
+# GAP has room for a short prefix and the public four-digit discriminator.
+CONFIG_CHIP_PROJECT_CONFIG="main/purifier_discovery.h"
+CONFIG_ENABLE_COMMISSIONABLE_DEVICE_TYPE=y
+CONFIG_DEVICE_TYPE=45
+CONFIG_BLE_DEVICE_NAME_PREFIX="Mi 3H-"
+
+#disable BT connection reattempt
+CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT=n
+
+#enable lwip ipv6 autoconfig
+CONFIG_LWIP_IPV6_AUTOCONFIG=y
+
+# The manufacturer's partition table, which stays on the unit: the file describes the flash for
+# building and verifying (docs/STORAGE_MAP.md). tools/verify-firmware.py checks these lines and
+# the storage assignment further down against tools/storage_layout.py.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_FILENAME="partitions-stock.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x8000
+
+# Enable chip shell
+CONFIG_ENABLE_CHIP_SHELL=n
+
+
+#enable lwIP route hooks
+CONFIG_LWIP_HOOK_IP6_ROUTE_DEFAULT=y
+CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT=y
+
+# Endpoints 0 to 5
+CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=6
+
+# Button
+
+# disable softap by default
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+
+# Enable OTA Requestor
+CONFIG_ENABLE_OTA_REQUESTOR=y
+
+# Eight fabrics (docs/STORAGE_MAP.md, docs/SIZE_BUDGET.md). connectedhomeip sizes its fabric
+# table, secure sessions, subscriptions, read handlers, resumption caches, binding table and
+# DNS-SD responders from this one value.
+CONFIG_MAX_FABRICS=8
+# IPv6 addresses per interface: one unique local address per fabric and the link-local address
+# (MAX_FABRICS + 1).
+CONFIG_LWIP_IPV6_NUM_ADDRESSES=9
+# Group key sets per fabric, the IPK included: 3, as the reserve of Matter storage was computed
+# (tools/nvs_sizing.py). connectedhomeip's ESP32 Kconfig default became 4 with ESP-IDF 6.
+CONFIG_MAX_GROUP_KEYS_PER_FABRIC=3
+
+# Exclude unused clusters to optimize flash and memory usage
+CONFIG_SUPPORT_ACCOUNT_LOGIN_CLUSTER=n
+CONFIG_SUPPORT_ACTIVATED_CARBON_FILTER_MONITORING_CLUSTER=n
+CONFIG_SUPPORT_AIR_QUALITY_CLUSTER=y
+CONFIG_SUPPORT_APPLICATION_BASIC_CLUSTER=n
+CONFIG_SUPPORT_APPLICATION_LAUNCHER_CLUSTER=n
+CONFIG_SUPPORT_AUDIO_OUTPUT_CLUSTER=n
+CONFIG_SUPPORT_BOOLEAN_STATE_CONFIGURATION_CLUSTER=n
+CONFIG_SUPPORT_BRIDGED_DEVICE_BASIC_INFORMATION_CLUSTER=n
+CONFIG_SUPPORT_CAMERA_AV_SETTINGS_USER_LEVEL_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_CARBON_DIOXIDE_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_CARBON_MONOXIDE_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_CHANNEL_CLUSTER=n
+CONFIG_SUPPORT_CHIME_CLUSTER=n
+CONFIG_SUPPORT_CLOSURE_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_CLOSURE_DIMENSION_CLUSTER=n
+CONFIG_SUPPORT_COMMISSIONER_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_CONTENT_LAUNCHER_CLUSTER=n
+CONFIG_SUPPORT_CONTENT_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_CONTENT_APP_OBSERVER_CLUSTER=n
+CONFIG_SUPPORT_DEVICE_ENERGY_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_DEVICE_ENERGY_MANAGEMENT_MODE_CLUSTER=n
+CONFIG_SUPPORT_DIAGNOSTIC_LOGS_CLUSTER=n
+CONFIG_SUPPORT_DISHWASHER_ALARM_CLUSTER=n
+CONFIG_SUPPORT_DISHWASHER_MODE_CLUSTER=n
+CONFIG_SUPPORT_MICROWAVE_OVEN_MODE_CLUSTER=n
+CONFIG_SUPPORT_DOOR_LOCK_CLUSTER=n
+CONFIG_SUPPORT_ECOSYSTEM_INFORMATION_CLUSTER=n
+CONFIG_SUPPORT_ELECTRICAL_ENERGY_MEASUREMENT_CLUSTER=y
+CONFIG_SUPPORT_ELECTRICAL_POWER_MEASUREMENT_CLUSTER=y
+CONFIG_SUPPORT_ENERGY_EVSE_CLUSTER=n
+CONFIG_SUPPORT_ENERGY_EVSE_MODE_CLUSTER=n
+CONFIG_SUPPORT_ENERGY_PREFERENCE_CLUSTER=n
+CONFIG_SUPPORT_FAN_CONTROL_CLUSTER=y
+CONFIG_SUPPORT_FAULT_INJECTION_CLUSTER=n
+CONFIG_SUPPORT_FIXED_LABEL_CLUSTER=n
+CONFIG_SUPPORT_FORMALDEHYDE_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_HEPA_FILTER_MONITORING_CLUSTER=y
+CONFIG_SUPPORT_ICD_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_KEYPAD_INPUT_CLUSTER=n
+CONFIG_SUPPORT_LAUNDRY_WASHER_MODE_CLUSTER=n
+CONFIG_SUPPORT_LOCALIZATION_CONFIGURATION_CLUSTER=n
+CONFIG_SUPPORT_LOW_POWER_CLUSTER=n
+CONFIG_SUPPORT_MEDIA_INPUT_CLUSTER=n
+CONFIG_SUPPORT_MEDIA_PLAYBACK_CLUSTER=n
+CONFIG_SUPPORT_MICROWAVE_OVEN_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_MESSAGES_CLUSTER=n
+CONFIG_SUPPORT_MODE_SELECT_CLUSTER=y
+CONFIG_SUPPORT_NITROGEN_DIOXIDE_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_SAMPLE_MEI_CLUSTER=n
+CONFIG_SUPPORT_OCCUPANCY_SENSING_CLUSTER=n
+CONFIG_SUPPORT_POWER_TOPOLOGY_CLUSTER=y
+CONFIG_SUPPORT_OPERATIONAL_STATE_CLUSTER=y
+CONFIG_SUPPORT_OPERATIONAL_STATE_OVEN_CLUSTER=n
+CONFIG_SUPPORT_OPERATIONAL_STATE_RVC_CLUSTER=n
+CONFIG_SUPPORT_OVEN_MODE_CLUSTER=n
+CONFIG_SUPPORT_OZONE_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_PM10_CONCENTRATION_MEASUREMENT_CLUSTER=y
+CONFIG_SUPPORT_PM1_CONCENTRATION_MEASUREMENT_CLUSTER=y
+CONFIG_SUPPORT_PM2_5_CONCENTRATION_MEASUREMENT_CLUSTER=y
+CONFIG_SUPPORT_POWER_SOURCE_CLUSTER=n
+CONFIG_SUPPORT_POWER_SOURCE_CONFIGURATION_CLUSTER=n
+CONFIG_SUPPORT_PUMP_CONFIGURATION_AND_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_RADON_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_REFRIGERATOR_ALARM_CLUSTER=n
+CONFIG_SUPPORT_REFRIGERATOR_AND_TEMPERATURE_CONTROLLED_CABINET_MODE_CLUSTER=n
+CONFIG_SUPPORT_RVC_CLEAN_MODE_CLUSTER=n
+CONFIG_SUPPORT_RVC_RUN_MODE_CLUSTER=n
+CONFIG_SUPPORT_SERVICE_AREA_CLUSTER=n
+CONFIG_SUPPORT_SMOKE_CO_ALARM_CLUSTER=n
+CONFIG_SUPPORT_SOFTWARE_DIAGNOSTICS_CLUSTER=n
+CONFIG_SUPPORT_SWITCH_CLUSTER=n
+CONFIG_SUPPORT_TARGET_NAVIGATOR_CLUSTER=n
+CONFIG_SUPPORT_TEMPERATURE_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_THERMOSTAT_CLUSTER=n
+CONFIG_SUPPORT_THERMOSTAT_USER_INTERFACE_CONFIGURATION_CLUSTER=n
+CONFIG_SUPPORT_TIME_FORMAT_LOCALIZATION_CLUSTER=n
+CONFIG_SUPPORT_TIME_SYNCHRONIZATION_CLUSTER=y
+CONFIG_SUPPORT_TIMER_CLUSTER=n
+CONFIG_SUPPORT_TVOC_CONCENTRATION_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_UNIT_TESTING_CLUSTER=n
+CONFIG_SUPPORT_USER_LABEL_CLUSTER=n
+CONFIG_SUPPORT_VALVE_CONFIGURATION_AND_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_WAKE_ON_LAN_CLUSTER=n
+CONFIG_SUPPORT_LAUNDRY_WASHER_CONTROLS_CLUSTER=n
+CONFIG_SUPPORT_LAUNDRY_DRYER_CONTROLS_CLUSTER=n
+CONFIG_SUPPORT_WIFI_NETWORK_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_WINDOW_COVERING_CLUSTER=n
+CONFIG_SUPPORT_WATER_HEATER_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_WATER_HEATER_MODE_CLUSTER=n
+CONFIG_SUPPORT_ELECTRICAL_GRID_CONDITIONS_CLUSTER=n
+CONFIG_SUPPORT_COMMODITY_PRICE_CLUSTER=n
+CONFIG_SUPPORT_METER_IDENTIFICATION_CLUSTER=n
+CONFIG_SUPPORT_UNIT_LOCALIZATION_CLUSTER=n
+CONFIG_SUPPORT_COMMODITY_METERING_CLUSTER=n
+CONFIG_SUPPORT_COMMODITY_TARIFF_CLUSTER=n
+CONFIG_SUPPORT_PUSH_AV_STREAM_TRANSPORT_CLUSTER=n
+
+# disable groupcast cluster until verified
+CONFIG_SUPPORT_GROUPCAST_CLUSTER=n
+# Xiaomi MB3: classic ESP32, single core, 4 MiB; no eFuse programming.
+CONFIG_IDF_TARGET="esp32"
+CONFIG_FREERTOS_UNICORE=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions-stock.csv"
+CONFIG_LWIP_SNTP_MAX_SERVERS=3
+CONFIG_LWIP_DHCP_GET_NTP_SRV=y
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+# Commissioning data and instance information come from the factory namespace, where the unit
+# draws its own record at its first start. The attestation is the common test chain compiled into
+# the image, not a per-device one (docs/FACTORY_DATA.md).
+CONFIG_ENABLE_ESP32_FACTORY_DATA_PROVIDER=y
+CONFIG_CUSTOM_DAC_PROVIDER=y
+CONFIG_FACTORY_COMMISSIONABLE_DATA_PROVIDER=y
+CONFIG_FACTORY_DEVICE_INSTANCE_INFO_PROVIDER=y
+# The factory record is in the device record range (`devrec`, registered at start-up outside the
+# table); Matter's own storage is in `coredump`.
+CONFIG_CHIP_FACTORY_NAMESPACE_PARTITION_LABEL="devrec"
+CONFIG_CHIP_CONFIG_NAMESPACE_PARTITION_LABEL="coredump"
+CONFIG_CHIP_COUNTERS_NAMESPACE_PARTITION_LABEL="coredump"
+CONFIG_CHIP_KVS_NAMESPACE_PARTITION_LABEL="coredump"
+CONFIG_ESP_MATTER_NVS_PART_NAME="coredump"
+# A core dump written to flash would land in that partition and destroy Matter's storage.
+CONFIG_ESP_COREDUMP_ENABLE_TO_NONE=y
+# Signature verification on OTA, with no secure-boot/eFuse transition.
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_ECDSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_ON_BOOT_NO_SECURE_BOOT=n
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="ota-signing-key.pem"
+# The bootloader on a unit is the manufacturer's, and the application confirms or gives up a
+# new image itself (docs/BOOT_HEALTH.md). This option makes the image's updaters mark a new
+# image for a bootloader that tracks first boots, should the one on the unit be such a one.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_CHIP_OTA_IMAGE_BUILD=y
+
+CONFIG_ENABLE_ESP32_DEVICE_INSTANCE_INFO_PROVIDER=y
+CONFIG_ENABLE_TEST_SETUP_PARAMS=n
+
+CONFIG_DEVICE_VENDOR_ID=0xFFF2
+CONFIG_DEVICE_PRODUCT_ID=0x8001
+
+# Retain NimBLE for physical commissioning windows after initial pairing.
+CONFIG_USE_BLE_ONLY_FOR_COMMISSIONING=n
+
+# ---- Size and memory configuration: every line is accounted for in docs/SIZE_BUDGET.md ----
+# tools/check-sdkconfig.py fails the build when a line here is not the effective value.
+
+# C library: picolibc, the default of ESP-IDF 6; newlib with its size-reduced printf measured
+# 8,956 bytes more. The firmware still formats no 64-bit integer (main/decimal64.h,
+# tools/check-printf-formats.py).
+CONFIG_LIBC_PICOLIBC=y
+
+# Diagnostics kept on purpose: error-level log lines of this application, of the Matter stack, of
+# the Wi-Fi library and of the ESP-IDF components esp_system and esp-tls. The top-level
+# CMakeLists.txt compiles every other ESP-IDF component without log statements.
+CONFIG_LOG_DEFAULT_LEVEL_ERROR=y
+CONFIG_LOG_TAG_LEVEL_IMPL_NONE=y
+CONFIG_LOG_DYNAMIC_LEVEL_CONTROL=n
+CONFIG_CHIP_LOG_DEFAULT_LEVEL_ERROR=y
+CONFIG_CHIP_LOG_FILTERING=n
+CONFIG_CHIP_CONFIG_IM_PRETTY_PRINT=n
+# A panic restarts the unit without a register dump or backtrace on UART0 (owner's decision of
+# 2026-12-08, docs/DECISIONS.md): the 1.8 KB keep the image with the vendor's Bluetooth LE side
+# in its slot. BootReason and RebootCount of General Diagnostics still show a crash remotely.
+CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y
+# A base MAC whose eFuse CRC fails is used as it is, as the stock firmware uses it (owner's decision
+# of 2026-12-09, docs/DECISIONS.md). Without this the radio start aborts on such a unit and neither
+# Wi-Fi nor Bluetooth LE ever runs; a stock unit was found with this CRC wrong. No eFuse is written.
+# The start still checks the CRC itself and never shows it as valid (docs/UPDATE_PROGRESS.md, 52).
+CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR=y
+# Failed assertions and checks still abort into that restart; their file, line and expression
+# strings are left out.
+# The table of ESP-IDF error names stays: the Matter platform layer prints causes with it.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+CONFIG_COMPILER_OPTIMIZATION_CHECKS_SILENT=y
+
+# Wi-Fi station: WPA2, WPA3-SAE (with hash-to-element) and protected management frames stay.
+# Not used: SAE-PK, opportunistic wireless encryption, enterprise (802.1X) authentication.
+CONFIG_ESP_WIFI_ENABLE_SAE_PK=n
+CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+# No access point is ever started, so no DHCP server is needed.
+CONFIG_LWIP_DHCPS=n
+
+# Bluetooth LE: the device is a connectable peripheral with a GATT server (Matter commissioning).
+# It never scans or initiates connections. Matter secures its session above GATT and uses no
+# link-layer pairing or bonding, so the security manager is not linked.
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=n
+CONFIG_BT_NIMBLE_PRINT_ERR_NAME=n
+CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR=y
+# Not registered or called by anything in the image (docs/DECISIONS.md, 2026-11-30): the host's
+# twelve ready-made GATT services (Matter registers its own beside GAP and GATT), the direct test
+# mode procedures, the builder and parser of the less common advertising fields (Matter hands
+# over its advertisement as bytes), the signed-write counter of the absent security manager and
+# the host status query.
+CONFIG_BT_NIMBLE_PROX_SERVICE=n
+CONFIG_BT_NIMBLE_ANS_SERVICE=n
+CONFIG_BT_NIMBLE_CTS_SERVICE=n
+CONFIG_BT_NIMBLE_HTP_SERVICE=n
+CONFIG_BT_NIMBLE_IPSS_SERVICE=n
+CONFIG_BT_NIMBLE_TPS_SERVICE=n
+CONFIG_BT_NIMBLE_IAS_SERVICE=n
+CONFIG_BT_NIMBLE_LLS_SERVICE=n
+CONFIG_BT_NIMBLE_SPS_SERVICE=n
+CONFIG_BT_NIMBLE_HR_SERVICE=n
+CONFIG_BT_NIMBLE_BAS_SERVICE=n
+CONFIG_BT_NIMBLE_DIS_SERVICE=n
+CONFIG_BT_NIMBLE_DTM_MODE_TEST=n
+CONFIG_BT_NIMBLE_EXTRA_ADV_FIELDS=n
+CONFIG_BT_NIMBLE_SM_SIGN_CNT=n
+CONFIG_BT_NIMBLE_CHK_HOST_STATUS=n
+
+# Heap with Bluetooth LE up, from the old line's bench tuning (docs/SERVICE_LIFECYCLE.md, "Heap
+# tuning"), each measured alone in the emulator against the same base:
+# - two connections (Matter's commissioner and the vendor's phone), half the host's ACL and second
+#   message pool buffers, half the controller's event buffers: +9 KB free in the configuration
+#   profile, nothing with a network (Bluetooth LE is released there);
+# - six static Wi-Fi receive buffers instead of ten (dynamic ones stay): +6.7 KB in every profile.
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=2
+CONFIG_BTDM_CTRL_BLE_MAX_CONN=2
+CONFIG_BT_NIMBLE_ACL_BUF_COUNT=12
+CONFIG_BT_NIMBLE_MSYS_2_BLOCK_COUNT=12
+CONFIG_BT_NIMBLE_TRANSPORT_EVT_COUNT=15
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+
+# mbedTLS: only what is invisible to peers. The TLS code serves the Xiaomi cloud client alone
+# (client role, TLS 1.2, ECDHE-ECDSA); Matter and WPA3 use the primitives directly. The offered
+# curves and the session ticket extension are left as they are: they are part of the ClientHello.
+CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
+# Record buffers allocated per record, at the record's size, and freed when it is consumed or
+# sent, instead of a 16.7 KB input buffer held for the whole session from mbedtls_ssl_setup()
+# (Dormitor unit, 2026-12-09: that buffer did not fit with Bluetooth LE held). Invisible to the
+# peer. The largest record the cloud sends during the handshake is what it needs at most.
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_KEY_EXCHANGE_RSA=n
+CONFIG_MBEDTLS_KEY_EXCHANGE_ECDHE_RSA=n
+CONFIG_MBEDTLS_SSL_RENEGOTIATION=n
+CONFIG_MBEDTLS_SSL_ALPN=n
+CONFIG_MBEDTLS_ERROR_STRINGS=n
+CONFIG_MBEDTLS_PEM_WRITE_C=n
+CONFIG_MBEDTLS_X509_CRL_PARSE_C=n
+CONFIG_MBEDTLS_X509_CSR_PARSE_C=n
+# The bundle option is on only for ESP-TLS's configuration hook (crt_bundle_attach), through which
+# xiaomi_cloud.cpp sets the Mijia Root and the factory PSK together. No default bundle is built
+# in; the custom bundle holds the Mijia Root alone, and nothing calls the bundle's own attach.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y
+CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE_PATH="main/certs/mijia-root.der"
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS=1
+# The stock cloud offer starts with TLS-PSK-WITH-AES-128/256-CBC-SHA (factory DID and PSK).
+CONFIG_MBEDTLS_PSK_MODES=y
+CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y
+# Must stay on (tools/check-sdkconfig.py requires it): with hardware AES, mbedTLS 4 has no
+# built-in CCM, and the ESP AES driver does GCM only. This option is what lets the PSA AEAD
+# wrapper fall back to software (MBEDTLS_GCM_NON_AES_CIPHER_SOFT_FALLBACK); without it every
+# AES-CCM operation fails, so every Matter session after PASE fails (found on the Dormitor unit:
+# 53 of 53 CCM vectors refused, Apple Home stopped before AddNOC).
+CONFIG_MBEDTLS_GCM_SUPPORT_NON_AES_CIPHER=y
+# Block-cipher modes that no TLS cipher suite, Matter or Wi-Fi uses, the self-test code, and
+# deterministic ECDSA: a signature made with a random nonce verifies the same way.
+CONFIG_MBEDTLS_CIPHER_MODE_CFB=n
+CONFIG_MBEDTLS_CIPHER_MODE_OFB=n
+CONFIG_MBEDTLS_CIPHER_MODE_XTS=n
+CONFIG_MBEDTLS_SELF_TEST=n
+CONFIG_MBEDTLS_ECDSA_DETERMINISTIC=n
+# Elliptic-curve keys are read in the named-curve form of RFC 5480 and RFC 5915 only, not with
+# the curve written out as explicit parameters. The second line guards a path of the PSA key
+# representation, which this configuration does not compile: compressed points are read as
+# before. The file functions of mbedTLS go with CONFIG_VFS_SUPPORT_DIR below, which
+# CONFIG_MBEDTLS_FS_IO depends on; a line for an option without its dependency would not be an
+# effective value, so tools/verify-firmware.py refuses a build that has it on instead.
+CONFIG_MBEDTLS_PK_PARSE_EC_EXTENDED=n
+CONFIG_MBEDTLS_PK_PARSE_EC_COMPRESSED=n
+
+# Console: no line-discipline (termios) support is used. No file system is mounted, so the
+# functions that work on names and directories (stat, unlink, rename, opendir and the like) have
+# nothing to work on; read, write, select and the sockets stay.
+CONFIG_VFS_SUPPORT_TERMIOS=n
+CONFIG_VFS_SUPPORT_DIR=n
+
+# Matter clusters that no endpoint of this product instantiates. The OTA provider cluster stays:
+# endpoint 0 carries its client side, and the data model then references the server class too.
+CONFIG_SUPPORT_ACTIONS_CLUSTER=n
+CONFIG_SUPPORT_BOOLEAN_STATE_CLUSTER=n
+CONFIG_SUPPORT_CAMERA_AV_STREAM_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_ETHERNET_NETWORK_DIAGNOSTICS_CLUSTER=n
+CONFIG_SUPPORT_FLOW_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_HUMIDISTAT_CLUSTER=n
+CONFIG_SUPPORT_ILLUMINANCE_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_JOINT_FABRIC_ADMINISTRATOR_CLUSTER=n
+CONFIG_SUPPORT_JOINT_FABRIC_DATASTORE_CLUSTER=n
+CONFIG_SUPPORT_NETWORK_IDENTITY_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_PRESSURE_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_PROXIMITY_RANGING_CLUSTER=n
+CONFIG_SUPPORT_SOIL_MEASUREMENT_CLUSTER=n
+CONFIG_SUPPORT_TLS_CERTIFICATE_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_TLS_CLIENT_MANAGEMENT_CLUSTER=n
+CONFIG_SUPPORT_WEB_RTC_TRANSPORT_PROVIDER_CLUSTER=n
+CONFIG_SUPPORT_WEB_RTC_TRANSPORT_REQUESTOR_CLUSTER=n
+CONFIG_SUPPORT_ZONE_MANAGEMENT_CLUSTER=n
+# Level Control, Scenes Management and Colour Control: no endpoint has them, but esp-matter
+# compiled their coupling into the On/Off, Mode Select and Groups servers whatever these options
+# said. tools/sdk-patches/unused-clusters.patch makes it follow them (docs/DECISIONS.md), and
+# tools/matter_clusters.py holds the clusters of the image to the product's list.
+CONFIG_SUPPORT_LEVEL_CONTROL_CLUSTER=n
+CONFIG_SUPPORT_SCENES_CLUSTER=n
+CONFIG_SUPPORT_COLOR_CONTROL_CLUSTER=n
+
+# Matter event history: connectedhomeip's own defaults instead of the larger ESP32 defaults.
+CONFIG_EVENT_LOGGING_CRIT_BUFFER_SIZE=1024
+CONFIG_EVENT_LOGGING_INFO_BUFFER_SIZE=512
+CONFIG_EVENT_LOGGING_DEBUG_BUFFER_SIZE=512
+
+# Instruction RAM: run Wi-Fi, non-interrupt FreeRTOS and ring buffer code from flash (the default
+# of ESP-IDF 6 for the last two, written out so that a change of default is seen).
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_FREERTOS_IN_IRAM=n
+CONFIG_RINGBUF_IN_IRAM=n

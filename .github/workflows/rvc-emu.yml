@@ -1,0 +1,165 @@
+name: MJSTG1 firmware and simulated Amicro
+# Needs the shared sim/e2e/emu API and sim/rvc. Run manually or on a labelled pull request.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'CMakeLists.txt'
+      - 'tools/release-version.py'
+      - 'tools/release_policy.py'
+      - 'robot/**'
+      - 'main/**'
+      - 'components/**'
+      - 'products/mijia.vacuum.v2/**'
+      - 'tests/rvc_lan_rpc_test.cpp'
+      - 'tests/rvc_miot_rpc_test.cpp'
+      - 'tests/miio_rpc_test.cpp'
+      - 'tests/wifi_broker*_test.cpp'
+      - 'tests/xiaomi_enrollment_test.cpp'
+      - 'tests/xiaomi_http_test.cpp'
+      - 'tests/support/storage_map/**'
+      - 'tests/support/wifi_broker_nvs/**'
+      - 'tools/host-compilers.sh'
+      - 'tools/run-wifi-broker-tests.sh'
+      - 'tools/run-rvc-miot-tests.sh'
+      - 'tools/run-onboarding-rpc-tests.sh'
+      - 'tools/rvc_uart_stats.py'
+      - 'tools/miio_lan.py'
+      - 'dependencies.lock'
+      - 'partitions-stock.csv'
+      - 'tests/support/wifi_broker_fake_storage.h'
+      - 'sim/e2e/emu/**'
+      - 'sim/rvc/**'
+      - 'sdk-*.json'
+      - 'tools/*sdk*.py'
+      - 'tools/sdk-patches/**'
+      - 'tools/setup-sdk.sh'
+      - 'tools/nvs_page_fix.cmake'
+      - '.github/workflows/rvc-emu.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rvc-emu-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ESP_EMU_VERSION: '1.5.0'
+  ESP_EMU_SHA256: '6913e0dca08023ed0e298499a05ef05518feecfca8c6812ca93ebd9fe5adb9c9'
+  ESP_EMU_SOURCE_COMMIT: '6279ab4acf75f5c0d7d557f7c2d88b40c4a9b283'
+jobs:
+  rvc:
+    name: MJSTG1 host tests and B9 in esp-emu
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'final-validation')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Make room for ESP-IDF, connectedhomeip and build outputs
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf -- /usr/local/lib/android/sdk
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config \
+            bison ccache flex gperf ninja-build libffi-dev libusb-1.0-0-dev \
+            libglib2.0-dev libdbus-1-dev libavahi-client-dev libreadline-dev \
+            clang clang-format llvm libcjson-dev ripgrep \
+            libslirp0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11.15'
+      - name: Run robot host tests and Amicro replay
+        env:
+          CC: clang
+          CXX: clang++
+          CFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          bash robot/tests/run.sh
+          bash robot/tests/run-ota.sh
+          bash robot/tests/run-bench-peer.sh
+          bash tools/run-rvc-miot-tests.sh --sanitize
+          bash tools/run-wifi-broker-tests.sh --sanitize
+          bash tools/run-onboarding-rpc-tests.sh --sanitize
+          python3 -B -m unittest discover -s sim/rvc -v
+      - name: Install the pinned simulation dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rvc-venv"
+          "$RUNNER_TEMP/rvc-venv/bin/python" -m pip install --require-hashes --no-deps -r sim/e2e/emu/requirements.txt
+      # Reuse the common archive when available. This job does not publish a cache.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: emu-cache
+        with:
+          path: ${{ runner.temp }}/esp-emu
+          key: esp-emu-${{ env.ESP_EMU_VERSION }}-${{ env.ESP_EMU_SHA256 }}-${{ env.ESP_EMU_SOURCE_COMMIT }}-${{ runner.os }}
+      - name: Install the pinned esp-emu release and matching cosim client
+        if: steps.emu-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/esp-emu/bin" "$RUNNER_TEMP/esp-emu/source"
+          archive="esp-emu-${ESP_EMU_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "https://github.com/espressif/esp-emulator/releases/download/v${ESP_EMU_VERSION}/$archive"
+          echo "${ESP_EMU_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" --strip-components=1 -C "$RUNNER_TEMP/esp-emu/bin"
+          git clone --quiet --depth 1 --branch "v${ESP_EMU_VERSION}" https://github.com/espressif/esp-emulator "$RUNNER_TEMP/esp-emu/source"
+          test "$(git -C "$RUNNER_TEMP/esp-emu/source" rev-parse HEAD)" = "$ESP_EMU_SOURCE_COMMIT"
+      - name: Install the pinned SDK pair in isolation
+        run: env -u GITHUB_PATH -u GITHUB_ENV ./tools/setup-sdk.sh "$RUNNER_TEMP/3h-sdk"
+      - name: Build MJSTG1 firmware, signed FULL and separate lab profiles
+        shell: bash
+        env:
+          ESP_MATTER_PATH: ${{ runner.temp }}/3h-sdk/esp-matter
+          IDF_TARGET: esp32
+          IDF_COMPONENT_CHECK_NEW_VERSION: '0'
+        run: |
+          unset GITHUB_PATH GITHUB_ENV
+          . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+          . "$ESP_MATTER_PATH/export.sh"
+          stage="$RUNNER_TEMP/rvc-src"
+          mkdir -p "$stage/tools" "$stage/components"
+          cp -R robot main products components "$stage/"
+          mkdir -p "$stage/sim/rvc"
+          cp sim/rvc/bench_peer.c sim/rvc/bench_peer.h sim/rvc/session_provider.cpp "$stage/sim/rvc/"
+          cp tools/nvs_page_fix.cmake tools/release-version.py tools/release_policy.py "$stage/tools/"
+          cp CMakeLists.txt partitions-stock.csv sdk-versions.json "$stage/"
+          cp dependencies.lock "$stage/robot/dependencies.lock"
+          cd "$stage/robot"
+          idf.py -B build -DRVC_BENCH_J1=OFF build
+          idf.py -B build-j1 -DRVC_BENCH_J1=ON build
+          idf.py -B build-diag -DRVC_UART_DIAGNOSTICS=ON build
+          idf.py -B build-peer -DRVC_BENCH_AMICRO=ON -DRVC_UART_DIAGNOSTICS=ON build
+          idf.py -B build-ap -DRVC_SOFTAP_LAB=ON -DSDKCONFIG="$PWD/sdkconfig.lab" \
+            '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.softap-lab' build
+          # A new test-only signing identity lives in this temporary staging tree.
+          umask 077
+          trap 'rm -f -- "$stage/robot/ota-signing-key.pem"' EXIT
+          espsecure.py generate_signing_key --version 1 ota-signing-key.pem >/dev/null
+          idf.py -B build-full \
+            -DRVC_XIAOMI_CLOUD=ON -DRVC_MIOT_CONTROL=ON -DRVC_SOFTAP_OWNER=ON \
+            -DRVC_UART_DIAGNOSTICS=ON -DSDKCONFIG="$PWD/sdkconfig.full" \
+            '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.cloud;sdkconfig.ota;sdkconfig.softap-owner' build
+          python3 -B tests/check_release_version.py build-full
+          # SESSION is a historical onboarding fixture with its own client and version.
+          idf.py -B build-session -DPROJECT_VER=0.1.9 -DPROJECT_VER_NUMBER=1009 \
+            -DRVC_XIAOMI_CLOUD=ON -DRVC_MIOT_CONTROL=ON \
+            -DRVC_UART_DIAGNOSTICS=ON -DSDKCONFIG="$PWD/sdkconfig.session" \
+            -DRVC_SOFTAP_UDP_PROVIDER:FILEPATH="$stage/sim/rvc/session_provider.cpp" \
+            '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.cloud;sdkconfig.ota;sdkconfig.softap-lab' build
+      - name: Run Amicro, J1, MIoT, UART statistics, SoftAP and BLE in esp-emu
+        env:
+          ESP_EMU: ${{ runner.temp }}/esp-emu/bin/esp-emu
+          ESP_EMU_COSIM: ${{ runner.temp }}/esp-emu/source/tools/cosim_tcp
+          RVC_BUILD: ${{ runner.temp }}/rvc-src/robot/build
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          py="$RUNNER_TEMP/rvc-venv/bin/python"
+          "$py" -B -m sim.rvc.run --build "$RVC_BUILD" --variant B9 --broker
+          "$py" -B -m sim.rvc.run --build "$RVC_BUILD-j1" --variant B9 --j1
+          "$py" -B -m sim.rvc.onboard --build "$RVC_BUILD-peer"
+          "$py" -B -m sim.rvc.softap_lab --build "$RVC_BUILD-ap"
+          "$py" -B -m sim.rvc.softap_lab --session --build "$RVC_BUILD-session"
+          "$py" -B -m sim.rvc.uart_stats --build "$RVC_BUILD-diag"
+          "$py" -B -m sim.rvc.miot_rpc --build "$RVC_BUILD-diag" --stats --late-mcu
+          "$py" -B -m sim.rvc.owner_boot --build "$RVC_BUILD-full"
+          "$py" -B -m sim.rvc.miot_rpc --build "$RVC_BUILD-full" --control --ota --stats

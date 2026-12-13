@@ -1,0 +1,4 @@
+# The built-in MJSTG1 owner provider needs an AP and its own DHCP server.
+# Append after sdkconfig.defaults for RVC_SOFTAP_OWNER=ON.
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
+CONFIG_LWIP_DHCPS=y
