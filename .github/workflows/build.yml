@@ -31,7 +31,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libssl-dev pkg-config \
             bison ccache flex gperf ninja-build libffi-dev libusb-1.0-0-dev \
             libglib2.0-dev libdbus-1-dev libavahi-client-dev libreadline-dev \
-            clang clang-format llvm libcjson-dev ripgrep
+            clang clang-format llvm libclang-rt-18-dev libcjson-dev rsync ripgrep
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -40,6 +40,7 @@ jobs:
           python-version: '3.11.15'
       - name: Host checks
         run: |
+          export PATH="/usr/lib/llvm-18/bin:$PATH"
           ./tools/lint.sh
           CC=clang CXX=clang++ ./tools/run-host-tests.sh --sanitize --coverage
       - name: Install pinned SDK pair
