@@ -367,7 +367,7 @@ must host the image itself, exactly as for the application's update below; the C
 send any of them.
 
 ```json
-{"mcu_url": "http://192.168.1.10:8000/app-3h.slot.bin",
+{"mcu_url": "http://192.168.1.10:8000/app-3h.signed.slot.bin",
  "file_sha256": "<SHA-256 of the file, 64 hexadecimal digits>",
  "install": 1}
 ```

@@ -6,10 +6,11 @@
 #include "matter_features.h"
 #include "matter_storage_guard.h"
 #include "matter_store_gate.h"
+#include "purifier_wire.h"
 #include "sdkconfig.h"
 #include "vendor_contract.h"
 #include "xiaomi_enrollment.h"
-#if CONFIG_MCU_MIIO_EXT
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
 #include "matter_autocurve.h"
 #endif
 extern "C" {
@@ -144,7 +145,7 @@ static esp_err_t command(const ConcreteCommandPath &path, TLV::TLVReader &reader
 }
 // The Auto curve's state goes first: when it cannot be erased nothing else is (docs/AUTO_CURVE.md).
 bool profiles_reset() {
-#if CONFIG_MCU_MIIO_EXT
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
   return matter_autocurve::factory_reset();
 #else
   return true;

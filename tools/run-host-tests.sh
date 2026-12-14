@@ -11,6 +11,11 @@ for arg in "$@"; do
   esac
 done
 source tools/host-compilers.sh
+if (( sanitizers )); then
+  bash tools/run-purifier-wire-tests.sh --sanitize
+else
+  bash tools/run-purifier-wire-tests.sh
+fi
 host_cc=${CC:-cc}
 flags=(-DMIOT_HOST_TEST -I. -Imain -std=c11 -Wall -Wextra -Werror -g)
 if (( coverage )); then flags+=(-fprofile-instr-generate -fcoverage-mapping); fi

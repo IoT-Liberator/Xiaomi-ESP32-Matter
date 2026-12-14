@@ -632,6 +632,12 @@ static bool identity_model(const char *s) {
 }
 
 static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
+#if PURIFIER_MEB1
+  /* The Elite handshake starts by requesting the non-echoing UART mode
+   * which this transport already uses. */
+  if (n == 2 && !strcmp(a[0], "echo") && !strcmp(a[1], "off"))
+    return emit(p, "ok");
+#endif
   if (!strcmp(a[0], "get_down"))
     return n == 1 && poll(p, now);
   if (!strcmp(a[0], "result"))

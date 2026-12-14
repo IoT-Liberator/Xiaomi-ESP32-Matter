@@ -5,7 +5,25 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${ESP_MATTER_PATH:?Export the pinned ESP-Matter environment first}"
 python3 "$repo/tools/apply-sdk-patches.py"
 python3 "$repo/tools/check-sdk.py"
+profile=${PURIFIER_PROFILE:-}
+if [[ -z "$profile" ]]; then
+  case "${MCU_MODEL:-zhimi.airpurifier.mb3}" in
+    zhimi.airp.meb1|zhimi.airp.mb5|zhimi.airp.vb4|zhimi.airpurifier.za1) profile=${MCU_MODEL##*.} ;;
+    *) profile=mb3 ;;
+  esac
+fi
+case "$profile" in
+  mb3) model=zhimi.airpurifier.mb3; project=airpurifier_3h_matter ;;
+  meb1|mb5|vb4) model=zhimi.airp.$profile; project=airpurifier_${profile}_sim ;;
+  za1) model=zhimi.airpurifier.za1; project=airpurifier_za1_sim ;;
+  *) echo "Unknown PURIFIER_PROFILE: $profile" >&2; exit 2 ;;
+esac
+if [[ -n ${MCU_MODEL:-} && $MCU_MODEL != "$model" ]]; then
+  echo "MCU_MODEL and PURIFIER_PROFILE must select the same supported purifier" >&2
+  exit 2
+fi
 out=${MATTER_BUILD_OUT:-$repo/build-matter}
+if [[ $profile != mb3 ]]; then out=${MATTER_BUILD_OUT:-$repo/build-$profile}; fi
 key=${OTA_SIGNING_KEY:-$repo/ota-signing-key.pem}
 key=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$key")
 [[ -f "$key" ]] || { echo "Missing OTA_SIGNING_KEY; generate a private ECDSA key with espsecure.py generate_signing_key --version 1." >&2; exit 1; }
@@ -42,19 +60,20 @@ if [[ ! -f .3h-sdk-pair || "$(cat .3h-sdk-pair)" != "$sdk_pair" ]]; then
   printf '%s' "$sdk_pair" > .3h-sdk-pair
 fi
 cp sdkconfig.defaults sdkconfig
-# MCU_MODEL selects the product model whose catalog entry decides the MCU link options
-# (docs/rust-rewrite/BUILD_TARGETS.md). The 3H is zhimi.airpurifier.mb3: its image speaks MIIO with the
-# service-91 extensions (docs/MIIO_EXTENSIONS.md) and carries the MCU updater. A model whose MCU keeps the stock firmware gets the MIIO-only
-# image; no such model is a deliverable of this repository.
-python3 "$repo/tools/product_catalog.py" kconfig "${MCU_MODEL:-zhimi.airpurifier.mb3}" >> sdkconfig
+# Only 3H uses the MCU updater. Simulator profiles keep the common UART and service 91.
+python3 "$repo/tools/product_catalog.py" kconfig "$model" >> sdkconfig
+if [[ $profile != mb3 ]]; then
+  # Complete BLE names and DNS-SD DN are model-specific in matter_runtime.cpp.
+  printf 'CONFIG_BLE_DEVICE_NAME_PREFIX="Mi AP-"\n' >> sdkconfig
+fi
 # SDKCONFIG_EXTRA names a Kconfig fragment appended last: for A/B measurements or the 3H simulator
 # (docs/SIZE_BUDGET.md). An image built with it is not a deliverable of this repository.
 if [[ -n "${SDKCONFIG_EXTRA:-}" ]]; then
   cat "$SDKCONFIG_EXTRA" >> sdkconfig
 fi
 read -r source_version source_number < <(python3 "$repo/tools/release-version.py" --defaults)
-# Explicit caller -D options follow source defaults and take precedence in CMake.
-idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" build
+# Caller version overrides are allowed. The selected model owns the project and output names.
+idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" -DPURIFIER_PROFILE="$profile" build
 python3 "$repo/tools/check-sdk.py"
 mkdir -p "$out"
 # Size and build-flag evidence for tools/verify-firmware.py and docs/SIZE_BUDGET.md.
@@ -63,13 +82,12 @@ idf.py -B build size > "$out/size.txt" 2>&1
 idf.py -B build size-components > "$out/size-components.txt" 2>&1
 python3 "$repo/tools/build-evidence.py" build "$out"
 # Export only public deliverables; the signing key is never copied.
-for file in airpurifier_3h_matter.bin airpurifier_3h_matter.elf airpurifier_3h_matter.map airpurifier_3h_matter-ota.bin ota_data_initial.bin sdkconfig.json; do
-  [[ ! -f "build/$file" ]] || cp "build/$file" "$out/"
-done
+cp "build/$project.bin" "build/$project.elf" "build/$project.map" "build/$project-ota.bin" build/ota_data_initial.bin "$out/"
+[[ ! -f build/sdkconfig.json ]] || cp build/sdkconfig.json "$out/"
 cp -R build/bootloader build/partition_table "$out/"
 # The MCU key the image trusts, public, so that a bench knows which key its MCU images need.
 rm -f "$out/mcu-signing-key.pub.pem"
-if grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
+if [[ $profile == mb3 ]] && grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
   cp -L mcu-signing-key.pub.pem "$out/mcu-signing-key.pub.pem"
 fi
 cp sdkconfig "$out/sdkconfig.validated"

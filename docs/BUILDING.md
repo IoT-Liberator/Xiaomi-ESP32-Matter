@@ -44,15 +44,31 @@ Public outputs are copied into `build-matter/`: signed application, Matter OTA c
 CC=clang ./tools/run-host-tests.sh --sanitize --coverage
 ```
 
-CI generates an ephemeral signing key solely for build checks. Its artifact cannot update a device signed with your retained private key.
+The pull request workflow generates an ephemeral signing key for build checks. Its artifact cannot update a device signed with your retained private key.
+
+### Purifier simulator builds
+
+After setting up the SDK and a temporary OTA key as above, choose one of
+`meb1`, `mb5`, `vb4` or `za1` for a simulation. The output directory and
+application descriptor identify the selected profile. For example, the
+Elite build produces `build-meb1/airpurifier_meb1_sim.bin` and its ELF.
+
+```sh
+PURIFIER_PROFILE=meb1 ./tools/build-firmware.sh
+```
+
+[Run the simulator tests](../sim/purifiers/README.md) with that directory.
+Use these four builds only in esp-emu. Their STM32 counterparts run in Renode.
+They omit the 3H MCU updater and do not require its verification key.
 
 ### The image and its MCU key
 
-The 3H has one image (`build-matter/`, CI artifact `development-firmware-ephemeral-signing-key`):
-the mb3 image of the product catalogue, which speaks MIIO with the service-91 extensions to the MCU, carries the MCU
-updater and trusts one public MCU key. `tools/build-firmware.sh` builds it unless `MCU_MODEL`
-names another model; a model whose MCU keeps the stock firmware gets an image with MIIO only,
-which is not a deliverable for the 3H ([DECISIONS.md](DECISIONS.md)). Both keys of the CI
+The default build selects `mb3` and produces the Mi Air Purifier 3H image
+in `build-matter/`. The 3H speaks MIIO with service 91 extensions, carries
+the MCU updater and trusts one public MCU key. The tagged release embeds
+the [release key](MCU_UPDATE.md) for the corresponding 3H controller.
+The pull request artifact is `development-firmware-ephemeral-signing-key`.
+Both keys of the CI
 artifact (the ESP32's OTA key and the MCU key) were drawn for the run and deleted, so it can be
 flashed by cable to a development board but trusts no MCU image anyone can sign; the artifact
 carries the public MCU key it trusts. A bench that installs MCU images builds the image itself,

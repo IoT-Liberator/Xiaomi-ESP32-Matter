@@ -1,6 +1,6 @@
 # ESP32 product profiles
 
-Both targets build ESP-IDF and ESP-Matter firmware for the Wi-Fi module. The
+Both hardware targets build ESP-IDF and ESP-Matter firmware for the Wi-Fi module. The
 root project continues to produce `airpurifier_3h_matter`. The [robot project](../robot/README.md)
 produces `robot_rvc_matter`. Both use the same [application entry](../main/app_main.c).
 Each build links one implementation of the [product hooks](../components/platform/application.h).
@@ -15,6 +15,27 @@ tick and the 20 ms service poll. Product adapters preserve each product's startu
 | Matter | Purifier, sensors and curve profiles | One RVC endpoint |
 | Authenticated miIO LAN | Existing 3H dispatcher | Owner onboarding and MIoT reads, optional writes, actions, diagnostics and ESP OTA |
 | External MCU | STM32, optional extensions and sender | Stock Amicro over UART, no MCU update support |
+
+## Purifier profiles
+
+The root application builds one purifier profile at a time. The shared
+[product adapter](../products/zhimi.airpurifier.mb3/application.c) uses
+[model constants](../main/purifier_profile.h) and a [UART mapping](../main/purifier_wire.h).
+Each simulator build has a distinct `airpurifier_<selector>_sim` application name.
+The ESP32 reads back the controller's state after writes.
+
+| Selector | Model | Favorite maximum | Manual | Scope |
+| --- | --- | ---: | --- | --- |
+| `mb3` | `zhimi.airpurifier.mb3` | 15 | Yes | Default 3H image |
+| `meb1` | `zhimi.airp.meb1` | 15 | Yes | Emulator only |
+| `mb5` | `zhimi.airp.mb5` | 12 | Yes | Emulator only |
+| `vb4` | `zhimi.airp.vb4` | 12 | Yes | Emulator only |
+| `za1` | `zhimi.airpurifier.za1` | 15 | No | Emulator only |
+
+Only the 3H build includes AutoCurve and the STM32 update sender.
+The [simulator tests](../sim/purifiers/README.md) combine the ESP32 application
+with a scripted MIIO peer and the [pinned MCU source](../mcu-revision.txt).
+They cannot establish board compatibility or calibrate sensors on a physical device.
 
 ## Release version and device names
 

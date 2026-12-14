@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
-### 0.8.2 development sources
+- Add emulator profiles for Elite, 4, 4 Pro and Smartmi. Each selects its own product identity, accepted MIoT properties, modes and fan limits. The MCU updater and 3H AutoCurve remain specific to the 3H.
+- Exercise discovery and UART exchanges in esp-emu, with a Python peer and the matching [STM32 0.9.0](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.0) controller in Renode.
+- Publish separate signed ESP32 applications and Matter OTA packages for the 3H and MJSTG1 FULL. The four simulator builds have no hardware release.
+
+### Included since 0.8.1
 
 - Share the ESP32 platform across Mi Air Purifier 3H and Mi Robot Vacuum-Mop Essential while building separate application images.
 - Add the MJSTG1 Matter vacuum profile, Xiaomi Home hotspot setup, signed ESP32 updates, task watchdog diagnostics and a simulated Amicro peer.

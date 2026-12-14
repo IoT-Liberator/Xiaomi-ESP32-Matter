@@ -13,6 +13,7 @@ on:
       - 'products/zhimi.airpurifier.mb3/**'
       - 'mcu-revision.txt'
       - 'sim/e2e/**'
+      - 'sim/purifiers/**'
       - 'partitions-*.csv'
       - 'sdkconfig.defaults'
       - 'sdk-*.json'
@@ -173,6 +174,29 @@ jobs:
           ESP_EMU_COSIM: ${{ runner.temp }}/esp-emu/source/tools/cosim_tcp
           ESP_BUILD: ${{ runner.temp }}/esp-verbose
           E2E_KEYS: ${{ runner.temp }}/keys
+      - name: Check purifier profiles with Python peers and paired controllers
+        env:
+          RENODE_TEST: ${{ runner.temp }}/renode/renode-test
+          ESP_EMU: ${{ runner.temp }}/esp-emu/bin/esp-emu
+          ESP_EMU_COSIM: ${{ runner.temp }}/esp-emu/source/tools/cosim_tcp
+          ESP_MATTER_PATH: ${{ runner.temp }}/3h-sdk/esp-matter
+          OTA_SIGNING_KEY: ${{ runner.temp }}/keys/ota.pem
+          MATTER_BUILD_STAGE: ${{ runner.temp }}/purifier-stage
+        run: |
+          unset GITHUB_PATH GITHUB_ENV
+          python3 -B -m unittest discover -s sim/purifiers -v
+          for profile in meb1 mb5 vb4 za1; do
+            (
+              . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+              . "$ESP_MATTER_PATH/export.sh"
+              PURIFIER_PROFILE="$profile" ./tools/build-firmware.sh
+            )
+            build="$GITHUB_WORKSPACE/build-$profile"
+            python3 -B -m sim.purifiers.run --profile "$profile" --build "$build"
+            (cd "$MCU_ROOT/mcu" && cargo xtask build --release --board "$profile")
+            mkdir -p "build/pair-$profile"
+            (cd "build/pair-$profile" && bash "$GITHUB_WORKSPACE/sim/purifiers/run-paired.sh" "$profile" "$build")
+          done
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,4 +1,5 @@
 #include "mcu_link.h"
+#include "purifier_wire.h"
 
 #ifndef MIOT_HOST_TEST
 #include "sdkconfig.h"
@@ -22,11 +23,13 @@
 /* A power or mode command of the user ends a context switch or a start of the curve that has not
  * been sent (docs/AUTO_CURVE.md). */
 static bool intent(bool queued) {
+#if !PURIFIER_SIMULATED
   if (queued) {
     mcu_port_lock();
     autocurve_link_intent();
     mcu_port_unlock();
   }
+#endif
   return queued;
 }
 #else
@@ -34,7 +37,12 @@ static bool intent(bool queued) { return queued; }
 bool mcu_link_init(void) { return miot_map_init(); }
 bool mcu_link_start(void) { return miot_uart_start(); }
 #endif
-void mcu_link_start_heartbeat(void) { miot_uart_start_heartbeat(); }
+void mcu_link_start_heartbeat(void) {
+#if !PURIFIER_SIMULATED
+  /* The 13:9 keep-alive is only defined by the v17 dialect. */
+  miot_uart_start_heartbeat();
+#endif
+}
 void mcu_link_maintenance_blocked(bool blocked) { miot_uart_maintenance_blocked(blocked); }
 bool mcu_link_desynchronized(void) { return miot_uart_desynchronized(); }
 bool mcu_link_poll(void) { return miot_map_poll(); }
@@ -47,27 +55,30 @@ bool mcu_link_set_mode(uint8_t mode) { return intent(miot_map_apply_mode(mode));
 bool mcu_link_set_favorite_level(uint8_t level) {
   return intent(miot_map_apply_favorite_level(level));
 }
-bool mcu_link_set_child_lock(bool on) { return miot_map_set(7, 1, on ? "true" : "false"); }
+bool mcu_link_set_child_lock(bool on) { return miot_map_set(PURIFIER_LOCK, on ? "true" : "false"); }
 bool mcu_link_set_brightness(uint8_t level) {
+#if PURIFIER_MODERN
+  if (level > 2)
+    return false;
+  level = 2 - level;
+#endif
   char value[8];
   snprintf(value, sizeof value, "%u", level);
-  return miot_map_set(6, 1, value);
+  return miot_map_set(PURIFIER_BRIGHTNESS, value);
 }
-bool mcu_link_set_buzzer(bool on) { return miot_map_set(5, 1, on ? "true" : "false"); }
+bool mcu_link_set_buzzer(bool on) { return miot_map_set(PURIFIER_BUZZER, on ? "true" : "false"); }
 bool mcu_link_set_power_mode(bool on, uint8_t mode) {
-  miot_property_t properties[] = {{2, 2, ""}, {2, 5, ""}};
+  miot_property_t properties[] = {{PURIFIER_POWER, ""}, {PURIFIER_MODE, ""}};
   snprintf(properties[0].value, sizeof(properties[0].value), "%s", on ? "true" : "false");
   snprintf(properties[1].value, sizeof(properties[1].value), "%u", mode);
   return intent(miot_uart_request(MIOT_SET, properties, 2));
 }
 bool mcu_link_set_speed(uint8_t speed) {
-  if (speed > 15)
+  if (speed > PURIFIER_LEVELS)
     return false;
   if (!speed)
     return intent(miot_map_apply_power(false));
-  miot_property_t p[3] = {{.siid = 2, .piid = 2, .value = "true"},
-                          {.siid = 2, .piid = 5, .value = "2"},
-                          {.siid = 10, .piid = 10}};
+  miot_property_t p[3] = {{PURIFIER_POWER, "true"}, {PURIFIER_MODE, "2"}, {PURIFIER_FAVORITE, ""}};
   snprintf(p[2].value, sizeof(p[2].value), "%u", speed - 1u);
   return intent(miot_uart_request(MIOT_SET, p, 3));
 }
@@ -107,12 +118,17 @@ bool mcu_link_confirm_peer_reset(void) { return miot_uart_confirm_peer_reset(); 
 bool mcu_link_begin_maintenance(void) { return miot_uart_begin_maintenance(); }
 bool mcu_link_update_running(void) { return miot_uart_update_leased(); }
 bool mcu_link_quiesce_for_maintenance(void) { return miot_uart_quiesce_for_maintenance(); }
+static bool matches(const miot_property_t *p, uint16_t siid, uint16_t piid) {
+  return p->siid == siid && p->piid == piid;
+}
+
 uint32_t mcu_link_request_tracked(miot_operation_t op, const miot_property_t *values,
                                   size_t count) {
   uint32_t ticket = miot_uart_request_tracked(op, values, count);
-  bool power_or_mode = op == MIOT_ACTION && ticket && values && values[0].siid == 8;
+  bool power_or_mode =
+      op == MIOT_ACTION && ticket && values && values[0].siid == (PURIFIER_MODERN ? 2 : 8);
   for (size_t i = 0; ticket && op == MIOT_SET && values && i < count; ++i)
-    power_or_mode |= values[i].siid == 2 && (values[i].piid == 2 || values[i].piid == 5);
+    power_or_mode |= matches(&values[i], PURIFIER_POWER) || matches(&values[i], PURIFIER_MODE);
   (void)intent(power_or_mode);
   return ticket;
 }
@@ -135,20 +151,20 @@ void mcu_link_snapshot(purifier_snapshot_t *out) {
     return;
   *out = (purifier_snapshot_t){0};
   miot_cache_entry_t entries[] = {
-      {.property = {.siid = 2, .piid = 2}}, {.property = {.siid = 2, .piid = 5}},
-      {.property = {.siid = 2, .piid = 4}}, {.property = {.siid = 10, .piid = 10}},
-      {.property = {.siid = 3, .piid = 6}}, {.property = {.siid = 3, .piid = 8}},
-      {.property = {.siid = 3, .piid = 7}}, {.property = {.siid = 10, .piid = 8}},
-      {.property = {.siid = 4, .piid = 3}}, {.property = {.siid = 4, .piid = 5}},
-      {.property = {.siid = 7, .piid = 1}}, {.property = {.siid = 6, .piid = 1}},
-      {.property = {.siid = 2, .piid = 1}}, {.property = {.siid = 15, .piid = 5}}};
+      {.property = {PURIFIER_POWER, ""}},       {.property = {PURIFIER_MODE, ""}},
+      {.property = {PURIFIER_PRESET, ""}},      {.property = {PURIFIER_FAVORITE, ""}},
+      {.property = {PURIFIER_PM25, ""}},        {.property = {PURIFIER_TEMPERATURE, ""}},
+      {.property = {PURIFIER_HUMIDITY, ""}},    {.property = {PURIFIER_RPM, ""}},
+      {.property = {PURIFIER_FILTER_LIFE, ""}}, {.property = {PURIFIER_FILTER_HOURS, ""}},
+      {.property = {PURIFIER_LOCK, ""}},        {.property = {PURIFIER_BRIGHTNESS, ""}},
+      {.property = {PURIFIER_FAULT, ""}},       {.property = {PURIFIER_DOOR, ""}}};
   miot_uart_snapshot(entries, sizeof(entries) / sizeof(entries[0]), &out->reference_ms,
                      &out->link_ok);
   out->power = sample(&entries[0], out->reference_ms);
   out->mode = sample(&entries[1], out->reference_ms);
   out->preset = sample(&entries[2], out->reference_ms);
   out->favorite = sample(&entries[3], out->reference_ms);
-  out->favorite.valid &= out->favorite.value <= 14; /* 15: a speed off the list */
+  out->favorite.valid &= out->favorite.value < PURIFIER_LEVELS; /* 15: a speed off the list */
   out->pm25 = sample(&entries[4], out->reference_ms);
   out->temperature = sample(&entries[5], out->reference_ms);
   out->humidity = sample(&entries[6], out->reference_ms);
@@ -157,24 +173,38 @@ void mcu_link_snapshot(purifier_snapshot_t *out) {
   out->filter_hours = sample(&entries[9], out->reference_ms);
   out->child_lock = sample(&entries[10], out->reference_ms);
   out->brightness = sample(&entries[11], out->reference_ms);
+#if PURIFIER_MODERN
+  /* The Matter bridge counts down from Bright. RPC reads retain the raw code. */
+  if (out->brightness.valid)
+    out->brightness.value = 2 - out->brightness.value;
+#endif
   out->fault = sample(&entries[12], out->reference_ms);
   {
-    /* The filter door (15:5): open only when known to be open. */
+    /* Only declare an open door from a fresh reading of a supported contact. */
     purifier_sample_t door = sample(&entries[13], out->reference_ms);
     out->door_open = door.valid && door.value != 0;
   }
   if (out->fault.valid) {
+#if PURIFIER_SIMULATED
+    if (out->fault.value == (PURIFIER_MODERN ? 1 : 3))
+      out->pm25.valid = false;
+    if (out->fault.value == (PURIFIER_MODERN ? 2 : 4)) {
+      out->temperature.valid = false;
+      out->humidity.valid = false;
+    }
+#else
     if (out->fault.value == 3)
       out->pm25.valid = false;
     if (out->fault.value == 4)
       out->humidity.valid = false;
     if (out->fault.value == 5)
       out->temperature.valid = false;
+#endif
   }
 #if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_EXT_HOST_TEST)
   {
     /* Our MCU also reports every active fault in 91:3 (docs/MIIO_EXTENSIONS.md): a failed
-     * sensor invalidates all of its readings, whatever single code 2:1 shows. */
+     * sensor invalidates all of its readings, whatever single fault code is reported. */
     miot_ext_info_t info;
     miot_uart_ext_info(&info);
     if (info.has_faults && (info.faults & (1u << 2))) /* PmSensor */

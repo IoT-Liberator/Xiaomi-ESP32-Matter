@@ -96,7 +96,11 @@ uint8_t purifier_external_step(float pm25, uint8_t previous) {
   if (!isfinite(pm25) || pm25 < 0 || pm25 > PURIFIER_PM_MAX)
     return 0;
   const float limits[] = {15, 35, 55, 125, 225};
+#if PURIFIER_LEVELS == 12
+  const uint8_t steps[] = {1, 3, 5, 7, 10, 12};
+#else
   const uint8_t steps[] = {1, 3, 6, 9, 12, 15};
+#endif
   unsigned band = 0;
   while (band < 5 && pm25 > limits[band])
     ++band;
@@ -114,7 +118,7 @@ bool purifier_schedule_valid(uint32_t rule) {
   if (rule == 0)
     return true;
   return !(rule & 0x00ff8000u) && (rule & 0x7f000000u) && (rule & 0x7ffu) < 1440 &&
-         ((rule >> 11) & 7) <= 4;
+         ((rule >> 11) & 7) <= 4 && (PURIFIER_HAS_MANUAL || ((rule >> 11) & 7) != 3);
 }
 bool purifier_schedule_matches(uint32_t rule, uint8_t weekday, uint16_t minute) {
   return purifier_schedule_valid(rule) && (rule >> 31) && weekday < 7 && minute < 1440 &&

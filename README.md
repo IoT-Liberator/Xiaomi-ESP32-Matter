@@ -20,6 +20,19 @@ Set fan speed and mode, follow PM2.5, air quality, temperature, humidity and fil
 
 [Build the purifier firmware](docs/BUILDING.md) · [Commissioning and recovery](docs/LIFECYCLE_RECOVERY.md) · [STM32 update flow](docs/MCU_UPDATE.md)
 
+### Purifiers in simulation
+
+Version 0.9.0 adds four model-specific ESP32 builds for testing with [Xiaomi STM32 Embassy](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.0). Each uses the corresponding controller's UART protocol and fan limits. **These profiles are for emulators only.** No device images are published for them.
+
+| Purifier | Model | Build selector |
+| --- | --- | --- |
+| Xiaomi Smart Air Purifier Elite | `zhimi.airp.meb1` | `meb1` |
+| Xiaomi Smart Air Purifier 4 | `zhimi.airp.mb5` | `mb5` |
+| Xiaomi Smart Air Purifier 4 Pro | `zhimi.airp.vb4` | `vb4` |
+| Smartmi Air Purifier | `zhimi.airpurifier.za1` | `za1` |
+
+[Build a simulator image](docs/BUILDING.md#purifier-simulator-builds) · [Run the ESP32 and STM32 together](sim/purifiers/README.md) · [Compare profiles](docs/PRODUCTS.md#purifier-profiles)
+
 ### Robot Vacuum-Mop Essential
 
 Start, pause and resume cleaning, select suction power, locate the robot and request a return to the dock. The [RVC mapping](robot/docs/RVC_MAPPING.md) explains how cleaning mode, suction and route settings differ. The FULL build supports Xiaomi Home setup through the robot's hotspot and Matter pairing over BLE.
@@ -32,7 +45,7 @@ On one MJSTG1 we verified Apple Home and Xiaomi Home commissioning, audible iden
 
 - **Community firmware.** The builds use development attestation. Your Matter controller may warn that the accessory is uncertified. Controller support for robot vacuums varies.
 - **Local control.** Matter operates on the local network. You can keep an existing Xiaomi Home enrollment with the appropriate profile. See [coexistence](docs/MIIO_COEXISTENCE.md) and [commissioning data](docs/FACTORY_DATA.md).
-- **Updates.** Keep a device-specific backup and your signing keys private. CI uses temporary test keys. A CI artifact cannot update a device that trusts a different key. Review the [storage map](docs/STORAGE_MAP.md), [boot checks](docs/BOOT_HEALTH.md) and [OTA guide](docs/OTA.md) before changing firmware.
+- **Updates.** Keep a device-specific backup and your signing keys private. Pull request builds use temporary keys. Tagged releases use a retained signing key. A CI artifact cannot update a device that trusts a different key. Review the [storage map](docs/STORAGE_MAP.md), [boot checks](docs/BOOT_HEALTH.md) and [OTA guide](docs/OTA.md) before changing firmware.
 - **Reset behavior varies.** On the 3H the stock and Embassy controllers interpret long button presses differently. Read the [reset guide](docs/LIFECYCLE_RECOVERY.md) before holding both buttons. A factory reset removes existing associations.
 
 ## Build and test
@@ -50,7 +63,8 @@ The two profiles share [one application entry point](main/app_main.c). The [prod
 
 | Simulation | What runs | Controller sources |
 | --- | --- | --- |
-| [Purifier](sim/e2e/README.md) | ESP32 firmware in esp-emu and STM32 firmware in Renode | [Pinned STM32 commit](mcu-revision.txt) |
+| [3H](sim/e2e/README.md) | ESP32 firmware in esp-emu and STM32 firmware in Renode | [Pinned STM32 commit](mcu-revision.txt) |
+| [Four additional purifiers](sim/purifiers/README.md) | ESP32 in esp-emu with a Python peer and with the matching controller in Renode | [Pinned STM32 commit](mcu-revision.txt) |
 | [Robot](sim/rvc/README.md) | ESP32 firmware in esp-emu and a Python model of the Amicro serial peer | Included here |
 
 For the purifier simulation, clone the repositories side by side and select the tested controller revision.
