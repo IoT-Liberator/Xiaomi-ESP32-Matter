@@ -19,13 +19,14 @@
 // candidate's identity and version checked before apply. No valid wall clock is needed (owner's
 // decision of 2026-12-09, docs/OTA.md): nothing in the image's checks reads it.
 class TimedOTA final : public chip::DeviceLayer::ExtendedOTARequestorDriver {
+  // On ESP32, BDX acknowledges EOF before the queued esp_ota_end has
+  // necessarily validated the signature. Both callbacks run on CHIP.
+  enum class Download { Idle, InProgress, Eof, Verified };
+
   bool owns_maintenance = false;
   unsigned apply_waits = 0;
   using Delay = chip::System::Clock::Seconds32;
 #if !OTA_HAS_PANEL
-  // On ESP32, BDX acknowledges EOF before the queued esp_ota_end has
-  // necessarily validated the signature. Both callbacks run on CHIP.
-  enum class Download { Idle, InProgress, Eof, Verified };
   Download download_state = Download::Idle;
   bool cleanup_pending = false;
   void complete(Download event) {
