@@ -47,7 +47,10 @@ def exercise(esp, peer, client):
         if method == "set_properties":
             for item, value in zip(req, values.values()):
                 item["value"] = value
-        reply = call(method, req)
+        try:
+            reply = call(method, req)
+        except miio_lan.MiioError as error:
+            raise Failure(f"{method} returned {error.code}") from None
         if not isinstance(reply, list) or len(reply) != len(req):
             raise Failure("batch size")
         for sent, row in zip(req, reply):
@@ -68,7 +71,7 @@ def exercise(esp, peer, client):
 
     # The controller is connected after the virtual UART is ready.
     esp.advance(5000)
-    while esp.now_ns < 14_000_000_000:
+    for _ in range(9000 // 25):
         advance()
     check(peer.announced == len(startup(peer.profile)), "model handshake")
     check(peer.reports > 0, "MIIO report acknowledged")
@@ -198,6 +201,7 @@ def run(work, build, profile):
                 "127.0.0.1",
                 bytes.fromhex(identity.SYNTHETIC_TOKEN),
                 port=miio_port,
+                timeout=60,  # Host seconds, as in the paired simulation.
                 bind="127.0.0.1",
             )
         ) as client,
