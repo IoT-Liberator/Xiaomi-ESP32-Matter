@@ -61,7 +61,7 @@ def app_descriptor(app):
     return descriptor_string(80), descriptor_string(48)
 
 
-def check_artifacts(app, ota, header, version, number):
+def check_artifacts(app, ota, header, version, number, *, expected_project=PROJECT):
     """Check decoded Matter TLV tags plus the signed ESP-IDF app descriptor.
 
     Header tags and image layouts are from the pinned CHIP ota_image_tool.py and
@@ -88,7 +88,7 @@ def check_artifacts(app, ota, header, version, number):
     project, described = app_descriptor(app)
     if described != version:
         raise ValueError('ESP application descriptor version differs from release')
-    if project != PROJECT:
+    if project != expected_project:
         raise ValueError('Wrong ESP application project')
     return {'version': version, 'version_number': number,
             'vendor_id': '0xFFF2', 'product_id': '0x8001',

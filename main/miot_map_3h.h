@@ -34,7 +34,6 @@ bool miot_map_readback_healthy(void);
 /* Toggle requires a matched power GET after the last SET, with an idle transport. */
 bool miot_map_power_readback_ready(void);
 
-/* The MIIO link relays every LAN read, write and action to the MCU, which answers each with its
- * own code, as the stock module does. 0 when the request can go on the line; -4005 for a write
- * whose value cannot be spelled there. */
+/* Return 0 for an admissible item, or the controller's per-item MIIO error.
+ * MB3 preserves pass-through for unlisted properties and actions. */
 int32_t miot_map_refusal(miot_operation_t op, const miot_property_t *value);

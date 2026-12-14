@@ -13,10 +13,12 @@ bool init() {
   size_t size = sizeof(saved);
   if (nvs_get_blob(storage, "model", &saved, &size) == ESP_OK && size == sizeof(saved) &&
       purifier_calibration_valid(&saved)) {
-    // 3000 rpm was the default before 2026-12-11, written along with any other field: read as
+#if !PURIFIER_SIMULATED
+    // Older 3H versions stored the default 3000 RPM together with any other field. Use
     // the top speed, or the fan at full speed reads 72%.
     if (saved.full_rpm == 3000)
       saved.full_rpm = 2150;
+#endif
     state.calibration = saved;
   }
   (void)nvs_get_u8(storage, "air_policy", &state.air_policy);

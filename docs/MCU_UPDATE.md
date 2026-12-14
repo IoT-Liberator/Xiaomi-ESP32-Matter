@@ -1,16 +1,58 @@
-# MCU images: store, delivery and the update of the STM32
+# Updating the Mi Air Purifier 3H controller
 
-How an image for the STM32 reaches the unit, where it is kept, and how it is offered to the MCU:
-this project's firmware the first time and at every update, and the stock firmware on the way
-back. On a real 3H (2026-12-11) this firmware updated the STM32 through the manufacturer's
-bootloader over XMODEM, and the return to the stock firmware worked. The store,
-the download and the sender are tested on the host against models; the models are written from
-this repository's own documents and are named where they are used. Issue #25 stays open.
+This procedure updates the **STM32 in the 3H** (`zhimi.airpurifier.mb3`). The
+ESP32 stores an image and offers it to the original STM32 bootloader over XMODEM.
+For the Wi-Fi processor, use the [ESP32 OTA files](OTA.md) instead. Updating the
+ESP32 alone leaves the original controller firmware in place.
 
-Only the image for a product whose MCU runs this project's firmware contains any of this
-([rust-rewrite/BUILD_TARGETS.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/BUILD_TARGETS.md)): the image built with
-`CONFIG_MCU_MIIO_EXT`. An image for a stock MCU links no symbol of it, which
-`tools/check-mcu-link-symbols.py` checks on every build.
+## Choose and verify the 3H image
+
+The official STM32 application for the 3H is **`app-3h.signed.slot.bin`** from
+[Xiaomi-STM32-Embassy v0.9.0](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.0).
+Keep the original bootloader. The unsigned `app-3h.slot.bin` is an intermediate
+output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
+
+The 3H ESP32 build includes the updater when `PURIFIER_PROFILE=mb3` and
+`CONFIG_MCU_MIIO_EXT=y`. The Elite (`meb1`), 4 (`mb5`), 4 Pro (`vb4`) and Smartmi
+(`za1`) profiles are for simulation only. They have
+[board-specific transfer formats](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)
+and omit the physical updater. MJSTG1 uses an Amicro controller and has no MCU
+update path in this project.
+
+Use separate download folders for the two releases. Save the signed slot and
+`mcu-signing-key.pub.pem` from the STM32 release under `$STM32_DIR`. Save
+`mcu-signing-key.pub.pem` from the
+[ESP32 release](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.0)
+under `$ESP32_DIR`. Set those variables to the two folder paths. From the ESP32
+repository root, verify the same file against the publisher's key and the key
+trusted by the 3H ESP32 build.
+
+```sh
+python3 tools/sign-mcu-image.py verify --public-key "$STM32_DIR/mcu-signing-key.pub.pem" \
+  "$STM32_DIR/app-3h.signed.slot.bin"
+python3 tools/sign-mcu-image.py verify --public-key "$ESP32_DIR/mcu-signing-key.pub.pem" \
+  "$STM32_DIR/app-3h.signed.slot.bin"
+```
+
+Both commands must report `signature valid` with the expected version and the same
+key ID. For an older or locally built ESP32 image, use the public key distributed
+with **that installed build** for the second check. A lab image may trust a
+different key even at the same firmware version. If verification fails, the
+signed slot is incompatible with that key.
+
+For an authenticated [LAN MCU update](MIIO_LAN.md#mcu-images), set `mcu_url`
+to the URL of the signed slot and compute `file_sha256` over the complete file. The default
+installation path requires a verified backup of the unit's own STM32 application
+in the store. A successful transfer is followed by a separate
+[check of the booted image](#after-the-transfer).
+
+## Implementation and tests
+
+A physical 3H completed an STM32 update and a return to the original firmware on
+2026-12-11. That test predates release 0.9.0. The [end-to-end suite](../sim/e2e/README.md)
+uses the [companion MCU workspace](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/BUILD_TARGETS.md)
+pinned by [mcu-revision.txt](../mcu-revision.txt). Paths below starting with
+`sim/renode/`, `sim/standin/` or `sim/stock-bootloader/` are in that workspace.
 
 | Part | Source | Tested by |
 |---|---|---|
@@ -19,7 +61,7 @@ Only the image for a product whose MCU runs this project's firmware contains any
 | What the MCU reports after the transfer (service 91) | `main/miot_ext.c` | `tests/miot_ext_test.c`, through the MIIO engine with a scripted MCU |
 | Sender to the bootloader | `main/stm32_update_sender.c` | `tests/stm32_update_sender_test.c`, a model of the bootloader |
 | The two steps of the UART's owner: prepare, transfer | `main/stm32_update_link.c` | `tests/stm32_update_link_test.c`, from the store to the firmware the MCU starts; `sim/renode/tests/e2e_update.robot`, with the Rust firmware in Renode |
-| Job, and the UART around those steps | `main/stm32_update_job.cpp`, `main/mcu_port.c` | built by CI; not run anywhere |
+| Job, and the UART around those steps | `main/stm32_update_job.cpp`, `main/mcu_port.c` | [ESP32 firmware in esp-emu with Renode](../sim/e2e/e2e_emu.robot) |
 | Requests | `main/xiaomi_rpc.cpp` | `tests/miio_rpc_test.cpp` |
 
 ## The store
@@ -30,7 +72,7 @@ happens to content the manufacturer left there are in
 [STORAGE_MAP.md](STORAGE_MAP.md#mcu-image-store). In short: a slot exists when its header, its
 commit marker and the SHA-256 of its content agree, and a slot with an MCU image must also be a
 slot image the stock bootloader would accept and start
-([rust-rewrite/IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/IMAGE_FORMAT.md)); the slot `app` must in
+([IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)); the slot `app` must in
 addition carry a signature that verifies with the key built into this image (next section).
 Everything that reads a slot verifies it first, every time.
 
@@ -42,7 +84,7 @@ and the ESP32 offers only an image signed with the key its own build trusts.
 
 **What is signed.** A block of 0x80 bytes at offset 0x008 of the slot image, in the reserved
 bytes of the stock header (0x008 to 0x1FF), which the stock bootloader's CRC covers and nothing
-reads ([rust-rewrite/IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/IMAGE_FORMAT.md)):
+reads ([IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)):
 
 | Offset in the block | Content |
 |---|---|
@@ -73,36 +115,25 @@ point of the curve, and an unsigned image written to flash past the store's chec
 `sim/renode/tests/e2e_update.robot` shows an image signed with another key refused before the
 MCU is sent anything.
 
-**The key.** The image links the public key as 65 bytes of constant data in flash
-(`stm32_update_signing_key`, generated by the build from a PEM file:
-`tools/sign-mcu-image.py c-source`); the image for a stock MCU contains none of it. The private
-key never enters the repository, the build of the ESP32 image, or a log:
+### Which key the ESP32 trusts
 
-- CI draws a P-256 key for every run, builds the image with its public half and deletes the
-  private half at once, as it does for the ESP32's own signing key (`.github/workflows/build.yml`).
-  The end-to-end simulation draws its own and signs the simulated MCU firmware with it
-  (`sim/e2e/run.sh`).
-- A release uses a retained key: its private half in the `firmware-release` environment
-  (`MCU_SIGNING_KEY_PEM`), written to a file with mode 0600 for the signing step and removed by
-  a trap, as `.github/workflows/release.yml` does with `OTA_SIGNING_KEY_PEM`; its public half
-  given to `tools/build-firmware.sh` as `MCU_SIGNING_PUBKEY` from the environment variable
-  `MCU_SIGNING_PUBKEY_PEM`. The release workflow builds the 3H image, which has the MIIO extensions, and fails
-  without that variable; no release workflow signs an MCU image yet. The key does not exist
-  yet: the owner creates it before the first release. An ESP32 image built with another key does
-  not offer an MCU image signed with the old one.
-- A bench draws its own key outside the repository (`tools/sign-mcu-image.py keygen DIR`), builds
-  the mb3 image with `MCU_SIGNING_PUBKEY=DIR/mcu-bench.pub.pem` and signs with
-  `tools/sign-mcu-image.py sign --key DIR/mcu-bench.pem --version X.Y.Z+B`
-  ([BUILDING.md](BUILDING.md), "The image and its MCU key"). The tool refuses a private key inside the
-  working tree. The image CI uploads trusts only that run's key, which is gone.
-- The owner's bench key (owner's decision of 2026-12-09): MCU images for the bench units are
-  signed with the single P-256 OTA key (`ota-signing-key.pem`, private, never in the
-  repository). Its public half, key id `ac00a6d7ba0c51cd`, is
-  `Exports/stm32-miio-ext/mcu-signing-key.pub.pem` beside this repository. Every ESP32 image
-  built for the bench, release and full-log alike, is built with `MCU_SIGNING_PUBKEY` naming that
-  file; the older keys next to `Exports/build-*` are not used any more. The STM32 bench image
-  signed with it is `Exports/stm32-miio-ext/app-3h-317cc9a.signed.slot.bin`, version
-  `0.1.0+1` (91:5 reads `0.1.0+00000001`).
+The 3H ESP32 build embeds one 65-byte P-256 public point as
+`stm32_update_signing_key`. The build generates the C array from a PEM file
+using `tools/sign-mcu-image.py c-source`. It needs only the public half of the
+MCU signing key.
+
+- **Public release.** The MCU signing key signs the packed 3H slot in the STM32
+  release process. The [ESP32 release workflow](../.github/workflows/release.yml)
+  passes the corresponding public key to `tools/build-firmware.sh` through
+  `MCU_SIGNING_PUBKEY` and publishes it as `mcu-signing-key.pub.pem`. The ESP32
+  OTA signing key separately signs the Wi-Fi processor's applications.
+- **Development and simulation.** CI and the end-to-end simulator use temporary
+  keys. A successful simulation verifies that run's images and signing identity.
+- **Local builds.** A developer can select a different MCU public key at build
+  time. Keep that build's public key with its verification report. The
+  [build guide](BUILDING.md#the-image-and-its-mcu-key) describes local signing.
+  Changing the trusted MCU key in an ESP32 update makes previously stored slot
+  images signed by the old key fail verification.
 
 **The algorithm**, and why not ed25519 as issue #37 first asked: [DECISIONS.md](DECISIONS.md), "2026-12-02: MCU images are signed with ECDSA P-256".
 
@@ -136,7 +167,7 @@ parameters are in [MIIO_LAN.md](MIIO_LAN.md#mcu-images). The download:
 5. The slot is committed only if all of this holds: the announced number of bytes arrived; the
    running digest is the digest of the request; the content read back from flash has that digest
    too; and, for an MCU image, the CRC of the slot header is the CRC of the content (the header
-   and its CRC: [IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/IMAGE_FORMAT.md)). Otherwise
+   and its CRC: [IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)). Otherwise
    the slot stays absent and the download can be repeated.
 
 The digest in the request is what ties the download to the request: it comes from the holder
@@ -158,7 +189,7 @@ beside the other, and lifecycle actions are refused meanwhile.
 1. **Verify, from flash, now.** The image must verify in the store. This project's firmware is
    offered only while the backup of the stock firmware verifies as well, unless the request says
    `without_backup`: the stock bootloader keeps no second image, so the way back is that backup
-   ([rust-rewrite/STOCK_BOOTLOADER.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/STOCK_BOOTLOADER.md) section 8, item 4).
+   ([STOCK_BOOTLOADER.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/STOCK_BOOTLOADER.md) section 8, item 4).
 2. **Let a request in flight finish**, for at most 15 s. A link that is still unhealthy after
    that does not stop the update: an MCU that waits in its bootloader is such a link, and the
    update is its way out.
@@ -334,7 +365,7 @@ the store and the UART are given back at its end.
 | Transfer breaks off: noise beyond the retries, ESP32 restart, ESP32 power cut | job ends with `result` 11, or is gone with the restart | bootloader gives up, closes its window, starts the old firmware | repeat after 90 s |
 | MCU loses power during the transfer | sender runs out of retries, `result` 11 | window reopens (its flag is still set), closes, old firmware starts | repeat |
 | `EOT` not acknowledged | `result` 12 | every block is in: the new firmware is installed at the next start of the MCU | read the MCU's version; repeat if it is the old one |
-| The new firmware is installed and does not work | link unhealthy | this project's firmware returns to the bootloader's window after failed starts ([rust-rewrite/BOOT_ATTEMPT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/BOOT_ATTEMPT.md)); a stock image that does not work has no such stage | `mcu.install` while the window is open: the sender answers its poll |
+| The new firmware is installed and does not work | link unhealthy | this project's firmware returns to the bootloader's window after failed starts ([BOOT_ATTEMPT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/BOOT_ATTEMPT.md)); a stock image that does not work has no such stage | `mcu.install` while the window is open: the sender answers its poll |
 
 The last row is the limit of the whole scheme: the stock bootloader installs any image whose
 CRC is right. An image is offered only if the holder of the LAN token named its digest, and
@@ -345,17 +376,18 @@ this project's firmware only with our signature and with the stock backup beside
 `mcu.install` with `image: stock` offers the stored backup in the same way, hand-over
 included, with `Begin.kind = Stock`. The backup is a slot image as it is in the MCU's primary
 slot: the 0x200-byte header with CRC and length, then the vector table and the code, the length
-taken from the header ([IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/IMAGE_FORMAT.md)). There is no trailer:
+taken from the header ([IMAGE_FORMAT.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)). There is no trailer:
 the header carries the only integrity field the stock bootloader checks. It is imported like any MCU image, with `mcu_kind: stock` and its
 SHA-256. Reading it out of a unit is a hardware step and is not part of this firmware; this
 repository contains no stock image and no part of one. The EEPROM backup is the raw 8192 bytes
 of the FT24C64A, imported with `mcu_kind: eeprom`. The way back does not write it to the
 EEPROM (see above).
 
-## Not verified on hardware
+## Limits of hardware testing
 
-- Every duration, and whether the stock application enters its bootloader on `update_fw` from
-  this sender. The update itself worked on a real 3H (2026-12-11).
+- The real 3H update on 2026-12-11 demonstrated entry into the stock bootloader.
+  The timing of each step and the states in which the stock application accepts
+  `update_fw` remain unmeasured.
 - The signature check on the ESP32 itself: the mbedTLS code path is built and linked by CI, and
   the host tests run the same rules with OpenSSL; neither its time on the chip (one P-256
   verification per check of the slot `app`) nor its stack has been measured on a unit.
@@ -365,13 +397,13 @@ EEPROM (see above).
   stops everything that does not run from RAM, as it does during the application's own update;
   bytes from the MCU can be lost meanwhile, which the link treats as lost bytes and recovers
   from by a new readback. During the transfer to the MCU the flash is only read.
-- The job (`main/stm32_update_job.cpp`) and the code around the UART in `main/mcu_port.c`:
-  the task, the lock, the driver calls. They are compiled and reviewed and ran in the update on
-  a real 3H (2026-12-11); no host test runs them.
-  What they call is tested on the host.
+- The job in `main/stm32_update_job.cpp` and the UART driver in `main/mcu_port.c`
+  ran on a 3H in December 2026. Host tests exercise their dependencies. The
+  [esp-emu suite](../sim/e2e/e2e_emu.robot) exercises the ESP32 firmware with a
+  simulated peer.
 - The behaviour of the Rust MCU firmware at `Begin` and `Finish` is tested in its own
   simulation (`sim/renode/tests/update.robot`) and, since issue #49, against this sender and
   hand-over: `sim/renode/tests/e2e_update.robot` runs both directions, two power cuts of the
   MCU and a restart of the ESP32 with the Rust firmware in Renode and a stand-in for the bootloader
-  ([rust-rewrite/END_TO_END_SIMULATION.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/END_TO_END_SIMULATION.md)). The
+  ([END_TO_END_SIMULATION.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/END_TO_END_SIMULATION.md)). The
   bootloader and the stock application there are stand-ins, so the rows above stand.

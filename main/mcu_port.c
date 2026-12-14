@@ -1,4 +1,5 @@
 #include "mcu_port.h"
+#include "purifier_wire.h"
 
 #include "autocurve_link.h"
 #include "mcu_link.h"
@@ -38,11 +39,13 @@ static QueueHandle_t events;
  * as a static object it would take room the image's static data segment does not have
  * (docs/SIZE_BUDGET.md). */
 static uint8_t *tx_scratch;
+#if !PURIFIER_SIMULATED
 /* The MCU update that has, or is about to have, the UART. The object is the caller's. */
 static stm32_update_link_t *update;
 static volatile uint8_t update_phase; /* stm32_update_link_phase_t */
 static uint64_t handover_since;       /* when the job asked for the UART */
 
+#endif
 static uint64_t now_ms(void) {
   int64_t us = esp_timer_get_time();
   if (us <= 0)
@@ -58,7 +61,7 @@ void mcu_port_unlock(void) { unlock(); }
 uint64_t mcu_port_now_ms(void) { return now_ms(); }
 
 bool mcu_port_mutation_pending(void) {
-  return miot_uart_ext_set_pending(2, 2) || miot_uart_ext_set_pending(2, 5);
+  return miot_uart_ext_set_pending(PURIFIER_POWER) || miot_uart_ext_set_pending(PURIFIER_MODE);
 }
 
 bool mcu_port_program(bool on, uint8_t mode, uint64_t expires) {
@@ -84,6 +87,7 @@ static void ingest(const uint8_t *bytes, size_t n, uint64_t now) {
     miot_uart_note_tx_fail();
 }
 
+#if !PURIFIER_SIMULATED
 bool stm32_update_link_start(stm32_update_link_t *request, const stm32_update_begin_t *begin) {
   bool ok;
   if (!mutex || !request || !begin)
@@ -172,6 +176,8 @@ static void update_transfer(void) {
   unlock();
 }
 
+#endif
+
 bool mcu_link_init(void) {
   if (mutex)
     return false;
@@ -200,6 +206,7 @@ static void service(void *unused) {
     uart_event_t event;
     size_t txlen = 0;
     lock();
+#if !PURIFIER_SIMULATED
     /* The UART goes to the sender once the MCU has polled after its last identity line (a
      * restart), or after 15 s: an MCU stuck in its bootloader's window polls, one that never
      * polls gets nothing from the sender either (docs/MCU_UPDATE.md). The MIIO engine answers
@@ -212,6 +219,7 @@ static void service(void *unused) {
       update_transfer();
       continue;
     }
+#endif
     if (miot_uart_take_flush()) {
       unlock();
       uart_flush_input(UART_NUM_1);
@@ -244,12 +252,14 @@ static void service(void *unused) {
     }
     lock();
     miot_uart_pump((uint32_t)now_ms());
+#if !PURIFIER_SIMULATED
     /* The curve sets and the context switch; what they queue leaves with the MCU's next poll. */
     autocurve_link_poll((uint32_t)now_ms());
     if (autocurve_link_take_reset()) {
       ESP_LOGE(TAG, "No curve state for 25 s; asking again");
       miot_uart_ext_restart();
     }
+#endif
     txlen = miot_uart_take_tx(tx_scratch, MIOT_UART_TX_CAP);
     unlock();
     if (txlen && !write_uart(tx_scratch, txlen))

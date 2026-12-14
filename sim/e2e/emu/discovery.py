@@ -18,15 +18,16 @@ from . import identity, runtime, unit
 
 SERVICE = (b"_matterc", b"_udp", b"local")
 ROBOT = "mijia.vacuum.v2"
+DEFAULT_PURIFIER = "Mi Air Purifier 3H"
 
 
-def expected(robot, discriminator):
+def expected(robot, discriminator, purifier_name=DEFAULT_PURIFIER):
     if robot:
         return b"Mi Robot Vacuum-Mop Essential", b"116"
-    return f"Mi Air Purifier 3H-{discriminator:04d}".encode("ascii"), b"45"
+    return f"{purifier_name}-{discriminator:04d}".encode("ascii"), b"45"
 
 
-def ble_verdict(data, response, robot):
+def ble_verdict(data, response, robot, purifier_name=DEFAULT_PURIFIER):
     """Match the 12-bit discriminator in Matter service data to the complete local name."""
     while data:
         size = data[0]
@@ -34,14 +35,14 @@ def ble_verdict(data, response, robot):
             break
         if size >= 11 and data[1:4] == b"\x16\xf6\xff":
             discriminator = int.from_bytes(data[5:7], "little") & 0xFFF
-            name, _ = expected(robot, discriminator)
+            name, _ = expected(robot, discriminator, purifier_name)
             complete = bytes((len(name) + 1, 0x09)) + name
             return discriminator, response == complete
         data = data[size + 1 :]
     return None, False
 
 
-def controller(result, robot):
+def controller(result, robot, purifier_name):
     # Keep Bumble optional for the host-only tests.
     from . import ble_controller
 
@@ -51,7 +52,7 @@ def controller(result, robot):
             if command.advertising_enable and reply.status == 0:
                 adv = self.le_legacy_advertiser
                 disc, valid = ble_verdict(
-                    adv.advertising_data, adv.scan_response_data, robot
+                    adv.advertising_data, adv.scan_response_data, robot, purifier_name
                 )
                 # The synthetic discriminator stays inside the temporary fixture.
                 with result.open("ab") as output:
@@ -150,9 +151,9 @@ def query(esp, port):
             return records
 
 
-def verdict(ble, records, robot):
+def verdict(ble, records, robot, purifier_name=DEFAULT_PURIFIER):
     disc = ble[0][0] if ble else -1
-    name, device_type = expected(robot, disc)
+    name, device_type = expected(robot, disc, purifier_name)
     active = [r for r in records if r.get(b"CM") in (b"1", b"2")]
     return {
         "matter_service": disc >= 0 and all(d == disc for d, _ in ble),
@@ -165,7 +166,15 @@ def verdict(ble, records, robot):
     }
 
 
-def run(build, robot, index):
+def run(
+    build,
+    robot,
+    index,
+    *,
+    model=identity.MODEL,
+    purifier_name=DEFAULT_PURIFIER,
+    app=None,
+):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         flash, efuse, result = root / "flash.bin", root / "unit.efuse", root / "hci"
@@ -174,12 +183,14 @@ def run(build, robot, index):
         files = dict(unit.BUILD_FILES)
         if robot:
             files["app"] = "robot_rvc_matter.bin"
+        elif app:
+            files["app"] = f"{app}.bin"
         unit.make_flash(
             **{key: build / file for key, file in files.items()},
             flash=flash,
             efuse=efuse,
             efuse_bytes=efuses,
-            model=ROBOT if robot else identity.MODEL,
+            model=ROBOT if robot else model,
         )
         observer = [
             sys.executable,
@@ -191,6 +202,8 @@ def run(build, robot, index):
         ]
         if robot:
             observer.append("--robot")
+        else:
+            observer.extend(["--controller-purifier-name", purifier_name])
         esp = runtime.EspEmu(
             os.environ["ESP_EMU"],
             flash,
@@ -219,7 +232,7 @@ def run(build, robot, index):
             if result.exists()
             else []
         )
-        checks = verdict(ble, records, robot)
+        checks = verdict(ble, records, robot, purifier_name)
         print(
             "unit",
             index + 1,
@@ -234,7 +247,11 @@ def run(build, robot, index):
             checks,
             flush=True,
         )
-        return expected(robot, ble[0][0])[0] if all(checks.values()) else None
+        return (
+            expected(robot, ble[0][0], purifier_name)[0]
+            if all(checks.values())
+            else None
+        )
 
 
 def main():
@@ -243,10 +260,13 @@ def main():
     source.add_argument("--build", type=Path)
     source.add_argument("--controller", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--robot", action="store_true")
+    parser.add_argument(
+        "--controller-purifier-name", default=DEFAULT_PURIFIER, help=argparse.SUPPRESS
+    )
     parser.add_argument("--units", type=int, default=1)
     args = parser.parse_args()
     if args.controller:
-        controller(args.controller, args.robot)
+        controller(args.controller, args.robot, args.controller_purifier_name)
         return 0
     if args.units < 1:
         parser.error("--units must be positive")

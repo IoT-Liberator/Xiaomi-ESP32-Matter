@@ -1,6 +1,7 @@
 """Release regressions: reused numbers, downgrade tags and final-image mismatches."""
 import copy
 import hashlib
+import runpy
 from pathlib import Path
 import struct
 import sys
@@ -68,6 +69,20 @@ class ArtifactTests(unittest.TestCase):
     def test_expected_identity(self):
         self.assertEqual(self.check()['version_number'], 4001)
 
+    def test_robot_and_purifier_cannot_substitute_for_one_another(self):
+        # The two applications use the same test VID/PID and release number.
+        project = 'robot_rvc_matter'
+        app = self.app.copy()
+        app[80:112] = project.encode().ljust(32, b'\0')
+        header = {**self.header, 9: hashlib.sha256(app).digest()}
+        ota = self.wrap(app)
+        self.assertEqual(check_artifacts(app, ota, header, '0.4.1', 4001,
+                                         expected_project=project)['version_number'], 4001)
+        with self.assertRaisesRegex(ValueError, 'Wrong ESP application project'):
+            check_artifacts(self.app, self.ota, self.header, '0.4.1', 4001, expected_project=project)
+        with self.assertRaisesRegex(ValueError, 'Wrong ESP application project'):
+            self.check(app=app, ota=ota, header=header)
+
     def test_wrong_or_missing_header_fields(self):
         for tag in self.header:
             for missing in [False, True]:
@@ -107,6 +122,41 @@ class ArtifactTests(unittest.TestCase):
             header = {**self.header, 9: hashlib.sha256(app).digest()}
             with self.subTest(offset=offset), self.assertRaises(ValueError):
                 self.check(app=app, ota=self.wrap(app), header=header)
+
+
+class RobotProfileTests(unittest.TestCase):
+    def setUp(self):
+        repo = Path(__file__).resolve().parents[1]
+        self.verify = runpy.run_path(str(repo / 'tools/verify-rvc-release.py'))['check_profile']
+        self.cache = '\n'.join([
+            'RVC_XIAOMI_CLOUD:BOOL=ON', 'RVC_SOFTAP_OWNER:BOOL=ON', 'RVC_MIOT_CONTROL:BOOL=ON',
+            'RVC_UART_DIAGNOSTICS:BOOL=ON', 'RVC_BENCH_AMICRO:BOOL=OFF', 'RVC_BENCH_J1:BOOL=OFF',
+            'RVC_SOFTAP_LAB:BOOL=OFF', 'RVC_SOFTAP_ADAPTER:FILEPATH=', 'RVC_SOFTAP_UDP_PROVIDER:FILEPATH='])
+        self.sources = {'robot_link.c', 'rvc_watchdog.c', 'xiaomi_cloud.cpp', 'rvc_ota.cpp',
+                        'rvc_softap_owner.cpp', 'matter_rvc.cpp', 'boot_health.c'}
+        self.config = '\n'.join((repo / 'robot' / f'sdkconfig.{part}').read_text()
+                                for part in ('defaults', 'cloud', 'ota', 'softap-owner'))
+        self.config += '\nCONFIG_SECURE_SIGNED_ON_UPDATE=y\n'
+
+    def test_only_full_owner_profile(self):
+        self.verify(self.cache, self.config, self.sources)
+        for option in self.cache.splitlines():
+            setting, value = option.split('=')
+            replacement = {'ON': 'OFF', 'OFF': 'ON', '': 'session_provider.cpp'}[value]
+            with self.subTest(setting=setting), self.assertRaises(ValueError):
+                self.verify(self.cache.replace(option, setting + '=' + replacement), self.config, self.sources)
+        with self.assertRaisesRegex(ValueError, '16.e1'):
+            self.verify(self.cache + '\nRVC_TEMP_LOG:BOOL=ON', self.config, self.sources)
+        for source in ('bench_peer.c', 'session_provider.cpp', 'rvc_softap_lab.cpp'):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                self.verify(self.cache, self.config, self.sources | {source})
+        with self.assertRaises(ValueError):
+            self.verify(self.cache, self.config, self.sources - {'rvc_watchdog.c'})
+
+    def test_full_rejects_test_credentials_unsigned_updates_and_wrong_pid(self):
+        for setting in ('ENABLE_TEST_SETUP_PARAMS=y', 'SECURE_SIGNED_ON_UPDATE=n', 'DEVICE_PRODUCT_ID=0x8002'):
+            with self.subTest(setting=setting), self.assertRaises(ValueError):
+                self.verify(self.cache, self.config + 'CONFIG_' + setting + '\n', self.sources)
 
 
 class XiaomiIdentityConfigTests(unittest.TestCase):

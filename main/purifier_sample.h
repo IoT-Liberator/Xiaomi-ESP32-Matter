@@ -1,4 +1,5 @@
 #pragma once
+#include "purifier_profile.h"
 #include <stdbool.h>
 #include <stdint.h>
 typedef struct {
@@ -28,8 +29,8 @@ static inline uint16_t purifier_operational_state(const purifier_snapshot_t *s) 
   return 1;
 }
 static inline uint8_t purifier_speed_to_percent(uint8_t speed) {
-  return speed > 15 ? 0 : (uint8_t)((speed * 100u) / 15u);
+  return speed > PURIFIER_LEVELS ? 0 : (uint8_t)((speed * 100u) / PURIFIER_LEVELS);
 }
 static inline uint8_t purifier_percent_to_speed(uint8_t percent) {
-  return percent > 100 ? 0 : (uint8_t)((percent * 15u + 99u) / 100u);
+  return percent > 100 ? 0 : (uint8_t)((percent * PURIFIER_LEVELS + 99u) / 100u);
 }

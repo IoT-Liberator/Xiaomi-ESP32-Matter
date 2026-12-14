@@ -12,7 +12,7 @@
 #include "sdkconfig.h"
 #endif
 // MCU images exist only for a product whose MCU runs this project's firmware.
-#if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST)
+#if !PURIFIER_SIMULATED && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
 #define MCU_IMAGES 1
 #include "stm32_update.h"
 #endif
@@ -151,7 +151,7 @@ cJSON *properties(uint64_t did, const char *method, const cJSON *params) {
         p.code = -4005;
       else {
         // A free favorite speed goes to the MCU as the nearest of its 15 (main/favorite_speed.h).
-        if (write)
+        if (!PURIFIER_SIMULATED && write)
           favorite_write_snap(out.siid, out.piid, out.value, sizeof(out.value));
         if (int32_t refused = mcu_link_refusal(admission.op, &out))
           p.code = refused;

@@ -117,6 +117,8 @@ void PurifierAutomation::manual(uint64_t now) {
   expected = {};
 }
 bool PurifierAutomation::select_mode(uint8_t mode, uint64_t now) {
+  if (!PURIFIER_HAS_MANUAL && mode == 3)
+    return false;
   if (mode < 4) {
     if (!io.ApplyMode(mode))
       return false;

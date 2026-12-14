@@ -33,16 +33,24 @@ class McuLinkCmakeTest(unittest.TestCase):
         text = body()
         start, end = option_block(text)
         self.assertGreater(end, start)
-        ours = ("miot_ext.c", "mcu_port.c", "autocurve_link.c", "stm32_update_store.c",
-                "stm32_update_sender.c", "stm32_update_fetch.cpp", "stm32_update_job.cpp",
-                "stm32_update_link.c")
-        for source in ours:
+        shared = ("miot_ext.c", "mcu_port.c")
+        mb3 = ('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE STREQUAL "mb3")')
+        mb3_start = text.index(mb3, end)
+        mb3_end = text.index("endif()", mb3_start)
+        self.assertGreater(mb3_end, mb3_start)
+        for source in shared:
             self.assertEqual(text.count(source), 1, source)
             self.assertIn(source, text[start:end], source)
+        # New MCU profiles use service 91, but have no 3H image handoff or curves.
+        updater = ("stm32_update_store.c", "stm32_update_sender.c", "stm32_update_fetch.cpp",
+                   "stm32_update_job.cpp", "stm32_update_link.c")
+        for source in ("autocurve_link.c", *updater):
+            self.assertEqual(text.count(source), 1, source)
+            self.assertIn(source, text[mb3_start:mb3_end], source)
         # Every source of that kind is in the list: nothing reaches a stock-MCU image by a glob
         # or a second list.
         sources = sorted(path.name for path in Path("main").glob("stm32_update*.c*"))
-        self.assertEqual(sources, sorted(ours[3:]))
+        self.assertEqual(sources, sorted(updater))
 
 
 if __name__ == "__main__":

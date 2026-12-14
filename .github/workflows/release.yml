@@ -42,6 +42,7 @@ jobs:
           export PATH="/usr/lib/llvm-18/bin:$PATH"
           ./tools/lint.sh
           CC=clang CXX=clang++ ./tools/run-host-tests.sh --sanitize --coverage
+          cp build/host-tests/xiaomi/coverage.txt build/host-tests/xiaomi-coverage.txt
       - name: Install pinned SDK
         run: ./tools/setup-sdk.sh "$RUNNER_TEMP/3h-sdk"
       - name: Build with retained signing identity
@@ -70,6 +71,8 @@ jobs:
           set -u
           OTA_SIGNING_KEY="$key" ./tools/build-firmware.sh -DPROJECT_VER="$RELEASE_VERSION" -DPROJECT_VER_NUMBER="$RELEASE_VERSION_NUMBER"
           python3 tools/verify-firmware.py --key "$key" --tag "$GITHUB_REF_NAME"
+          # Build FULL in a separate source tree, using the same retained identity.
+          TMPDIR="$RUNNER_TEMP" OTA_SIGNING_KEY="$key" ./tools/build-rvc-release.sh "$GITHUB_REF_NAME"
       - name: Attach verified public artifacts
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -83,6 +86,9 @@ jobs:
             build-matter/verification.json
             build-matter/mcu-signing-key.pub.pem
             build-matter/source-sha256.json
+            build-rvc-release/robot_rvc_matter.bin
+            build-rvc-release/robot_rvc_matter-ota.bin
+            build-rvc-release/robot-verification.json
             build/host-tests/coverage.txt
             build/host-tests/rpc-coverage.txt
-            build/host-tests/xiaomi/coverage.txt
+            build/host-tests/xiaomi-coverage.txt
