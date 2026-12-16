@@ -168,6 +168,11 @@ static void backup_rpc() {
   assert(start("").find("replace_stock") != std::string::npos);
   assert(start(R"(,"replace_stock":false)").find("replace_stock") != std::string::npos);
   assert(!backup_calls);
+  test_pending = true;
+  assert(start("").find("on trial") != std::string::npos);
+  assert(start(R"(,"replace_stock":true)").find("on trial") != std::string::npos);
+  assert(!backup_calls);
+  test_pending = false;
   const char *accepted = R"({"result":["ok"],"id":81})";
   assert(start(R"(,"replace_stock":true)") == accepted);
   test_other = BOOT_HEALTH_OTHER_PREVIOUS;
@@ -785,6 +790,12 @@ int main() {
       "{\"id\":19,\"method\":\"miIO.ota\",\"params\":{\"install\":1,"
       "\"file_md5\":\"0123456789abcdef0123456789abcdef\",\"replace_stock\":true,"
       "\"app_url\":\"http://192.168.1.10:8000/image.bin\"}}";
+  test_pending = true;
+  assert(xiaomi_rpc_dispatch(1, ota, output, sizeof(output), "192.168.1.10"));
+  assert(strstr(output, "on trial") && ota_calls == 0);
+  assert(xiaomi_rpc_dispatch(1, replacing, output, sizeof(output), "192.168.1.10"));
+  assert(strstr(output, "on trial") && ota_calls == 0);
+  test_pending = false;
   assert(xiaomi_rpc_dispatch(1, replacing, output, sizeof(output), "192.168.1.10"));
   assert(!strstr(output, "error") && ota_calls == 1);
   // An image of this project, or nothing, over there: the update goes ahead without it.

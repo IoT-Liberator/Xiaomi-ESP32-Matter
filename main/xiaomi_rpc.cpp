@@ -438,6 +438,9 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
 #endif
   const bool backup = lan_peer && !strcmp(method, "miIO.xdumper");
   if (backup || !strcmp(method, "miIO.ota")) {
+    // A trial image still owns its rollback slot, even when the owner permits replacing stock.
+    if (boot_health_pending())
+      return error(-32000, "The image is on trial or kept; nothing was changed");
     if (backup && (field(params, "mcu_url") || field(params, "restore_stock")))
       return error(-32602, "XDUMPER is ESP maintenance only");
     const cJSON *url = field(params, "app_url"), *md5 = field(params, "file_md5");
