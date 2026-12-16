@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import hashlib
 import os
 from pathlib import Path
 import socket
@@ -12,7 +13,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from sim.e2e.emu import discovery, identity, runtime, unit
-from sim.purifiers.peer import Peer, PRODUCTS, startup
+from sim.purifiers.packages import stage_second_slot
+from sim.purifiers.peer import Peer, PRODUCTS, application_name, startup
 from tools import miio_lan
 
 
@@ -26,7 +28,7 @@ def check(ok, label):
     print("PASS", label, flush=True)
 
 
-def exercise(esp, peer, client):
+def exercise(esp, peer, client, packaged=False):
     def advance():
         poll = peer.tick(esp.now_ns // 1_000_000)
         if poll:
@@ -169,18 +171,32 @@ def exercise(esp, peer, client):
                 "profile toggle action",
             )
             read({peer.power: False})
+        if packaged:
+            check(call("miIO.info").get("boot") == "confirmed", "firmware confirmed ota_1")
+            # Deliberately omit the image and installation request. The method
+            # must be present on LAN but reject the controller-only field.
+            try:
+                call("miIO.xdumper", {"restore_stock": False})
+            except miio_lan.MiioError as error:
+                check(error.code == -32602, "miIO.xdumper rejected invalid maintenance request")
+            else:
+                raise Failure("accepted invalid maintenance request")
     print(
         f"UART gets={peer.gets} sets={peer.sets} actions={peer.actions} reports={peer.reports}"
     )
 
 
-def run(work, build, profile):
+def run(work, build, profile, variant="sim", packaged=False):
     product = PRODUCTS[profile]
-    app = "airpurifier_3h_matter" if profile == "mb3" else f"airpurifier_{profile}_sim"
+    app = application_name(profile, variant)
     files = {key: build / name for key, name in unit.BUILD_FILES.items()}
     files["app"] = build / f"{app}.bin"
+    print(f"ESP32 {app} sha256={hashlib.sha256(files['app'].read_bytes()).hexdigest()}")
     flash, efuse = work / "flash.bin", work / "unit.efuse"
     unit.make_flash(**files, flash=flash, efuse=efuse, model=product.model)
+    if packaged:
+        stage_second_slot(flash, files["app"])
+        print("PASS identical Matter and Xiaomi payloads, Xiaomi CRC")
     miio_port = runtime._free_port(socket.SOCK_DGRAM)
     esp = runtime.EspEmu(
         os.environ["ESP_EMU"],
@@ -206,7 +222,13 @@ def run(work, build, profile):
             )
         ) as client,
     ):
-        exercise(esp, Peer(profile), client)
+        exercise(esp, Peer(profile), client, packaged)
+        if packaged:
+            check(
+                b"Loaded app from partition at offset 0x170000" in esp.console
+                and esp.console.count(b"Loaded app from partition at offset ") == 1,
+                "booted the packaged application from ota_1 at 0x170000",
+            )
         failures = (
             b"Guru Meditation",
             b"Brownout detector was triggered",
@@ -233,10 +255,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--profile", required=True, choices=PRODUCTS)
+    parser.add_argument(
+        "--variant", choices=("sim", "candidate"), default=os.getenv("PURIFIER_VARIANT", "sim")
+    )
+    parser.add_argument(
+        "--packaged", action="store_true", help="Stage both OTA payloads on synthetic flash"
+    )
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory() as work:
-            run(Path(work), args.build, args.profile)
+            run(Path(work), args.build, args.profile, args.variant, args.packaged)
     except Failure as exc:
         print("FAIL", args.profile, exc)
         return 1

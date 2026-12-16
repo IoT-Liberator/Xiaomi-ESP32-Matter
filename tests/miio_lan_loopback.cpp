@@ -29,6 +29,7 @@ void mcu_link_abandon_result(uint32_t) {}
 int32_t mcu_link_refusal(miot_operation_t, const miot_property_t *) { return -4003; }
 bool mcu_link_get(uint16_t, uint16_t, miot_mb3_value_t *) { return false; }
 bool xiaomi_ota_start(const char *, const char *) { return false; }
+bool xiaomi_xdumper_start(const char *, const char *) { return false; }
 const char *xiaomi_ota_state() { return "idle"; }
 unsigned xiaomi_ota_progress() { return 0; }
 bool stm32_update_start(const char *, const char *, int, bool, bool, bool) { return false; }

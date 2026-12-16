@@ -10,6 +10,10 @@ case "$profile" in
 esac
 build="$(cd "${2:?Pass the ESP build directory}" && pwd)"
 elf="${MCU_ELF:-$MCU_ROOT/mcu/target/sim-$profile/thumbv7em-none-eabihf/release/app-purifier}"
-test -f "$elf" || { echo "Missing app-purifier ELF for $profile" >&2; exit 1; }
+if [[ -n ${MCU_TRANSFER_ROOT:-} ]]; then
+  : "${MCU_SIGNING_PUBKEY:?Pass the public key for the signed controller transfer}"
+else
+  test -f "$elf" || { echo "Missing app-purifier ELF for $profile" >&2; exit 1; }
+fi
 "${RENODE_TEST:-/opt/renode/renode-test}" "$root/sim/purifiers/paired.robot" \
   --variable "PROFILE:$profile" --variable "ESP_BUILD:$build" --variable "MCU_ELF:$elf"

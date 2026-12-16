@@ -10,7 +10,7 @@
 #include "sdkconfig.h"
 #include "vendor_contract.h"
 #include "xiaomi_enrollment.h"
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
 #include "matter_autocurve.h"
 #endif
 extern "C" {
@@ -145,7 +145,7 @@ static esp_err_t command(const ConcreteCommandPath &path, TLV::TLVReader &reader
 }
 // The Auto curve's state goes first: when it cannot be erased nothing else is (docs/AUTO_CURVE.md).
 bool profiles_reset() {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   return matter_autocurve::factory_reset();
 #else
   return true;

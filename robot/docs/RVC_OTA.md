@@ -20,6 +20,15 @@ counts can differ because of the container header and incomplete reads.
 The percentage reported to the owner is rounded down from completed writes.
 A timeout indicates a stalled read and does not identify what delayed the data.
 
+## MJSTG1 packages for 0.9.1
+
+For a compatible Xiaomi updater use `robot_rvc_matter-xiaomi.bin`. For an
+earlier compatible Matter version use `robot_rvc_matter-ota.bin`. Only the
+ESP32 application changes. The Amicro firmware stays on the controller.
+A separate [one-boot maintenance request](../../docs/OTA.md#one-boot-matter-backup)
+can back up the signed 0.9.1 application and return to it. This consumes the
+inactive slot, so keep an original firmware backup before using it.
+
 ## First installation and later updates
 
 On 2026-12-13 an isolated MJSTG1 Wi-Fi board running stock 2.0.8 received

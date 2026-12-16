@@ -428,6 +428,20 @@ the last install's transfer, watched for up to 60 s while the job stays `install
 These three requests are this project's own; nothing here claims to match the manufacturer's
 firmware.
 
+## One-boot application backup
+
+On 0.9.1 the owner can explicitly request `miIO.xdumper` with the same LAN URL,
+`file_md5` and `install` fields documented below. Select the **matching**
+`xdumper-matter-ota.bin`. This operation requires a local authenticated caller.
+The signed application descriptor must be `xdumper-matter` and the package
+version must equal the running version. The other-slot protection still applies.
+If the other slot holds the original firmware, replacing it removes the local
+path back to Xiaomi. Keep a verified backup before any replacement.
+
+Maintenance leaves the installed Matter version record in place. The normal
+`miIO.ota` operation below remains a strictly increasing product update.
+See [OTA packages](OTA.md#one-boot-matter-backup) for the file names.
+
 ## Authenticated local OTA
 
 Example RPC parameters (the transport must already authenticate with this unit's LAN token):

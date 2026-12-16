@@ -1,16 +1,80 @@
 # Purifier profile simulations
 
-The Elite, 4, 4 Pro and Smartmi profiles target emulators only. Two tests
-exercise an ESP32 firmware image. Each starts with a synthetic identity,
-synthetic station settings, a restricted virtual network and a miIO port
-forwarded to loopback. Neither test needs an appliance or a Xiaomi account.
+The Elite, 4, 4 Pro and Smartmi profiles offer a simulator build and an
+OTA candidate. Both use the same controller map. Each candidate has a
+distinct project name that stays stable across firmware versions. The ESP32
+update handler compares that name with the running application.
 
-| Selector | Model | ESP32 application | Renode UART |
-|---|---|---|---|
-| `meb1` | `zhimi.airp.meb1` | `airpurifier_meb1_sim` | USART1 |
-| `mb5` | `zhimi.airp.mb5` | `airpurifier_mb5_sim` | USART1 |
-| `vb4` | `zhimi.airp.vb4` | `airpurifier_vb4_sim` | UART4 |
-| `za1` | `zhimi.airpurifier.za1` | `airpurifier_za1_sim` | USART2 |
+| Selector | Model | Simulator project | Candidate project | Renode UART |
+|---|---|---|---|---|
+| `meb1` | `zhimi.airp.meb1` | `airpurifier_meb1_sim` | `airpurifier_meb1_matter` | USART1 |
+| `mb5` | `zhimi.airp.mb5` | `airpurifier_mb5_sim` | `airpurifier_mb5_matter` | USART1 |
+| `vb4` | `zhimi.airp.vb4` | `airpurifier_vb4_sim` | `airpurifier_vb4_matter` | UART4 |
+| `za1` | `zhimi.airpurifier.za1` | `airpurifier_za1_sim` | `airpurifier_za1_matter` | USART2 |
+
+Each test uses a synthetic identity, synthetic station settings, a restricted
+virtual network and a miIO port forwarded to loopback. No appliance or Xiaomi
+account is involved.
+
+## Exercise both OTA packages
+
+Export the project's pinned ESP-IDF and ESP-Matter environments and configure
+`OTA_SIGNING_KEY` for the build. The verifier accepts the corresponding public
+key. For example, to prepare the Elite candidate, run
+
+```sh
+export CANDIDATE_ROOT="$PWD/build/candidates"
+profile=meb1
+out="$CANDIDATE_ROOT/$profile"
+PURIFIER_PROFILE="$profile" PURIFIER_VARIANT=candidate MATTER_BUILD_OUT="$out" \
+  ./tools/build-firmware.sh
+python3 tools/verify-purifier-candidate.py --profile "$profile" --build "$out" \
+  --key "$OTA_PUBLIC_KEY"
+```
+
+With the emulator and controller environments below, run
+`sim/purifiers/run-candidates.sh meb1`. Omit the selector to run all four after
+building each into its own directory. Set `CANDIDATE_RESULTS` to override the
+default `build/purifier-results` output directory.
+
+The verifier checks the ESP32 signature and the Matter OTA header and
+writes the Xiaomi package alongside the signed application. The emulator
+test extracts the Matter payload, checks the Xiaomi CRC and compares both
+payloads byte for byte with that application. It stages the shared bytes as
+a new image in `ota_1` and checks that the bootloader selected `0x170000`.
+After UART and LAN traffic it reads back the ESP32's boot confirmation via
+`miIO.info`. It also checks that `miIO.xdumper` rejects a malformed LAN request
+without starting a transfer. Discovery and Renode boot the same application
+from `ota_0`.
+
+This simulates the first boot after delivery on the reference 4 MiB layout.
+It leaves network delivery, acceptance by an OEM updater and the flash
+layout of each physical model untested. The 3H controller updater is excluded
+on these four profiles.
+
+The paired test loads the Embassy ELF by default. To test signed simulator
+transfers instead, set `MCU_TRANSFER_ROOT` to an absolute directory containing
+the controller's `*.sim.bin`, `*.sim.json` and `*.sim.sig` files. Set
+`MCU_SIGNING_PUBKEY` to the absolute path of the trusted public key. Use
+an MCU checkout with `tools/product_transfer.py` and Python 3.11 or later.
+The host verifies the manifest, selector and transfer, then passes the
+verified payload to Renode at the board's vector address. This path does
+not write controller flash over UART.
+
+## Test coverage in CI
+
+The [ESP32 emulation workflow](../../.github/workflows/e2e-emu.yml) runs
+both variants of each profile. The simulator build uses the Python peer and
+the controller ELF. The candidate build exercises the two ESP32 OTA packages
+and the signed native controller transfer. Both the ESP32 application and
+the controller manifest use the same temporary P-256 test key.
+
+The workflow also puts each controller transfer and its signed manifest in
+the MCU repository's Renode-specific Matter container. The pinned CHIP tool
+extracts the payload. The host checks it against the native files before
+Renode runs the verified controller bytes. These containers are for simulator
+tests only. The `e2e-emu-results` artifact includes the candidate peer and
+pair logs and the Robot Framework XML report for each profile.
 
 ## esp-emu with the Python peer
 

@@ -17,7 +17,7 @@ bool ota_identity_matches(const ota_identity_t *id, const char project[32],
 #if __has_include("sdkconfig.h")
 #include "sdkconfig.h"
 #endif
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
 #include "matter_autocurve.h"
 #endif
 bool ota_identity_prepare(const esp_partition_t *partition, uint32_t target, uint32_t current) {
@@ -39,7 +39,7 @@ bool ota_identity_prepare(const esp_partition_t *partition, uint32_t target, uin
   bool ok =
       nvs_set_blob(handle, "candidate", &id, sizeof(id)) == ESP_OK && nvs_commit(handle) == ESP_OK;
   nvs_close(handle);
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   /* The target's first boot skips the StartUpOnOff policies (docs/AUTO_CURVE.md). */
   if (ok)
     autocurve_ota_target(id.version);

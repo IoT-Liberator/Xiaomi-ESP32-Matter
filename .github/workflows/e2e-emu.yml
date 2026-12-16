@@ -25,6 +25,9 @@ on:
       - 'tools/build-firmware.sh'
       - 'tools/build-evidence.py'
       - 'tools/product_catalog.py'
+      - 'tools/verify-purifier-candidate.py'
+      - 'tools/size_budget.py'
+      - 'tools/xiaomi_ota.py'
       - 'tools/storage_layout.py'
       - 'tools/release-version.py'
       - 'tools/release_policy.py'
@@ -174,7 +177,7 @@ jobs:
           ESP_EMU_COSIM: ${{ runner.temp }}/esp-emu/source/tools/cosim_tcp
           ESP_BUILD: ${{ runner.temp }}/esp-verbose
           E2E_KEYS: ${{ runner.temp }}/keys
-      - name: Check purifier profiles with Python peers and paired controllers
+      - name: Check purifier simulators and signed OTA candidates with both controller peers
         env:
           RENODE_TEST: ${{ runner.temp }}/renode/renode-test
           ESP_EMU: ${{ runner.temp }}/esp-emu/bin/esp-emu
@@ -182,9 +185,16 @@ jobs:
           ESP_MATTER_PATH: ${{ runner.temp }}/3h-sdk/esp-matter
           OTA_SIGNING_KEY: ${{ runner.temp }}/keys/ota.pem
           MATTER_BUILD_STAGE: ${{ runner.temp }}/purifier-stage
+          CANDIDATE_ROOT: ${{ runner.temp }}/purifier-candidates
         run: |
           unset GITHUB_PATH GITHUB_ENV
           python3 -B -m unittest discover -s sim/purifiers -v
+          # The ESP32 test key generated above also signs these four simulator manifests.
+          public_key="$RUNNER_TEMP/keys/purifier-ota.pub.pem"
+          openssl pkey -in "$OTA_SIGNING_KEY" -pubout -out "$public_key"
+          key_id=$(PYTHONPATH="$MCU_ROOT/tools" python3 -B -c \
+            'from product_transfer import fingerprint; import sys; print(fingerprint(sys.argv[1]))' "$public_key")
+          transfers="$RUNNER_TEMP/purifier-transfers"
           for profile in meb1 mb5 vb4 za1; do
             (
               . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
@@ -196,6 +206,22 @@ jobs:
             (cd "$MCU_ROOT/mcu" && cargo xtask build --release --board "$profile")
             mkdir -p "build/pair-$profile"
             (cd "build/pair-$profile" && bash "$GITHUB_WORKSPACE/sim/purifiers/run-paired.sh" "$profile" "$build")
+
+            # Exercise the native transfer with its detached signature and the same
+            # controller bytes in the Renode-specific Matter container.
+            python3 -B "$MCU_ROOT/tools/product_transfer.py" pack "$profile" "$transfers" --key-id "$key_id"
+            openssl dgst -sha256 -sign "$OTA_SIGNING_KEY" -out "$transfers/$profile.sim.sig" "$transfers/$profile.sim.json"
+            out="$CANDIDATE_ROOT/$profile"
+            (
+              . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
+              . "$ESP_MATTER_PATH/export.sh"
+              PURIFIER_PROFILE="$profile" PURIFIER_VARIANT=candidate MATTER_BUILD_OUT="$out" ./tools/build-firmware.sh
+              python3 tools/verify-purifier-candidate.py --profile "$profile" --build "$out" --key "$public_key"
+              python3 -B "$MCU_ROOT/tools/product_matter.py" pack "$profile" "$transfers/$profile.renode-mcu.ota" \
+                --public-key "$public_key" --native "$transfers" \
+                --chip-tool "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py"
+            )
+            MCU_TRANSFER_ROOT="$transfers" MCU_SIGNING_PUBKEY="$public_key" sim/purifiers/run-candidates.sh "$profile"
           done
       - name: Upload results
         if: always()
@@ -207,3 +233,6 @@ jobs:
             build/e2e-emu/results/*.html
             build/e2e-emu/results/*.xml
             build/e2e-emu/results/*.log
+            build/purifier-results/*/peer.log
+            build/purifier-results/*/pair.log
+            build/purifier-results/*/robot_output.xml

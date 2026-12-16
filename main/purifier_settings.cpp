@@ -13,7 +13,7 @@ bool init() {
   size_t size = sizeof(saved);
   if (nvs_get_blob(storage, "model", &saved, &size) == ESP_OK && size == sizeof(saved) &&
       purifier_calibration_valid(&saved)) {
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
     // Older 3H versions stored the default 3000 RPM together with any other field. Use
     // the top speed, or the fan at full speed reads 72%.
     if (saved.full_rpm == 3000)

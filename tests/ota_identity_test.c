@@ -23,6 +23,22 @@ int main(void) {
   memset(id.version, 'x', sizeof(id.version));
   assert(!ota_identity_matches(&id, project, version));
   assert(!ota_identity_matches(NULL, project, version));
+  // A maintenance companion must never enroll as the next normal Matter application.
+  const char *apps[] = {"airpurifier_3h_matter", "robot_rvc_matter"};
+  for (size_t i = 0; i < sizeof(apps) / sizeof(apps[0]); ++i) {
+    test_storage_reset();
+    strcpy(test_running.project_name, apps[i]);
+    strcpy(test_running.version, "0.9.1");
+    strcpy(test_candidate.project_name, "xdumper-matter");
+    strcpy(test_candidate.version, "0.9.1");
+    assert(!ota_identity_prepare(&test_partition, 9001, 9001));
+    strcpy(test_candidate.version, "0.9.2");
+    assert(!ota_identity_prepare(&test_partition, 9002, 9001));
+    assert(!test_sets && !test_commits && !test_record_present);
+    strcpy(test_candidate.project_name, apps[i]);
+    assert(ota_identity_prepare(&test_partition, 9002, 9001));
+    assert(test_commits == 1 && test_record_present);
+  }
   test_storage_reset();
   assert(!ota_identity_prepare(NULL, 7001, 7000));
   test_desc_error = -1;

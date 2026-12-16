@@ -1,6 +1,49 @@
 # ESP32 updates over Matter and miIO LAN
 
-## Choose the file for your device
+## 0.9.1 candidates
+
+**Software version 9001.** Choose the row by product identity, then choose a column
+by the firmware that is running *now*. The six ESP32 projects share the development
+VID/PID `FFF2/8001`. Serve one product at a time to the intended node. Keep the
+original firmware backup before replacing a slot.
+
+| Device | From compatible Xiaomi firmware | From an earlier compatible Matter build |
+| --- | --- | --- |
+| 3H · mb3 | `airpurifier_3h_matter-xiaomi.bin` | `airpurifier_3h_matter-ota.bin` |
+| Robot · MJSTG1 | `robot_rvc_matter-xiaomi.bin` | `robot_rvc_matter-ota.bin` |
+| Elite · meb1 | `airpurifier_meb1_matter-xiaomi.bin` | `airpurifier_meb1_matter-ota.bin` |
+| 4 · mb5 | `airpurifier_mb5_matter-xiaomi.bin` | `airpurifier_mb5_matter-ota.bin` |
+| 4 Pro · vb4 | `airpurifier_vb4_matter-xiaomi.bin` | `airpurifier_vb4_matter-ota.bin` |
+| Smartmi · za1 | `airpurifier_za1_matter-xiaomi.bin` | `airpurifier_za1_matter-ota.bin` |
+
+The Xiaomi download ends with a four-byte CRC. The Matter file wraps the same
+signed ESP32 application in a CHIP header with a SHA-256 digest. The installed
+updater must support its format, slot map, project and signature. A successful
+package check does not demonstrate acceptance by a specific OEM version.
+
+The last four profiles have separate simulator and candidate project names.
+A `_sim` application cannot establish a supported upgrade path to a `_matter`
+candidate. Hardware tests of these candidates are pending. The controller transfer
+files belong to [the MCU simulator](MCU_UPDATE.md). No ESP32 candidate installs
+them on those four boards.
+
+## One-boot Matter backup
+
+The owner of a device running 0.9.1 can select the same-version
+`xdumper-matter-ota.bin` through [authenticated LAN maintenance](MIIO_LAN.md#one-boot-application-backup).
+Upgrade 0.9.0 with the correct regular Matter image first. The regular Matter
+Provider and `miIO.ota` continue to require a newer release of the installed
+project. The maintenance app has a different descriptor and is never offered as
+a routine upgrade.
+
+The device verifies the retained signature before selecting the temporary
+application. That application selects the previous Matter slot for reboot and
+offers only the signed application over BLE. The job replaces the contents of
+the inactive slot. Preserve the OEM backup first. See the [XDUMPER client guide](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/blob/main/docs/BACKUP.md)
+for the scope of each backup. Physical results with the older Xiaomi workflow
+do not establish the performance of this Matter mode.
+
+## Previous release 0.9.0
 
 [ESP32 release v0.9.0](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.0)
 uses software version **9000** for both applications. Match the model and project before
@@ -26,8 +69,11 @@ no hardware OTA release.
 
 ## Signing and release checks
 
-The [release workflow](../.github/workflows/release.yml) signs both ESP32 applications
+The [release workflow](../.github/workflows/release.yml) signs the ESP32 applications
 with the retained `OTA_SIGNING_KEY_PEM` in the `firmware-release` environment.
+It builds the matching XDUMPER revision in a separate read-only job. Only the
+application-only companion reaches the signing step. The release includes
+`esp32-signing-public.pem` for offline verification of signed application files.
 The installed application must trust that signing identity. A bench build can use a
 different key, and CI development builds use disposable keys. Matching version
 numbers or project names alone cannot establish compatibility.
