@@ -17,7 +17,7 @@ Match both the model and the processor before installing an image. The two ESP32
 ### One-boot Matter backup
 
 On 0.9.1, the owner can request a [signed XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup)
-over the authenticated local network. The backup covers the signed ESP32 application.
+over the authenticated local network. The backup covers the complete post-restoration SPI flash and readable eFuse registers.
 The device selects Matter for the next boot. **Starting this job consumes the other
 application slot**, including any original Xiaomi firmware still in it.
 

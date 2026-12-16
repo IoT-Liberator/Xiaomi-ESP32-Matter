@@ -26,7 +26,8 @@ For a compatible Xiaomi updater use `robot_rvc_matter-xiaomi.bin`. For an
 earlier compatible Matter version use `robot_rvc_matter-ota.bin`. Only the
 ESP32 application changes. The Amicro firmware stays on the controller.
 A separate [one-boot maintenance request](../../docs/OTA.md#one-boot-matter-backup)
-can back up the signed 0.9.1 application and return to it. This consumes the
+can back up the full post-restoration SPI flash and readable eFuse registers
+and return to the signed 0.9.1 application. This consumes the
 inactive slot, so keep an original firmware backup before using it.
 
 ## First installation and later updates

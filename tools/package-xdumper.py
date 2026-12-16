@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the XDUMPER application-only companion with the Matter release signer."""
+"""Package the full-backup XDUMPER companion with the Matter release signer."""
 
 import argparse
 import hashlib
@@ -45,7 +45,7 @@ def package(unsigned, output):
                                expected_project="xdumper-matter")
     report = {
         **identity,
-        "scope": "signed Matter application only",
+        "scope": "complete post-restoration SPI flash plus readable eFuse RDATA",
         "signature": "valid",
         "ota_payload": "matches signed app",
         "unsigned_sha256": hashlib.sha256(raw).hexdigest(),

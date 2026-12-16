@@ -38,7 +38,7 @@ a routine upgrade.
 
 The device verifies the retained signature before selecting the temporary
 application. That application selects the previous Matter slot for reboot and
-offers only the signed application over BLE. The job replaces the contents of
+offers the complete post-restoration SPI flash and readable eFuse registers over authenticated BLE. The job replaces the contents of
 the inactive slot. Preserve the OEM backup first. See the [XDUMPER client guide](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/blob/main/docs/BACKUP.md)
 for the scope of each backup. Physical results with the older Xiaomi workflow
 do not establish the performance of this Matter mode.
@@ -72,7 +72,7 @@ no hardware OTA release.
 The [release workflow](../.github/workflows/release.yml) signs the ESP32 applications
 with the retained `OTA_SIGNING_KEY_PEM` in the `firmware-release` environment.
 It builds the matching XDUMPER revision in a separate read-only job. Only the
-application-only companion reaches the signing step. The release includes
+full-backup companion reaches the signing step. The release includes
 `esp32-signing-public.pem` for offline verification of signed application files.
 The installed application must trust that signing identity. A bench build can use a
 different key, and CI development builds use disposable keys. Matching version

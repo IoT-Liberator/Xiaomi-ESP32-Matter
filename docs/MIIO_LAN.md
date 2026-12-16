@@ -438,6 +438,8 @@ version must equal the running version. The other-slot protection still applies.
 If the other slot holds the original firmware, replacing it removes the local
 path back to Xiaomi. Keep a verified backup before any replacement.
 
+The companion exports the full post-restoration SPI flash and readable eFuse
+registers after BLE authentication. The backup may include private settings.
 Maintenance leaves the installed Matter version record in place. The normal
 `miIO.ota` operation below remains a strictly increasing product update.
 See [OTA packages](OTA.md#one-boot-matter-backup) for the file names.
