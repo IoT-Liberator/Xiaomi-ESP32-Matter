@@ -179,12 +179,16 @@ def verdict(variant, peer, frames, reports, rows, bad, *, broker=False):
         "matter_ep1 ",
         "tick ",
         "stack_min ",
-        "miot have=0xff queue=0 readback=1 abandoned=0 rx_err=0",
+    )
+    # A periodic poll can be queued when the diagnostic tick samples the broker.
+    queue_ok = any(
+        re.fullmatch(r"miot have=0xff queue=[01] readback=1 abandoned=0 rx_err=0", r)
+        for r in own
     )
     return {
         "profile": not broker or not any(r.startswith(("uart_", "station_empty", "wifi_sta ")) for r in own),
         "one_boot": sum(r.startswith("MJSTG1 reset=") for r in own) == 1 and not bad,
-        "diagnostics": all(any(r.startswith(field) for r in own) for field in fields),
+        "diagnostics": all(any(r.startswith(field) for r in own) for field in fields) and queue_ok,
         "batches": BATCHES <= frames,
         "telemetry": reports == [(1, 0, 84), *CHANGES.values()],
         "acks": peer.acks == peer.gets + peer.reports and "ESP > error" not in frames,
