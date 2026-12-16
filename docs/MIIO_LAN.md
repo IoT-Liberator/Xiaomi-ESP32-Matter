@@ -107,7 +107,7 @@ checked. Supported methods:
 | `mcu.get_update` | State, progress and result of the last MCU job, and what is stored. LAN only |
 | `matter.get_onboarding` | The unit's Matter onboarding payload. Stock partition layout only, LAN only; see below |
 | `matter.reset_onboarding` | Replace the onboarding values by new ones drawn at the next start; the unit restarts. LAN only; see below |
-| An update while the other slot holds the stock firmware | Refused (-32602) unless the request carries `"replace_stock": true`: the update would overwrite the only way back to the stock firmware (`boot.select_other`) |
+| An authenticated owner update while the other slot holds Xiaomi Stock | Submitted to normal image checks; installation overwrites that slot and removes the immediate `boot.select_other` route to Stock. An existing backup remains the recovery source |
 | `boot.select_other` | Start the image of the other application slot (the stock firmware, or this project's previous image); the unit restarts. LAN only; see below |
 | `diag.get` | The diagnostic journal kept across software restarts: `{"part":"events"}` or `{"part":"log","offset":n}`. LAN only; docs/DIAG_JOURNAL.md |
 

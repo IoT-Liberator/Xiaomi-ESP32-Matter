@@ -45,9 +45,8 @@ inline cJSON *start_ota(const cJSON *params, const char *peer, bool backup = fal
   if (other == BOOT_HEALTH_OTHER_TRIAL &&
       !(restore && boot_health_kept() && !strcmp(boot_health_report(), "kept-local")))
     return error(-32000, "Trial or kept image");
-  if (other != BOOT_HEALTH_OTHER_NONE && other != BOOT_HEALTH_OTHER_PREVIOUS &&
-      !cJSON_IsTrue(replace) && !restore)
-    return error(-32602, "Stock slot preserved");
+  // An authenticated owner OTA request may replace the inactive Stock slot.
+  // `replace_stock` remains accepted for clients of earlier firmware.
   bool accepted = restore ? rvc_restore_stock(url->valuestring, md5->valuestring)
                           : (backup ? xiaomi_xdumper_start : xiaomi_ota_start)(url->valuestring,
                                                                                md5->valuestring);

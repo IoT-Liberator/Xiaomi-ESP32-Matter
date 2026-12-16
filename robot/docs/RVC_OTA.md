@@ -64,15 +64,15 @@ controller and no motor was operated.
 Both operations use the existing authenticated miIO LAN service. The request
 contains only ESP application fields. Supply an HTTP URL on the caller's own
 private IPv4 address, the MD5 of the entire served file and numeric `install`
-set to 1. The two optional flags have different meanings.
+set to 1. An authenticated owner update may replace the inactive OEM slot.
 
 | Owner's intent | Flag | File served |
 | --- | --- | --- |
-| Upgrade our firmware, with an empty slot or a verified previous release | Neither | Signed Matter OTA container |
-| Upgrade our firmware and reuse the OEM or unknown slot | `"replace_stock": true` | Signed Matter OTA container |
+| Upgrade our firmware, including when the inactive slot holds OEM firmware | Neither | Signed Matter OTA container |
 | Restore the original Xiaomi program from a backup | `"restore_stock": true` | Exact OEM application plus the project signature |
 
-Use one flag at a time. The restore package contains the 1,232,656-byte ESP
+`replace_stock` remains accepted for clients of earlier firmware, but it does
+not gate an update in 0.9.1. The restore package contains the 1,232,656-byte ESP
 application from MJSTG1 2.0.8, including its embedded digest, followed by
 a 68-byte IDF ECDSA v1 signature verifiable by the installed application.
 The [pinned SHA-256](../main/rvc_stock.h) covers the original executable.
