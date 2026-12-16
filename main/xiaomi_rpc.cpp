@@ -12,7 +12,7 @@
 #include "sdkconfig.h"
 #endif
 // MCU images exist only for a product whose MCU runs this project's firmware.
-#if !PURIFIER_SIMULATED && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
+#if !PURIFIER_COMPANION && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
 #define MCU_IMAGES 1
 #include "stm32_update.h"
 #endif
@@ -151,7 +151,7 @@ cJSON *properties(uint64_t did, const char *method, const cJSON *params) {
         p.code = -4005;
       else {
         // A free favorite speed goes to the MCU as the nearest of its 15 (main/favorite_speed.h).
-        if (!PURIFIER_SIMULATED && write)
+        if (!PURIFIER_COMPANION && write)
           favorite_write_snap(out.siid, out.piid, out.value, sizeof(out.value));
         if (int32_t refused = mcu_link_refusal(admission.op, &out))
           p.code = refused;
@@ -436,7 +436,13 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
     return result(report);
   }
 #endif
-  if (!strcmp(method, "miIO.ota")) {
+  const bool backup = lan_peer && !strcmp(method, "miIO.xdumper");
+  if (backup || !strcmp(method, "miIO.ota")) {
+    // A trial image still owns its rollback slot.
+    if (boot_health_pending())
+      return error(-32000, "The image is on trial or kept; nothing was changed");
+    if (backup && (field(params, "mcu_url") || field(params, "restore_stock")))
+      return error(-32602, "XDUMPER is ESP maintenance only");
     const cJSON *url = field(params, "app_url"), *md5 = field(params, "file_md5");
     uint32_t install;
     if (!cJSON_IsObject(params) || !cJSON_IsString(url) || !cJSON_IsString(md5) ||
@@ -444,16 +450,10 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
       return error(-32602, "Require app_url, file_md5 and install=1");
     if (!xiaomi_lan_ota_target(url->valuestring, lan_peer))
       return error(-32602, "OTA requires an authenticated LAN caller hosting its own image");
-    // The update is written to the other slot. While that slot holds the stock firmware, it is
-    // the only way back to it (boot.select_other): it is overwritten only when the caller says so.
-    char version[33];
-    boot_health_other_t other = cJSON_IsTrue(field(params, "replace_stock"))
-                                    ? BOOT_HEALTH_OTHER_NONE
-                                    : boot_health_other(version);
-    if (other == BOOT_HEALTH_OTHER_STOCK || other == BOOT_HEALTH_OTHER_UNKNOWN)
-      return error(-32602, "The other slot holds the stock firmware; replace_stock true overwrites "
-                           "it, and with it the way back");
-    return xiaomi_ota_start(url->valuestring, md5->valuestring)
+    // The authenticated owner request may write the inactive slot, including
+    // when it contains the manufacturer's firmware. The OTA backend verifies
+    // the image before selecting it for boot.
+    return (backup ? xiaomi_xdumper_start : xiaomi_ota_start)(url->valuestring, md5->valuestring)
                ? one_string("ok")
                : error(-32000, "OTA busy or URL/metadata invalid");
   }

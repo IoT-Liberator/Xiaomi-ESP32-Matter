@@ -5,7 +5,7 @@
 #include "matter_storage_guard.h"
 #include "purifier_wire.h"
 #include "sdkconfig.h"
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
 #include "matter_autocurve.h"
 #endif
 #if CONFIG_MCU_MIIO_EXT
@@ -66,7 +66,7 @@ static bool applying_feedback;
 class FanDelegate final : public FanControl::Delegate {
 public:
   Status HandleStep(FanControl::StepDirectionEnum direction, bool wrap, bool lowest_off) override {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
     if (matter_autocurve::start_busy())
       return Status::Busy;
 #endif
@@ -153,7 +153,7 @@ public:
   ModeOptionsProvider getModeOptionsProvider(chip::EndpointId ep) const override {
     if (ep == kPurifier)
       return ModeOptionsProvider(modes, modes + Count);
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
     return matter_autocurve::modes(ep);
 #else
     return ModeOptionsProvider();
@@ -162,7 +162,7 @@ public:
   Status
   getModeOptionByMode(chip::EndpointId ep, uint8_t mode,
                       const ModeSelect::Structs::ModeOptionStruct::Type **out) const override {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
     if (ep != kPurifier)
       return matter_autocurve::mode(ep, mode, out);
 #endif
@@ -183,7 +183,7 @@ static esp_err_t command_cb(const ConcreteCommandPath &path, chip::TLV::TLVReade
   Status status = Status::InvalidCommand;
   if (path.mEndpointId != kPurifier) {
     status = Status::UnsupportedEndpoint;
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   } else if (matter_autocurve::start_busy()) {
     status = Status::Busy;
 #endif
@@ -228,7 +228,7 @@ static esp_err_t command_cb(const ConcreteCommandPath &path, chip::TLV::TLVReade
 
 static esp_err_t attribute_cb(attribute::callback_type_t type, uint16_t ep, uint32_t cluster_id,
                               uint32_t id, esp_matter_attr_val_t *v, void *) {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   if (matter_autocurve::owns(ep))
     return matter_autocurve::attribute(type, ep, cluster_id, id, v);
 #endif
@@ -236,7 +236,7 @@ static esp_err_t attribute_cb(attribute::callback_type_t type, uint16_t ep, uint
     return ESP_OK;
   bool ok = false;
   if (cluster_id == FanControl::Id) {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
     if (matter_autocurve::start_busy())
       return ESP_ERR_INVALID_STATE;
 #endif
@@ -283,7 +283,7 @@ static esp_err_t attribute_cb(attribute::callback_type_t type, uint16_t ep, uint
         ok = matter_bridge_speed(PURIFIER_LEVELS);
         break;
       case FanControl::FanModeEnum::kAuto:
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
         if (auto fan = matter_autocurve::fan_auto(); fan != matter_autocurve::FanAuto::Today) {
           ok = fan == matter_autocurve::FanAuto::Done;
           break;
@@ -363,7 +363,7 @@ static void report(uint16_t ep, uint32_t cluster_id, uint32_t id, esp_matter_att
 }
 // In S3 Sleep runs the night curve and is published as Auto (docs/AUTO_CURVE.md, "FanMode Auto").
 static FanControl::FanModeEnum sleep_fan_mode() {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   if (matter_autocurve::sleep_is_auto())
     return FanControl::FanModeEnum::kAuto;
 #endif
@@ -426,7 +426,7 @@ static void apply_snapshot(intptr_t) {
 #if CONFIG_MCU_MIIO_EXT
   identify_follow();
 #endif
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   {
     // PM1 and PM10 (91:10, 91:11) of the original sensor; a fault of the sensor (91:3) takes them
     // with PM2.5.
@@ -674,7 +674,7 @@ extern "C" bool matter_runtime_start() {
   auto *pm_cluster = cluster::pm25_concentration_measurement::create(ep, &pm, CLUSTER_FLAG_SERVER);
   if (!pm_cluster)
     return false;
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
   // The 3H controller with the original sensor reports PM1 and PM10.
   auto numeric = [&pm](auto &config) {
     config.feature_flags = pm.feature_flags;
@@ -691,7 +691,7 @@ extern "C" bool matter_runtime_start() {
       !cluster::pm10_concentration_measurement::create(ep, &pm10, CLUSTER_FLAG_SERVER))
     return false;
 #endif
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   // The MCU's 60 s mean (docs/AUTO_CURVE.md, "Information"); null until a fresh CurveState.
   cluster::concentration_measurement::feature::average_measurement::config_t average;
   average.average_measured_value_window = 60;
@@ -715,7 +715,7 @@ extern "C" bool matter_runtime_start() {
     return false;
   if (!matter_features_init(node))
     return false;
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   // Endpoints 6 to 12, the Auto curve profiles: after 5, before the start.
   if (!matter_autocurve::create(node))
     return false;
@@ -731,7 +731,7 @@ extern "C" bool matter_runtime_start() {
     return false;
   ble_policy_release(); // Bluetooth LE left off: its memory goes to the heap
 
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_SIMULATED
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   matter_autocurve::started();
 #endif
   // Until this has run the storage rule reserves for the largest number of fabrics.

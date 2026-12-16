@@ -4,7 +4,7 @@
 
 /* Native SIID, PIID pairs in the companion's crates/profiles/src/wire.rs.
  * A 0,0 placeholder means an absent snapshot field and is never polled. */
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
 #define PURIFIER_POWER 2, 1
 #define PURIFIER_FAULT 2, 2
 #else

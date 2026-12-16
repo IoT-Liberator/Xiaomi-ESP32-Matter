@@ -1,5 +1,6 @@
 #include "matter_ota_link.h"
 #include "ota_identity.h"
+#include "xdumper_ota.h"
 #include "xiaomi_policy.h"
 #include "xiaomi_services.h"
 #if OTA_HAS_PANEL
@@ -37,6 +38,7 @@ struct Job {
   char url[256];
   uint8_t digest[16];
   uint8_t buffer[2048];
+  bool maintenance;
 #if !OTA_HAS_PANEL
   bool restore_stock;
 #endif
@@ -97,7 +99,7 @@ void update(void *opaque) {
       if (magic != chip::kOTAImageFileIdentifier || total != http->length() || !header_size ||
           header_size > 1024 || !http->read(buffer + 16, header_size))
         break;
-      why = "wrong product or not newer";
+      why = "wrong product or version";
       chip::ByteSpan encoded(buffer, 16 + header_size);
       chip::OTAImageHeader header;
       if (parser.AccumulateAndDecode(encoded, header) != CHIP_NO_ERROR || !encoded.empty() ||
@@ -116,7 +118,7 @@ void update(void *opaque) {
           !xiaomi_version_number(candidate_version, &candidate) ||
           candidate != header.mSoftwareVersion ||
           chip::DeviceLayer::ConfigurationMgr().GetSoftwareVersion(current) != CHIP_NO_ERROR ||
-          candidate <= current ||
+          !xdumper::version_ok(job->maintenance, candidate, current) ||
           (header.mMinApplicableVersion.HasValue() &&
            current < header.mMinApplicableVersion.Value()) ||
           (header.mMaxApplicableVersion.HasValue() &&
@@ -132,10 +134,8 @@ void update(void *opaque) {
       esp_app_desc_t incoming;
       memcpy(&incoming, buffer + 32, sizeof(incoming));
       if (incoming.magic_word != ESP_APP_DESC_MAGIC_WORD ||
-          !memchr(incoming.version, 0, sizeof(incoming.version)) ||
-          !memchr(incoming.project_name, 0, sizeof(incoming.project_name)) ||
-          strcmp(incoming.project_name, esp_app_get_description()->project_name) ||
-          strcmp(incoming.version, candidate_version))
+          !xdumper::descriptor_ok(job->maintenance, incoming.project_name, incoming.version,
+                                  esp_app_get_description()->project_name, candidate_version))
         break;
       payload_size = header.mPayloadSize;
       part = 288;
@@ -205,12 +205,20 @@ void update(void *opaque) {
     state.store(Installing);
     for (unsigned wait = 0; wait < 15; ++wait) {
       if (ota_link::quiesce()) {
-        // The OEM image has no Matter version record.
+        // The maintenance image returns to the running application. Keep its confirmation
+        // record and its OTA version. Read back the signed descriptor before selecting it.
+        esp_app_desc_t installed{};
         bool prepared =
+            job->maintenance
+                ? esp_ota_get_partition_description(target, &installed) == ESP_OK &&
+                      installed.magic_word == ESP_APP_DESC_MAGIC_WORD &&
+                      xdumper::descriptor_ok(true, installed.project_name, installed.version,
+                                             nullptr, esp_app_get_description()->version)
+                :
 #if !OTA_HAS_PANEL
-            job->restore_stock ||
+                job->restore_stock ||
 #endif
-            ota_identity_prepare(target, candidate, current);
+                    ota_identity_prepare(target, candidate, current);
         ok = prepared && esp_ota_set_boot_partition(target) == ESP_OK;
         why = "slot not selected";
         break;
@@ -251,11 +259,8 @@ void update(void *opaque) {
   vTaskDelete(nullptr);
 }
 } // namespace
-#if OTA_HAS_PANEL
-extern "C" bool xiaomi_ota_start(const char *url, const char *md5) {
-#else
-static bool start_job(const char *url, const char *md5, bool restore_stock) {
-#endif
+enum class Operation { Update, Backup, Restore };
+static bool start_job(const char *url, const char *md5, Operation operation) {
   if (!xiaomi_lan_ota_url(url) || !md5 || strlen(md5) != 32)
     return false;
   auto *job = new (std::nothrow) Job{};
@@ -289,8 +294,9 @@ static bool start_job(const char *url, const char *md5, bool restore_stock) {
     return false;
   }
 #if !OTA_HAS_PANEL
-  job->restore_stock = restore_stock;
+  job->restore_stock = operation == Operation::Restore;
 #endif
+  job->maintenance = operation == Operation::Backup;
   strcpy(job->url, url);
   progress.store(0);
   if (xTaskCreate(update, "miio_ota", 8192, job, 4, nullptr) != pdPASS) {
@@ -301,12 +307,15 @@ static bool start_job(const char *url, const char *md5, bool restore_stock) {
   }
   return true;
 }
-#if !OTA_HAS_PANEL
 extern "C" bool xiaomi_ota_start(const char *url, const char *md5) {
-  return start_job(url, md5, false);
+  return start_job(url, md5, Operation::Update);
 }
+extern "C" bool xiaomi_xdumper_start(const char *url, const char *md5) {
+  return start_job(url, md5, Operation::Backup);
+}
+#if !OTA_HAS_PANEL
 extern "C" bool rvc_restore_stock(const char *url, const char *md5) {
-  return start_job(url, md5, true);
+  return start_job(url, md5, Operation::Restore);
 }
 #endif
 extern "C" const char *xiaomi_ota_state(void) {

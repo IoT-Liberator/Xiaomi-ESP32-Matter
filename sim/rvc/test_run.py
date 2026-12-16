@@ -95,6 +95,11 @@ class TestScenario(unittest.TestCase):
             return verdict("B9", self.peer, self.frames, self.timeline, *diagnostics(raw), broker=broker)
 
         self.assertTrue(all(evaluate([]).values()))
+        entries[-1] = "miot have=0xff queue=1 readback=1 abandoned=0 rx_err=0"
+        self.assertTrue(all(evaluate([]).values()))
+        entries[-1] = "miot have=0xff queue=2 readback=1 abandoned=0 rx_err=0"
+        self.assertFalse(evaluate([])["diagnostics"])
+        entries[-1] = "miot have=0xff queue=0 readback=1 abandoned=0 rx_err=0"
         self.assertFalse(evaluate([], broker=False)["diagnostics"])
         self.assertFalse(evaluate(["uart_ready"])["profile"])
         self.assertFalse(evaluate(["factory_failed"])["one_boot"])

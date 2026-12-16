@@ -107,7 +107,7 @@ checked. Supported methods:
 | `mcu.get_update` | State, progress and result of the last MCU job, and what is stored. LAN only |
 | `matter.get_onboarding` | The unit's Matter onboarding payload. Stock partition layout only, LAN only; see below |
 | `matter.reset_onboarding` | Replace the onboarding values by new ones drawn at the next start; the unit restarts. LAN only; see below |
-| An update while the other slot holds the stock firmware | Refused (-32602) unless the request carries `"replace_stock": true`: the update would overwrite the only way back to the stock firmware (`boot.select_other`) |
+| An authenticated owner update while the other slot holds Xiaomi Stock | Submitted to normal image checks; installation overwrites that slot and removes the immediate `boot.select_other` route to Stock. An existing backup remains the recovery source |
 | `boot.select_other` | Start the image of the other application slot (the stock firmware, or this project's previous image); the unit restarts. LAN only; see below |
 | `diag.get` | The diagnostic journal kept across software restarts: `{"part":"events"}` or `{"part":"log","offset":n}`. LAN only; docs/DIAG_JOURNAL.md |
 
@@ -427,6 +427,22 @@ the last install's transfer, watched for up to 60 s while the job stays `install
 
 These three requests are this project's own; nothing here claims to match the manufacturer's
 firmware.
+
+## One-boot application backup
+
+On 0.9.1 the owner can explicitly request `miIO.xdumper` with the same LAN URL,
+`file_md5` and `install` fields documented below. Select the **matching**
+`xdumper-matter-ota.bin`. This operation requires a local authenticated caller.
+The signed application descriptor must be `xdumper-matter` and the package
+version must equal the running version. The other-slot protection still applies.
+If the other slot holds the original firmware, replacing it removes the local
+path back to Xiaomi. Keep a verified backup before any replacement.
+
+The companion exports the full post-restoration SPI flash and readable eFuse
+registers after BLE authentication. The backup may include private settings.
+Maintenance leaves the installed Matter version record in place. The normal
+`miIO.ota` operation below remains a strictly increasing product update.
+See [OTA packages](OTA.md#one-boot-matter-backup) for the file names.
 
 ## Authenticated local OTA
 

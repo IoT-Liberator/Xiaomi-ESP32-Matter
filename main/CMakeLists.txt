@@ -78,6 +78,9 @@ idf_component_register(SRCS ${APP_SRCS}
 if(NOT PURIFIER_PROFILE STREQUAL "mb3")
     string(TOUPPER "${PURIFIER_PROFILE}" profile)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE "PURIFIER_${profile}=1")
+    if(PURIFIER_VARIANT STREQUAL "candidate")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE PURIFIER_CANDIDATE=1)
+    endif()
 endif()
 if(CONFIG_MCU_MIIO_EXT AND NOT PURIFIER_PROFILE STREQUAL "za1")
     # PM2.5 up to 1000 ug/m3 from this project's MCU firmware and the bound sensor (docs/AUTO_CURVE.md,

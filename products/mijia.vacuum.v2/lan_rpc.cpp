@@ -177,6 +177,8 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
 #endif
 #endif
 #if CONFIG_ENABLE_OTA_REQUESTOR && !RVC_BENCH_J1
+  if (peer && !strcmp(method, "miIO.xdumper"))
+    return rvc_rpc::start_ota(params, peer, true);
   if (peer && !strcmp(method, "miIO.ota"))
     return rvc_rpc::start_ota(params, peer);
   if (peer && !strcmp(method, "miIO.get_ota_state"))

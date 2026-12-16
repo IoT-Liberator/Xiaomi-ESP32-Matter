@@ -39,7 +39,7 @@ typedef struct {
   bool writable;
 } property_spec_t;
 
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
 /* Match the controller's wire profile, including its aliases. Some sensors can
  * be unavailable at runtime (for example filter life on the simulated boards). */
 static const property_spec_t specs[] = {
@@ -106,7 +106,7 @@ static const property_spec_t *find(uint16_t s, uint16_t i) {
   return NULL;
 }
 
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
 /* PM2.5 (3:6): the stock spec's range is 0-600, and so is everything the ESP32 tells Xiaomi's
  * clients (miot_map_get). This project's MCU, armed on service 91, reports up to PURIFIER_PM_MAX
  * (1000 in its image), which Matter publishes. Called with the MIIO lock held. */
@@ -164,7 +164,7 @@ static bool validate(void *context, const miot_property_t *p) {
   (void)context;
   const property_spec_t *spec = find(p->siid, p->piid);
   double v = 0;
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
   /* The extension module separately validates its negotiated payloads. */
   if (!spec)
     return p->siid == 91;
@@ -199,7 +199,7 @@ static bool event(void *context, uint16_t siid, uint16_t eiid, const miot_proper
 #ifndef MIOT_HOST_TEST
   ESP_LOGI("miot_map", "MCU event %u:%u (%u arguments)", siid, eiid, (unsigned)count);
 #endif
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
   if (count)
     return false;
 #if PURIFIER_MODERN
@@ -277,7 +277,7 @@ static void complete(void *context, const miot_request_t *request, miot_outcome_
 #endif
 }
 
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
 static bool validate_request(void *context, miot_operation_t op, const miot_property_t *p) {
   (void)context;
   return miot_map_refusal(op, p) == 0;
@@ -297,7 +297,7 @@ bool miot_map_init(void) {
   poll_phase = 0;
   /* The 3H keeps the stock pass-through policy for unlisted addresses. */
   const miot_callbacks_t callbacks = {.validate = validate,
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
                                       .validate_request = validate_request,
 #else
                                       .set_is_value = set_is_value,
@@ -335,7 +335,7 @@ bool miot_map_get(uint16_t s, uint16_t i, miot_mb3_value_t *value) {
     value->updated_ms = entry.updated_ms;
     strcpy(value->lexical, entry.property.value);
   }
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
   else if (s == 3 && i == 6 && value->number > STOCK_PM_MAX) {
     value->number = STOCK_PM_MAX;
     snprintf(value->lexical, sizeof value->lexical, "%d", STOCK_PM_MAX);
@@ -386,7 +386,7 @@ bool miot_map_poll(void) {
 #endif
   };
   static const miot_property_t extra[] = {
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
       {PURIFIER_FILTER_LIFE, ""},
       {PURIFIER_FILTER_HOURS, ""},
 #endif
@@ -394,7 +394,7 @@ bool miot_map_poll(void) {
       {PURIFIER_BRIGHTNESS, ""},
       {PURIFIER_RPM, ""},
       {PURIFIER_BUZZER, ""},
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
       {PURIFIER_UNITS, ""},
 #if PURIFIER_MB5 || PURIFIER_VB4
       {9, 4, ""},
@@ -404,7 +404,7 @@ bool miot_map_poll(void) {
       {15, 6, ""},         {PURIFIER_DOOR, ""},
 #endif
   };
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
   /* Simulated controllers have no filter life snapshot. Preserve explicit
    * GETs but keep -4004 replies out of periodic status batches. */
   static const miot_property_t product[] = {
@@ -439,7 +439,7 @@ bool miot_map_poll(void) {
       miot_uart_request(MIOT_GET, extras ? extra : core,
                         extras ? sizeof(extra) / sizeof(extra[0]) : sizeof(core) / sizeof(core[0]));
   if (queued)
-    poll_phase = (poll_phase + 1) % (PURIFIER_SIMULATED ? 6 : 3);
+    poll_phase = (poll_phase + 1) % (PURIFIER_COMPANION ? 6 : 3);
   return queued;
 }
 
@@ -449,7 +449,7 @@ int32_t miot_map_refusal(miot_operation_t op, const miot_property_t *value) {
   if (op == MIOT_SET &&
       (!memchr(value->value, 0, sizeof(value->value)) || !miot_scalar_valid(value->value)))
     return -4005;
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
   /* Match the companion controller's error codes, including per-item errors
    * in mixed batches. Service 91 has its own validator in the controller. */
   if (op == MIOT_ACTION) {

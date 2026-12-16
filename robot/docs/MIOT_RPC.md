@@ -16,10 +16,11 @@ enrollment. The temporary J1 build omits these services.
 
 The optional [OTA build](RVC_OTA.md) adds `miIO.get_ota_state`,
 `miIO.get_ota_progress` and `miIO.ota` on LAN. It accepts signed ESP32
-applications only. In an owner LAN request, `replace_stock` permits replacing
-an OEM slot with an upgrade, while `restore_stock` selects the signed
+applications only. An authenticated owner update may replace an inactive OEM
+slot. The legacy `replace_stock` field remains accepted but is no longer
+required. `restore_stock` selects the signed
 [OEM restore package](RVC_OTA.md#replacing-or-restoring-the-oem-application).
-The flags are mutually exclusive. Neither transport provides an MCU update,
+Neither transport provides an MCU update,
 a generic reboot command or a factory reset method.
 
 ## What the MCU supplies

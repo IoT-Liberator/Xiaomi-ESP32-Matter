@@ -27,6 +27,7 @@ bool xiaomi_cloud_poll(void);
 bool xiaomi_cloud_running(void);
 bool xiaomi_cloud_online(void);
 bool xiaomi_ota_start(const char *url, const char *md5);
+bool xiaomi_xdumper_start(const char *url, const char *md5);
 const char *xiaomi_ota_state(void);
 unsigned xiaomi_ota_progress(void);
 #ifdef __cplusplus

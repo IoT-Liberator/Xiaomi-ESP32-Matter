@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation     The ESP32 simulator image in esp-emu and the matching controller ELF in Renode.
+Documentation     ESP32 firmware in esp-emu and the matching controller firmware in Renode.
 Resource          ${RENODEKEYWORDS}
 Library           ${CURDIR}/PurifierPair.py
 Test Teardown     Run Keywords    Stop Esp Emu    AND    Test Teardown

@@ -14,15 +14,26 @@ Control a **Mi Air Purifier 3H** or a **Mi Robot Vacuum-Mop Essential** from a M
 
 Match both the model and the processor before installing an image. The two ESP32 applications are not interchangeable. The robot build leaves the Amicro controller in charge of motion, docking and charging.
 
+### One-boot Matter backup
+
+On 0.9.1, the owner can request a [signed XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup)
+over the authenticated local network. The backup covers the complete post-restoration SPI flash and readable eFuse registers.
+The device selects Matter for the next boot. **Starting this job consumes the other
+application slot**, including any original Xiaomi firmware still in it.
+
 ### Air Purifier 3H
 
 Set fan speed and mode, follow PM2.5, air quality, temperature, humidity and filter life, and configure [automatic fan curves](docs/AUTO_CURVE.md). The [Matter feature guide](docs/MATTER_FEATURES.md) lists the endpoints. A compatible STM32 build adds panel features such as displaying the pairing QR code.
 
 [Build the purifier firmware](docs/BUILDING.md) · [Commissioning and recovery](docs/LIFECYCLE_RECOVERY.md) · [STM32 update flow](docs/MCU_UPDATE.md)
 
-### Purifiers in simulation
+### Purifier candidates for 0.9.1
 
-Version 0.9.0 adds four model-specific ESP32 builds for testing with [Xiaomi STM32 Embassy](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.0). Each uses the corresponding controller's UART protocol and fan limits. **These profiles are for emulators only.** No device images are published for them.
+Each of the four additional purifiers has a separate ESP32 application. Use the
+[Xiaomi or Matter package](docs/OTA.md#091-candidates) for the exact model.
+Their UART peers run in [Renode](sim/purifiers/README.md). These are candidates
+for testing. Hardware compatibility remains unconfirmed and the ESP32 images
+leave the attached controller firmware in place.
 
 | Purifier | Model | Build selector |
 | --- | --- | --- |

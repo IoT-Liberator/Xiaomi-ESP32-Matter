@@ -14,7 +14,7 @@ output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
 
 The 3H ESP32 build includes the updater when `PURIFIER_PROFILE=mb3` and
 `CONFIG_MCU_MIIO_EXT=y`. The Elite (`meb1`), 4 (`mb5`), 4 Pro (`vb4`) and Smartmi
-(`za1`) profiles are for simulation only. They have
+(`za1`) ESP32 candidates support the UART peer in simulation. Their MCU images have
 [board-specific transfer formats](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)
 and omit the physical updater. MJSTG1 uses an Amicro controller and has no MCU
 update path in this project.
