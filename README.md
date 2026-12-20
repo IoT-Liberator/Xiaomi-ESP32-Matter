@@ -21,7 +21,7 @@ Match both the model and the processor before installing an image. The two ESP32
 On 0.9.1, the owner can request a [signed XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup)
 over the authenticated local network. **The installation overwrites the inactive
 slot**, including any original Xiaomi firmware still in it. The companion copies
-the running Matter application into that slot before backing up the complete SPI
+the previous Matter application into that slot before backing up the complete SPI
 flash and readable eFuse registers. The device returns to Matter on restart.
 
 ### Air Purifier 3H
