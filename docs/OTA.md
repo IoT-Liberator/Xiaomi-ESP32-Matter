@@ -5,7 +5,9 @@
 [**Release v0.9.2**](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.2) uses Matter software version **9002**. Choose the row by product identity, then choose a column
 by the firmware that is running *now*. The six ESP32 projects share the development
 VID/PID `FFF2/8001`. Serve one product at a time to the intended node. Keep the
-original firmware backup before replacing a slot.
+original firmware backup before replacing a slot. For a [first installation
+on 3H](XIAOMI_BLE_WIFI_PLAN.md#first-installation-on-a-3h), leave the
+original Wi-Fi network available through the trial boot.
 
 **MJSTG1 recovery.** The [persistent LAN restore](../robot/docs/RVC_OTA.md#replacing-or-restoring-the-oem-application)
 requires the exact OEM 2.0.8 application and a matching trusted signature.

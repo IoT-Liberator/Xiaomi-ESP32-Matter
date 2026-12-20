@@ -4,6 +4,22 @@ The ESP32 stores one Wi-Fi network. Matter fabrics and the Xiaomi account are
 independent. If either integration already has the appliance online, keep the
 working network when adding the other service.
 
+## First installation on a 3H
+
+Keep the existing Xiaomi Wi-Fi network available for the first boot.
+If the original slot is bootable, the firmware waits for the [trial
+boot](BOOT_HEALTH.md) to finish before accepting new network settings.
+A visible BLE advertisement alone does not mean provisioning is available.
+
+If no network was imported, neither Matter commissioning nor Xiaomi BLE
+can supply Wi-Fi during that trial. After three starts of 60 seconds each,
+the 3H returns to the original application. Check the original network
+configuration there before trying the installation again.
+
+The unconfigured paths below apply after a confirmed installation, for
+example after a factory reset, or when there is no bootable fallback
+and the firmware admits commissioning immediately.
+
 ## Choose a setup path
 
 | Starting state | Setup | Result |

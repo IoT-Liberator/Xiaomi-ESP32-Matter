@@ -98,12 +98,13 @@ image nobody can reach or commission.
 
 | Unit | Outcome |
 |---|---|
-| First installation where the stock settings give no network and no LAN identity | three starts of 60 s, then the stock firmware again |
-| Update of this firmware, or a factory reset during its trial, with no network configured | confirmed as soon as it works; set up when the owner chooses |
-| First installation, network and identity present, a LAN client asking | confirmed by the first request it makes |
-| First installation, network configured but wrong or gone, or a token nobody holds | the stock firmware again after three starts of 300 s |
+| First installation without an imported network and with a bootable Xiaomi slot | three starts of 60 s, then the stock firmware again |
+| Update from a confirmed Matter application, no network configured | Confirmed as soon as local startup succeeds. Set up Wi-Fi afterwards. |
+| First installation with an address and an open commissioning window | confirmed once local checks pass. The controller can then commission the appliance. |
+| First installation with an address and LAN identity, no fabric or open window | confirmed after answering an authenticated LAN client |
+| First installation with a configured network but no address or reachable service for three attempts | the stock firmware again after three starts of 300 s |
 | Update of this firmware, the network away for less than 15 minutes | confirmed in the start in which the network is back |
-| Update of this firmware that cannot get an address or lost the LAN service and has no fabric | the previous image after three starts of 300 s |
+| Update with a configured network but no address or reachable service for three attempts | the previous image after three starts of 300 s |
 
 The deadlines apply to a trial. A confirmed application can remain offline without changing slots.
 

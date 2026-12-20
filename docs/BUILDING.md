@@ -171,6 +171,13 @@ and `robot-verification.json`. The Amicro controller remains unchanged.
 
 ## Commissioning
 
+**First installation from Xiaomi on 3H.** Keep the original Wi-Fi available.
+If the original slot remains bootable and no network was imported, the
+[trial boot](XIAOMI_BLE_WIFI_PLAN.md#first-installation-on-a-3h) blocks
+both Matter and Xiaomi provisioning and returns to Xiaomi after three
+60-second starts. Use the BLE setup steps below after confirmation or
+when the trial has no bootable fallback.
+
 1. On first start the ESP32 generates its own [setup record](FACTORY_DATA.md).
    The firmware uses shared test attestation. A controller can warn about
    an uncertified accessory or refuse it.
