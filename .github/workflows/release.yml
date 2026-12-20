@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
       - run: rustup show active-toolchain || rustup toolchain install
         working-directory: mcu
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: flip-link@0.1.12
       - name: Build native controller transfers without the release signer
@@ -142,7 +142,7 @@ jobs:
           done
           python3 tools/package-mcu-simulator.py --source .mcu --input "$RUNNER_TEMP/mcu-input"             --output build-mcu-simulator --key "$key" --public-key build-matter/esp32-signing-public.pem             --chip-tool "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py"
       - name: Attach verified public artifacts
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           fail_on_unmatched_files: true
           files: |
