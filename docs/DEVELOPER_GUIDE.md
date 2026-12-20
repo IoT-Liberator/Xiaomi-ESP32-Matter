@@ -1,13 +1,65 @@
 # Developer guide
 
-Use the build commands in [README](../README.md). The exact ESP-IDF 6.0.3 / ESP-Matter 1.6.1 / connectedhomeip revisions are enforced by `sdk-versions.json`. `dependencies.lock` fixes managed component versions.
+Start with the [product table](PRODUCTS.md) to choose one of the five
+purifier applications or the MJSTG1 robot. Use [Matter features](MATTER_FEATURES.md)
+and [RVC mapping](../robot/docs/RVC_MAPPING.md) to check which interface
+owns a control before changing its behavior.
 
-The implementation boundaries, endpoint table, request/readback behavior, migration layout and SDK-specific hooks are documented in [SDK integration](SDK_INTEGRATION.md). UART wire evidence is in [stock contract](STOCK_UART_CONTRACT.md) and [remaining protocol gaps](STOCK_UART_GAPS.md).
+## Build the selected profile
 
-Run `tools/lint.sh` and `CC=clang tools/run-host-tests.sh --sanitize --coverage`. Host coverage includes the pure-C parser, MB3 mapping and Matter conversion/snapshot module. C++ Matter registration and OTA hooks are compiled against the real SDK and independently reviewed; they are not host-executed. The Matter side ran on real 3H units, commissioned with Apple Home (2026-12-11).
+Use the [purifier build guide](BUILDING.md) or [robot FULL recipe](../robot/README.md#build-and-tests).
+The repository pins ESP-IDF 6.0.3, ESP-Matter 1.6.1 and connectedhomeip in
+[sdk-versions.json](../sdk-versions.json). Managed components use
+[dependencies.lock](../dependencies.lock). Both applications read the
+[release version](../CMakeLists.txt) from the repository root.
 
-The build helper compiles a source mirror in a marked directory without spaces and exports public artifacts to `build-matter`. It does not modify the original dump, flash hardware or write eFuses. SDK configuration is regenerated from defaults, avoiding accidental reuse of the previous UART-only prototype configuration.
+The purifier [build helper](../tools/build-firmware.sh) stages a source copy
+in a path without spaces and regenerates the configuration from defaults.
+Its usual output is `build-matter/`. The [robot helper](../tools/build-rvc-release.sh)
+exports FULL artifacts to `build-rvc-release/`. Neither command flashes a device.
 
-The image has a size budget, enforced by `tools/verify-firmware.py`; read [SIZE_BUDGET.md](SIZE_BUDGET.md) before changing `sdkconfig.defaults`. Three rules follow from it. The C library formatter has no 64-bit integer conversions: use `main/decimal64.h`, and expect `tools/check-printf-formats.py` (part of the host tests) to reject `%llu`, `%zu`, `PRIu64` and their relatives. Only error-level log lines are compiled, and only for the application, the Matter stack, `esp_system` and `esp-tls`. Every line of `sdkconfig.defaults` must be the effective value of the build: `tools/check-sdkconfig.py` fails the build on a misspelt or overridden option.
+## Run local checks
 
-No source outside `main/storage_map.c` names a partition, looks one up or initialises NVS on one: ask `main/storage_map.h` for the label, and read [STORAGE_MAP.md](STORAGE_MAP.md) first. `tools/check-storage-access.py` (part of the host tests) enforces it and rejects every call that writes or erases flash by partition or address. The image is built for one partition layout, the manufacturer's table, which is never rewritten on a unit; `tools/nvs_sizing.py` is where the cost of a change of storage use is counted in NVS entries. Every `nvs_set_*` call of the image goes through `main/matter_store_gate.c`; a new record in Matter's partition is refusable unless `main/matter_store_rule.c` classes it otherwise, and a new must-succeed record has to be added to the reserve there and in the model.
+From the repository root, use the commands relevant to your change.
+
+```sh
+python3 -B tools/release-version.py --defaults
+bash tools/lint.sh
+CC=clang bash tools/run-host-tests.sh --sanitize --coverage
+bash tools/run-wifi-broker-tests.sh --sanitize
+bash tools/run-onboarding-rpc-tests.sh --sanitize
+bash robot/tests/run.sh
+bash tools/run-rvc-miot-tests.sh --sanitize
+```
+
+The host suite covers UART parsing, model mappings, Matter conversions,
+storage and update logic. The [broker tests](../tests/wifi_broker_test.cpp)
+exercise persistence across simulated restarts. Onboarding RPC tests cover
+authenticated LAN dispatch. Testing the [administrator command](MIIO_LAN_TOKEN_MATTER.md)
+through a real controller requires a commissioned Matter fabric.
+
+For integration, the [3H suite](../sim/e2e/README.md) connects the ESP32
+sender to a controller in Renode. The [other purifier suites](../sim/purifiers/README.md)
+exercise candidate images with a simulated peer and an Embassy controller.
+The [robot suite](../sim/rvc/README.md) uses a simulated Amicro controller.
+Record which profile, build and interface a result covers. A host test cannot
+establish controller UI behavior or physical operation.
+
+## Changing the firmware
+
+* **Matter and UART.** [SDK integration](SDK_INTEGRATION.md) describes the
+  endpoint bindings and SDK hooks. Compare accepted requests with the
+  controller's subsequent state using the [3H UART contract](STOCK_UART_CONTRACT.md)
+  or the [robot MIoT table](../robot/docs/MIOT_RPC.md#what-the-mcu-supplies).
+* **Image size.** The [size budget](SIZE_BUDGET.md) applies to the two-slot
+  release layout. Check the effective SDK configuration with
+  [check-sdkconfig.py](../tools/check-sdkconfig.py). Use
+  [decimal64.h](../main/decimal64.h) for 64-bit values with the reduced
+  formatter. The host suite checks unsupported format strings.
+* **Persistent data.** Use [storage_map.h](../main/storage_map.h) for labels
+  and partition access. The [storage map](STORAGE_MAP.md) describes the
+  manufacturer layout and NVS usage. The [source check](../tools/check-storage-access.py)
+  covers shared, purifier and robot code. The purifier build additionally
+  routes NVS writes through [matter_store_gate.c](../main/matter_store_gate.c).
+  When adding a record that must succeed, account for it in
+  [the reserve](../main/matter_store_rule.c) and [the sizing model](../tools/nvs_sizing.py).

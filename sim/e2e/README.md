@@ -4,8 +4,15 @@ The 3H integration uses the [external MCU checkout](../../docs/PRODUCTS.md#exter
 Paths below starting with `mcu/`, `sim/renode/`, `sim/standin/` and
 `sim/stock-bootloader/` are relative to that checkout.
 
+This suite exercises the **3H controller update** over UART. On the host
+the ESP32 sender runs as a native process. The [paired emulator](#3h-with-both-processors)
+boots the ESP32 application alongside a controller in Renode. For other
+models see the [four purifier profiles](../purifiers/README.md) and
+[MJSTG1](../rvc/README.md). These suites do not exercise a Matter controller's
+OTA Provider or commission a physical device.
+
 The design, the scenario list and the limits are in
-[docs/rust-rewrite/END_TO_END_SIMULATION.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/rust-rewrite/END_TO_END_SIMULATION.md).
+[docs/END_TO_END_SIMULATION.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/END_TO_END_SIMULATION.md).
 
 | File | Purpose |
 |---|---|
@@ -13,7 +20,7 @@ The design, the scenario list and the limits are in
 | `build-host.sh` | Builds it into `build/e2e/update-host` (C compiler, OpenSSL) |
 | `run.sh` | Builds the simulation firmware and its slot image, the stand-in images (`sim/standin`) and the host process, then runs `sim/renode/tests/e2e_update.robot` |
 
-The MCU's side is the Renode machine of `sim/renode/platforms/ac-m6-b01-e2e.repl`;
+The controller runs on `sim/renode/platforms/ac-m6-b01-e2e.repl` in Renode.
 `sim/renode/tests/E2eUpdate.py` is the wire and the clock between the two.
 
 ```sh
@@ -23,7 +30,7 @@ sim/e2e/run.sh --fixture 'Downgrade*'       # one test
 
 Reports are written to `build/e2e/results/`.
 
-The host process speaks one line per step on its standard input and output:
+The host process exchanges one line per step on standard input and output.
 
 ```
 step <ms> <hex bytes from the MCU, or ->     ->  <hex bytes for the MCU, or -> ext=… gen=… caps=… phase=… sender=… error=… started=… percent=… image=<len>,<crc> version=… boot=…
@@ -34,8 +41,8 @@ restart <ms>                                 ->  ok        (the ESP32 restarts; 
 `ext` is the probe of service 91 (`miot_ext_state_t`: 0 unknown, 1 probing, 2 armed, 3 absent),
 `gen` its generation, `caps` 91:2, `image` 91:4 (`-` before it is read), `version` 91:5, `boot`
 the verdict of `stm32_update_link_observe()` (`stm32_update_boot_t`: 3 observed, 4 confirmed,
-5 mismatch). Every MCU is on MIIO and takes the image the stock way
-(docs/MIIO_EXTENSIONS.md section 7).
+5 mismatch). The 3H controller and the stock stand-in receive the update over
+[the 3H UART transport](../../docs/MIIO_EXTENSIONS.md).
 
 ## Real ESP32 firmware with an external MCU
 
@@ -162,7 +169,7 @@ for verbose diagnostics. Keep it out of release artifacts.
 
 The seven scenarios cover boot and UART, upgrade, downgrade, a round trip,
 a refused signature and loss of power on either side of the transfer.
-Only the 3H adapter forwards local miIO traffic and enables HTTP downloads.
+The 3H update adapter forwards local miIO traffic and enables HTTP downloads.
 On macOS the download path is restricted to loopback. On Linux use an
 isolated runner or network namespace. The job publishes only reports from
 `build/e2e-emu/results/`. The synthetic flash and eFuse fixtures stay local.

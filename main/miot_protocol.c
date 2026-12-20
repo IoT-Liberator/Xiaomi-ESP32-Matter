@@ -412,7 +412,7 @@ void miot_protocol_tick(miot_protocol_t *p, uint32_t now) {
       if (p->callbacks.session_reset)
         p->callbacks.session_reset(p->callbacks.context);
     } else if (!p->desynchronized) {
-      /* A SET or ACTION expires as the stock module lets it (owner's decision of 2026-12-09):
+      /* A SET or ACTION expires as the stock module lets it:
        * the link is released, nothing is retried and nothing restarts. Its outcome is unknown:
        * a setting is read again, an action is reported expired. Its operation and ids are held
        * off the line for one more budget, and a late answer meanwhile is dropped. */

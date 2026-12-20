@@ -8,6 +8,8 @@ to 30 seconds. A successful sync ends the demand early. If time is still
 missing, the next 30-second window starts 300 seconds after the station
 obtained its address. The LAN service can run between and during retries.
 
+Purifiers can use UTC supplied by the Matter controller for schedules and
+Cloud. Time zone and daylight saving settings are separate from UTC.
 MJSTG1 requires a successful SNTP sync in the current boot before starting
 Xiaomi Cloud. Losing the link keeps a synchronized clock valid. The Matter
 OTA requestor can operate without a valid clock.
@@ -59,25 +61,13 @@ following operations.
   `time_sync_wait_valid(timeout_ms)` waits for either source.
 - `time_sync_resync()` requests a fresh SNTP sync on a connected link.
 
-## HIL setup (dnsmasq)
+## Checking server selection on a test network
 
-Example on a Linux test bench to provide DHCPv4 NTP servers:
-
-```sh
-sudo apt-get install -y dnsmasq
-sudo tee /etc/dnsmasq.d/airpurifier-sntp.conf >/dev/null <<'CONF'
-interface=wlan0
-# Offer DHCPv4 NTP server option (42) pointing at the dnsmasq host
-option:ntp-server,192.168.4.1
-CONF
-sudo systemctl restart dnsmasq
-```
-
-For DHCPv6 NTP options, ensure dnsmasq is built with DHCPv6 support and include:
-
-```sh
-option6:ntp-server,[fd00::1]
-```
+On an isolated network with a DHCP server and a reachable NTP service,
+configure DHCP option 42 to advertise the IPv4 address of that service.
+For DHCPv6 use a server and client build with DHCPv6 NTP support. Use a
+fresh lease when changing options so the previous offer cannot affect
+the observation.
 
 With informational logging enabled, check for `Starting SNTP with DHCP`.
 Repeat without option 42 and check for `Applying fallback SNTP servers`

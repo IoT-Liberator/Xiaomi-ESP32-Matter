@@ -1863,7 +1863,7 @@ static void release(void) {
   assert(ble_coordinator_release());
 }
 
-/* The new start's teardown (docs/SERVICE_LIFECYCLE.md, step 2): with a configured network
+/* The new start's teardown (docs/SERVICE_LIFECYCLE.md): with a configured network
  * Bluetooth LE is shut down before the host ever runs, and the coordinator is released then. It
  * never engages afterwards, and nothing re-arms its timer, whatever the stack still reports. */
 static void released_before_engaged(void) {

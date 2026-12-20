@@ -199,9 +199,8 @@ extern "C" void matter_lifecycle_service(bool matter_started) {
     return;
   if (action == MIOT_LIFE_REBOOT) {
     // Admission blocked new UART RPCs and required idle transport; RTC/NVS retain uncertainty.
-    // Said before it happens: the only restart that was silent (Dormitor bench, fl3 and fl4,
-    // a SW_RESET 2.9 s after every power-on). Asked by the MCU, or by miIO.reboot or
-    // boot.select_other through the same lifecycle queue.
+    // Record the restart before executing it. MCU, miIO.reboot and boot.select_other
+    // requests share the same lifecycle queue.
     ESP_LOGW("matter_lifecycle", "Restart asked (MCU or miIO request); restarting");
     diag_event(DIAG_RESTART_SCHEDULED, 0);
     vTaskDelay(pdMS_TO_TICKS(20)); // the line out of the UART FIFO
@@ -304,8 +303,8 @@ void matter_lifecycle_pairing_poll() {
   ble_policy_window(open, commissioned.load());
   /* The factory code opens only a basic window, the one this unit opens itself. An enhanced
    * window (an admin's "turn on pairing mode", Apple Home's for one) has a passcode the admin
-   * drew and shows on its own screen; the unit does not know it. Showing the factory code then
-   * (fl4, Dormitor) sent the owner to a code that window cannot accept. */
+   * drew and shows on its own screen; the unit does not know it. That window cannot accept
+   * the factory code. */
   int kind = !open ? 0
              : manager.CommissioningWindowStatusForCluster() ==
                      chip::app::Clusters::AdministratorCommissioning::
@@ -330,8 +329,8 @@ void matter_lifecycle_pairing_poll() {
     return;
   }
   if (kind == 2) {
-    /* The owner's choice (2026-12-09): no pairing screen for an admin's window, only a timer and
-     * a Matter mark over the normal screen (MIIO_EXTENSIONS.md §4, capability 32). The window's
+    /* No pairing screen for an admin's window, only a timer and
+     * a Matter mark over the normal screen (docs/MIIO_EXTENSIONS.md, capability 32). The window's
      * own length is not given out by the stack: 900 s, the longest an admin may ask for and
      * Apple Home's; the panel's timer goes when the window closes, whichever comes first. */
     mcu_link_pairing(nullptr, nullptr, 900);

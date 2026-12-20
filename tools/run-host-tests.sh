@@ -155,9 +155,9 @@ LLVM_PROFILE_FILE="$out/factory_record.profraw" "$out/factory_record_test"
 LLVM_PROFILE_FILE="$out/miio.profraw" "$out/miio_wire_test"
 "$host_cc" "${flags[@]}" -o "$out/xiaomi_policy_test" tests/xiaomi_policy_test.c main/xiaomi_policy.c
 LLVM_PROFILE_FILE="$out/xiaomi.profraw" "$out/xiaomi_policy_test"
-# MCU images (docs/STORAGE_MAP.md, "MCU image store"): the store on a model of NOR flash that
-# loses power inside any operation; the sender against a model of the stock bootloader written
-# from docs/rust-rewrite/STOCK_BOOTLOADER.md, and from the store to the firmware it starts.
+# Test the 3H MCU image store with simulated NOR flash and power cuts. Exercise
+# the sender and boot status against a model of the controller bootloader.
+# See docs/MCU_UPDATE.md for the protocol and sim/e2e/README.md for Renode tests.
 "$host_cc" "${flags[@]}" -Itests -c tests/support/stm32_update/flash_model.c -o "$out/flash_model.o" $(pkg-config --cflags openssl)
 "$host_cc" "${flags[@]}" -c main/stm32_update_store.c -o "$out/stm32_update_store.o" $(pkg-config --cflags openssl)
 "$host_cc" "${flags[@]}" -Itests -o "$out/stm32_update_store_test" tests/stm32_update_store_test.c \

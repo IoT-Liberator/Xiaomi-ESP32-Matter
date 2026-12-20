@@ -58,10 +58,9 @@ An unrelated power-on, brownout, interrupt watchdog or ordinary restart
 discards it. The record is best effort across resets and has no flash copy.
 
 For FULL OTA builds the linker keeps the existing MIoT in-flight guard
-and boot-health record first in RTC memory. When comparing a new release
-with 0.8.1, the map should show the guard at offset 0 and boot health at
-offset 4 in .rtc_noinit. The new 20-byte watchdog record starts at offset
-32. Keeping the original offsets also matters when rolling back.
+and boot-health record first in RTC memory. When checking OTA compatibility,
+the map should show the guard at offset 0 and boot health at
+offset 4 in .rtc_noinit. The 20-byte watchdog record starts at offset 32. Keeping the original offsets also matters when rolling back.
 
 A valid report adds one J1 line after the ordinary reset reason, for example
 
@@ -70,12 +69,12 @@ RVC-B9 watchdog tasks=3 age_ms=10003 timeout_ms=10000
 ~~~
 
 The age is the oldest overdue heartbeat, or zero when unknown.
-The C getter rvc_watchdog_last() returns the same three values throughout
+The C getter `rvc_watchdog_last()` returns the same three values throughout
 this boot and zeroes if no record matched.
 
 ## Host regression
 
-Run bash robot/tests/run.sh from the repository root. The host test
+Run `bash robot/tests/run.sh` from the repository root. The host test
 injects the hardware interrupt and drives the real attribution and timeout
 code with a virtual clock. It covers both fast subscribers independently
 and together, clock wrap, five minutes of polls without peers, both slow

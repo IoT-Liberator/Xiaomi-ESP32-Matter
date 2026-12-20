@@ -444,7 +444,7 @@ def device_summary(pages=5):
 
 
 # ---- The reserve that keeps Matter's storage from running out (main/matter_store_rule.h) ----
-# docs/STORAGE_MAP.md, "The Matter store never runs out of space". Every figure is derived here;
+# docs/STORAGE_MAP.md, "Admission and recovery". Every figure is derived here;
 # tests/nvs_sizing_test.py keeps the header equal to it, main/matter_lifecycle.cpp stops the build
 # when a limit of the SDK they rest on changes, and tools/nvs-host-check/nvs_store_gate.cpp runs
 # the firmware's rule over the NVS implementation.

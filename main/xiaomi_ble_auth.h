@@ -1,6 +1,6 @@
 #pragma once
 /* Registration and login of the vendor's Bluetooth LE service, as the stock firmware of the
- * purifier does them (docs/XIAOMI_BLE.md, "Registration and login"; issue #16).
+ * purifier does them (docs/XIAOMI_BLE.md, "Registration and login").
  *
  * The scheme is the vendor's legacy one: RC4 under keys mixed from the unit's Bluetooth address
  * and product number, and a 12-byte token that a registration draws and a login proves. It is

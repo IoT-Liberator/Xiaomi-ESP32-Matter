@@ -788,7 +788,7 @@ static void lost_read(void) {
   assert(last_outcome == MIOT_DONE && !p.desynchronized);
 }
 
-/* An ACTION that expires (owner's decision of 2026-12-09, as stock): released, reported
+/* An ACTION that expires: released, reported
  * expired (its result unknown), nothing retried and nothing read for it. The same action asked
  * again waits off the line until the quarantine ends, so the late answer to the first one,
  * arriving meanwhile, cannot complete the second. */

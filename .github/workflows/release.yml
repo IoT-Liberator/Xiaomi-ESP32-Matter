@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: IoT-Liberator/Xiaomi-ESP32-XDUMPER
-          ref: 5e4da5df4638d5d1dda76964751076e8d930a265 # 0.9.1
+          ref: 6f01ee57bc7647743106304707cc620522fe7cfa # 0.9.2
           persist-credentials: false
       - run: bash tools/ci-build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

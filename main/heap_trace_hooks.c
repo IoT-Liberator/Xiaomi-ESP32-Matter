@@ -17,7 +17,7 @@
 
 #define LIVE 384
 #define CALLERS 96
-/* 8 bytes an entry: the tables come out of the heap they measure (fl2 lost 7.6 KB to them; now
+/* 8 bytes an entry: the tables come out of the heap they measure (
  * 384 x 8 + 96 x 20 = 4.9 KB). Allocations of 64 KiB or more are not expected here. */
 typedef struct {
   uintptr_t ptr;

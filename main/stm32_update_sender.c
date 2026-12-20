@@ -1,6 +1,6 @@
-/* The sender of stm32_update_sender.h. Every rule here has its source in
- * docs/rust-rewrite/STOCK_BOOTLOADER.md: the poll and the offer (section 5), the receiver
- * (section 6) and the sender rules drawn from them (section 8, item 3). */
+/* 3H controller update sender. The MCU polls for the offer, then its bootloader
+ * requests the first XMODEM-CRC block. See docs/MCU_UPDATE.md for the handoff,
+ * transfer limits and separate check of the running image. */
 #include "stm32_update_sender.h"
 #include <string.h>
 

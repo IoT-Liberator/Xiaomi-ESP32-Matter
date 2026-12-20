@@ -20,6 +20,7 @@ set(APP_SRCS ${PLATFORM_SRCS} ${PLATFORM_NETWORK_SRCS}
     "matter_ota.cpp"
     "ota_identity.c"
     "matter_lifecycle.cpp"
+    "matter_lan_token.cpp"
     "admin_arm.c"
     "matter_store_gate.c"
     "purifier_model.c"

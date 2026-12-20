@@ -64,15 +64,10 @@ def get(model_id):
         raise KeyError(f'unknown model {model_id}') from None
 
 
-# The image built with the MIIO extensions also carries the Matter endpoints of the Auto curve profiles
-# (docs/AUTO_CURVE.md, "Matter endpoints"): Scenes Management on two of them and 13 endpoints
-# (tools/storage_layout.py, GATE_KCONFIG_EXT). Groups per endpoint stay at the SDK's 4: CHIP
-# refuses to build with fewer than 4 groups per group endpoint. To fit the stock slot, the image
-# prints no log lines of connectedhomeip (docs/SIZE_BUDGET.md, "Profile endpoints in the 3H
-# image"); its own and ESP-IDF's error lines stay. ESP-IDF's table of error names is left out as
-# well (docs/SIZE_BUDGET.md, "Xiaomi BLE provisioning"): an error line shows the number only.
-# The vendor's Bluetooth LE side is in it, for parity with the stock firmware (docs/DECISIONS.md,
-# 2026-12-11): with the log at ERROR the slot holds it.
+# The purifier builds reserve 13 endpoints and include Scenes for the 3H profile.
+# The shared configuration enables Xiaomi BLE and suppresses connectedhomeip logs
+# and ESP-IDF error names to fit the stock slot (docs/SIZE_BUDGET.md).
+
 EXT_KCONFIG = ('CONFIG_MCU_MIIO_EXT=y\n'
                  'CONFIG_SUPPORT_SCENES_CLUSTER=y\n'
                  'CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=13\n'

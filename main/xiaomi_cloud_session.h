@@ -70,7 +70,7 @@ private:
   uint16_t mUnknownRecord = 0;  /* and its record id */
   uint16_t mSequence = 0, mLoginId = 0, mInfoId = 0, mKeepId = 0, mSyncId = 0;
   xiaomi_ots_stream_t mStream{};
-  /* Memory (Dormitor bench, 2026-12-09: the Cloud's state did not fit in one block): the
+  /* Allocate buffers separately to avoid a single large allocation. The
    * record being sent is allocated for that send only, the JSON scratch while connected, and
    * the cached reply at its own length. */
   char *mJson = nullptr;

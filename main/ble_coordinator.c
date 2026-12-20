@@ -347,7 +347,7 @@ bool ble_coordinator_release(void) {
   bool released = true;
 
   if (!state.engaged) {
-    /* Before the host ever ran (docs/SERVICE_LIFECYCLE.md, step 2): nothing to take off the air,
+    /* Before the host ever ran (docs/SERVICE_LIFECYCLE.md): nothing to take off the air,
      * and nothing is engaged afterwards either. */
     state.released = true;
     return true;

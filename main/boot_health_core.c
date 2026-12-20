@@ -287,8 +287,8 @@ boot_health_wait_t boot_health_core_missing(const boot_health_t *state,
   if (evidence->fabric)
     return BOOT_HEALTH_NOTHING;
   /* No fabric: an open commissioning window on the network the unit is addressed on is how it
-   * gets one, so it is reachable (owner's decision of 2026-12-09: a unit commissioned right after
-   * an update must not meet a refused ArmFailSafe). */
+   * gets one, so it is reachable. This also lets commissioning arm its fail-safe
+   * immediately after an update. */
   if (evidence->window)
     return BOOT_HEALTH_NOTHING;
   if (!evidence->lan)

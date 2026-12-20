@@ -86,7 +86,7 @@ def key_id(point):
 
 
 def check_slot(image):
-    """The stock bootloader's rules for a slot image (docs/rust-rewrite/IMAGE_FORMAT.md)."""
+    """Check the 3H slot length, CRC and startup vectors described in docs/MCU_UPDATE.md."""
     if not SLOT_MIN <= len(image) <= SLOT_MAX:
         raise SignatureError(f'{len(image)} bytes: a slot image has {SLOT_MIN} to {SLOT_MAX}')
     stored_crc, length = struct.unpack_from('<II', image)

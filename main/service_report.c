@@ -47,7 +47,7 @@ void service_plan_report(const device_facts_t *facts, const device_events_t *eve
 
 #if CONFIG_SERVICE_PLAN_LOG
 /* The least stack each task has had free, in bytes, every 30 s: what a stack size can be cut to
- * (docs/SERVICE_LIFECYCLE.md, step 4). -1: no such task. */
+ * (docs/SERVICE_LIFECYCLE.md). -1: no such task. */
 static void stacks(void) {
   static const char *const names[] = {"main", "mcu_port",  "xiaomi",  "CHIP",       "tcpip",
                                       "wifi", "esp_timer", "sys_evt", "mcu_update", "miio_ota"};

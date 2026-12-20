@@ -13,6 +13,7 @@
 #if RVC_BENCH_J1
 #include "rvc_station.h"
 #else
+#include "matter_lan_token.h"
 #include "matter_storage_guard.h"
 #include "wifi_broker_platform.h"
 #endif
@@ -625,6 +626,10 @@ bool start_server() {
   auto *ep = endpoint::robotic_vacuum_cleaner::create(node, &config, ENDPOINT_FLAG_NONE, nullptr);
   if (!ep || endpoint::get_id(ep) != kRvc)
     return false;
+#if !RVC_BENCH_J1
+  if (!matter_lan_token_init(ep))
+    return false;
+#endif
 
   /* The legacy data model creates RVC Operational State without its delegate: the cluster
    * (connectedhomeip's RvcOperationalStateCluster, with Pause, Resume, GoHome and its events)

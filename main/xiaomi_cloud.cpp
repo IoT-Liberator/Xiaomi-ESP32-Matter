@@ -54,8 +54,7 @@ namespace {
  * TLS-PSK-WITH-AES-128-CBC-SHA and -256-CBC-SHA, then the four ECDHE-ECDSA suites. With a PSK
  * suite the factory key and the identity "DID=<decimal DID>" authenticate both ends; with an
  * ECDHE-ECDSA suite the Mijia Root authenticates the server and the login challenge the device.
- * The backend closed every session of the certificate-only offer right after the login
- * (Dormitor unit, 2026-12-10). */
+ * The backend closed every session of the certificate-only offer right after login. */
 constexpr int Ciphers[] = {0x008c, 0x008d, 0xc023, 0xc024, 0xc02b, 0xc02c, 0};
 
 /* ESP-TLS configures either a CA or a PSK, never both, and its only hook into the client
@@ -99,7 +98,7 @@ struct Cloud {
   uint8_t token[16]{};
   esp_tls_t *tls = nullptr;
   /* Held from the connection to its close, like the session's JSON scratch: an idle Cloud holds
-   * only its state (Dormitor bench, 2026-12-09: 19.5 KB in one block never fit beside BLE). */
+   * only its state. */
   static constexpr size_t RxSize = 1024;
   uint8_t *rx = nullptr;
   XiaomiPropertyReport reporter;
@@ -224,9 +223,9 @@ struct Cloud {
     return lease && xiaomi_rpc_dispatch(self.did, request, output, capacity, nullptr);
   }
 };
-/* What an idle Cloud holds (Dormitor bench, 2026-12-09: free heap ~15.8 KB beside BLE). */
+/* What an idle Cloud holds. */
 static_assert(sizeof(Cloud) <= 6 * 1024, "the Cloud's idle state must stay small");
-/* The transport as steps of the xiaomi task (docs/SERVICE_LIFECYCLE.md, step 4): it waits for an
+/* The transport as steps of the xiaomi task (docs/SERVICE_LIFECYCLE.md): it waits for an
  * address, a valid clock and an enrollment, connects within 15 s, runs the session, and after a
  * loss waits 3 s doubling to 5 min. The session's requests run in the same task, between two
  * steps of the transport. */
@@ -243,9 +242,8 @@ struct Transport {
 /* One for the whole start: the MCU's event sink keeps pointing at it across stops. */
 Cloud *instance;
 
-/* Why the last session ended, said once per close (fl4 on the Dormitor bench closed every
- * session 3-4 s after the handshake and said nothing more). An error, so that the release
- * image, which logs nothing else, says it too, and the diagnostic journal keeps it. */
+/* Report the close reason once at error level so it is included in the release log
+ * and retained in the diagnostic journal. */
 void say_why(Cloud &self, const char *why, int code) {
   const char *session = self.session.why();
   if (session)
@@ -298,13 +296,11 @@ void step(Cloud &self) {
     if (now < transport.next_check)
       return;
     transport.next_check = now + 1000;
-    /* Memory peaks do not overlap (docs/SERVICE_LIFECYCLE.md, step 5): no handshake while an
+    /* Memory peaks do not overlap (docs/SERVICE_LIFECYCLE.md): no handshake while an
      * update runs. */
     if (update_running() || ble_policy_commissioning())
       return;
-    /* Admission (Dormitor bench, fl3, 2026-12-09): a handshake started beside LAN and Bluetooth
-     * LE took the largest free block down to 64 bytes and failed for memory (PSA -0x8D, and
-     * -0x7F80). A handshake needs about 10 KB (esp_tls_init, the record buffers, the handshake
+    /* A handshake needs about 10 KB (esp_tls_init, the record buffers, the handshake
      * state) and its certificate parsing more: it starts only with a block of TlsBlock and
      * TlsFree in all, and waits otherwise. */
     {

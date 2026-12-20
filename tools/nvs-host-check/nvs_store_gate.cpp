@@ -8,8 +8,7 @@
 //
 // The writers are modelled on the pinned sources: the same keys (hashed where connectedhomeip
 // hashes them), the same order of writes inside an operation, sizes at the bounds named in
-// tools/nvs_sizing.py. What is checked (docs/STORAGE_MAP.md, "The Matter store never runs out
-// of space"):
+// tools/nvs_sizing.py. What is checked (docs/STORAGE_MAP.md, "Admission and recovery"):
 //   - a write the gate lets through is never refused by NVS, and one it refuses left NVS alone;
 //   - once the first record of an operation is admitted, its later records are too;
 //   - at the point where everything refusable is refused, every must-succeed family can still

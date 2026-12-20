@@ -214,8 +214,8 @@ bool XiaomiCloudSession::record(const xiaomi_ots_record_t &r) {
     return true;
   }
   /* A request or answer with no payload is passed over, as the stock firmware does
-   * (OtsHandleIncomingPacket): the backend sent an empty answer (type 7, id 0) after the login on
-   * the Dormitor unit, 2026-12-10. A payload may end in NUL bytes, which C strings carry; a NUL
+   * (OtsHandleIncomingPacket): the backend sent an empty answer (type 7, id 0) after login.
+   * A payload may end in NUL bytes. A NUL
    * before its end is refused. */
   if ((r.type == 6 || r.type == 7) && !r.size)
     return true;
@@ -241,7 +241,7 @@ bool XiaomiCloudSession::record(const xiaomi_ots_record_t &r) {
                    !cJSON_GetObjectItemCaseSensitive(root, "method");
     /* An answer is matched by its JSON id alone, as the stock firmware does
      * (OtUpRpcDelegateAckHandle): the backend sends record id 0 with the answer to _otc.info and
-     * other record ids with the answers to reports (the Dormitor unit, 2026-12-10). */
+     * other record ids with the answers to reports. */
     if (mInfoId && id == mInfoId) {
       ok = success || no("_otc.info answered with an error");
       if (ok) {

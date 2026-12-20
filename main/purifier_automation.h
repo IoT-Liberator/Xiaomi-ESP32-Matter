@@ -15,7 +15,7 @@ class PurifierAutomation {
 public:
   explicit PurifierAutomation(PurifierAutomationIO &adapter) : io(adapter) {}
   /* `context_mode`: the reported mode came from a context switch of the Auto curve, which is
-   * never a manual change (docs/AUTO_CURVE.md, "Switching Auto and Sleep", rule 7). */
+   * never a manual change (docs/AUTO_CURVE.md, "Switching between Auto and Sleep"). */
   void observe(const purifier_snapshot_t &snapshot, uint64_t now, bool context_mode = false);
   void tick(uint64_t now, bool local_time_valid, uint64_t local_minute, const uint32_t *rules);
   void manual(uint64_t now);

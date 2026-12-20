@@ -1,6 +1,6 @@
 #pragma once
 /* The stock firmware's settings in `minvs`, read for the migration to this firmware
- * (docs/STORAGE_MAP.md, "What `minvs` holds"; issue #24). Pure parsing: the caller reads the
+ * (docs/STORAGE_MAP.md, "What `minvs` holds"). Pure parsing: the caller reads the
  * flash. Nothing here writes. */
 #include <stdbool.h>
 #include <stddef.h>

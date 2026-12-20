@@ -74,8 +74,7 @@ itself (`base_mac_check()` in `main/app_main.c`): `esp_efuse_mac_get_default()` 
 shows the CRC as holding when it does not. On a wrong CRC it shows 52 and waits for the MCU to
 poll it, for at most 1.5 s. No eFuse is written.
 
-- The release sets `CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR=y` (owner's decision of 2026-12-09,
-  `docs/DECISIONS.md`): the MAC is used as it is, as the stock firmware uses it. The start goes
+- The release sets `CONFIG_ESP_MAC_IGNORE_MAC_CRC_ERROR=y`. The MAC is used as it is, as the stock firmware uses it. The start goes
   on: 52 stands where 55 would, then 60 onwards, and it can reach 100. 55 is never shown on such
   a unit.
 - An image built without the option: the Wi-Fi start aborts on the error, and the steps of

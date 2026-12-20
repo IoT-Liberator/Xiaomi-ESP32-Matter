@@ -1,8 +1,8 @@
-/* The MCU update sender (main/stm32_update_sender.c) against a model of the stock bootloader
- * written from docs/rust-rewrite/STOCK_BOOTLOADER.md (tests/support/stm32_update), with faults
- * on the wire, an ESP32 that disappears, and an MCU that loses power; then the whole way from
- * the MCU image store to the firmware the bootloader starts. A model is not the bootloader:
- * this closes nothing of issue #25 that needs the emulator or a unit. */
+/* Exercise the 3H sender against the host bootloader model in tests/support/stm32_update.
+ * Cases include UART faults, loss of the ESP32 sender and MCU power interruption.
+ * The final tests follow an image from the store to the modeled boot decision.
+ * See docs/MCU_UPDATE.md for the protocol and sim/e2e/README.md for the separate
+ * end-to-end simulation. */
 #include "stm32_update_sender.h"
 #include "stm32_update_store.h"
 #include "support/stm32_update/bootloader_model.h"

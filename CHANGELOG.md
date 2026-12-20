@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- All six ESP32 applications expose a timed Matter administrator command for local miIO access on an existing fabric. It returns the existing device token or saves one on first use. Repeated calls and reboots preserve it. See [access and persistence](docs/MIIO_LAN_TOKEN_MATTER.md).
+- Package the matching signed one-boot XDUMPER companion. The 3H controller and the four Renode images stay on STM32 Embassy 0.9.1.
+- Document [Matter features and missing mappings](docs/MATTER_FEATURES.md) by appliance. Separate current ESP32 behavior from MCU internals, simulator coverage and earlier hardware results.
+
 ## 0.9.1
 
 - Build Xiaomi CRC and Matter OTA packages from each signed ESP32 application.

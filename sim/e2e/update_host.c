@@ -1,9 +1,9 @@
-/* The ESP32's side of an MCU update as a host process, for the end-to-end update simulation
- * (docs/rust-rewrite/END_TO_END_SIMULATION.md). It is driven in lockstep with the simulated MCU:
- * one line on standard input per step, carrying the simulation's time and the bytes the MCU's
- * UART produced; one line back with the bytes to put on that UART.
+/* Native ESP32 update sender for the 3H simulation in sim/e2e/README.md.
+ * Each input line carries the simulated time and the bytes from the MCU's UART.
+ * The output line supplies the reply bytes for the same simulation step.
  *
- * What runs here is the firmware's own code, compiled for the host and not reimplemented:
+ * Firmware sources compiled for the host include the following modules.
+ *
  *   main/stm32_update_store.c    the image store in `mimcu` (on tests/support's NOR flash model)
  *   main/stm32_update_link.c     the steps of the UART's owner: prepare, transfer, observe
  *   main/stm32_update_sender.c   `down update_fw` and the XMODEM sender
@@ -197,8 +197,8 @@ int main(int argc, char **argv) {
       start((uint32_t)now);
       puts("ok");
     } else if (sscanf(input, "eeprom %255s", path) == 1) {
-      /* The backup of the MCU's EEPROM, stored as `miIO.ota` with `mcu_kind: eeprom` would. Nothing
-       * asks for it any more (docs/MIIO_EXTENSIONS.md section 9): the store keeps it. */
+      /* Store the same backup as `miIO.ota` with `mcu_kind: eeprom`. The restore path
+       * leaves it in the store and does not write the EEPROM (docs/MCU_UPDATE.md). */
       puts(put(STM32_UPDATE_EEPROM, path) ? "ok" : "refused");
     } else if (sscanf(input, "rekey %llu", &now) == 1) {
       /* The ESP32 starts with a firmware that trusts another key; the store keeps what it has. */

@@ -1,12 +1,11 @@
 #pragma once
-/* Offers one MCU image to the STM32's stock bootloader over the MIIO UART and sends it: the
- * update window and the receiver as docs/rust-rewrite/STOCK_BOOTLOADER.md sections 5, 6 and 8
- * describe them. Bytes in, bytes out, time given; no UART, no flash, no heap.
+/* 3H update sender for the original STM32 bootloader (docs/MCU_UPDATE.md).
+ * The caller supplies the clock, incoming UART bytes and image source, and writes
+ * each reply to the UART. The sender needs no heap or direct flash access.
  *
- * The sender answers a `get_down` poll with the offer and starts only when the peer has
- * answered with a `result` line and then asked for the first block. It sends XMODEM-CRC blocks
- * of 128 bytes and nothing else, moves on only on an acknowledgement, and stops instead of
- * guessing. It makes one transfer; a second one needs a new bootloader session. */
+ * The sender offers `down update_fw` on a `get_down` poll. Transfer starts after a
+ * `result` line and the first block request. Each acknowledgement advances the
+ * 128-byte XMODEM-CRC transfer. A second transfer needs a new bootloader session. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

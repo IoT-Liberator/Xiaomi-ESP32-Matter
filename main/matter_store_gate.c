@@ -11,8 +11,7 @@
  * by the rule of main/matter_store_rule.h against the statistics NVS keeps in RAM. One that the
  * rule refuses returns ESP_ERR_NVS_NOT_ENOUGH_SPACE, the error NVS itself gives when it is full,
  * without NVS having been touched: every caller already handles that error, and here it comes
- * while the reserve is still intact. docs/STORAGE_MAP.md, "The Matter store never runs out of
- * space". */
+ * while the reserve is still intact. docs/STORAGE_MAP.md, "Admission and recovery". */
 #include "matter_store_gate.h"
 #include "matter_storage_guard.h"
 #include "storage_map.h"

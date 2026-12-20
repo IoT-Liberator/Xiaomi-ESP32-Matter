@@ -403,6 +403,26 @@ Result Broker::ForgetAccount() {
   return result;
 }
 
+Result Broker::ProvisionLanToken(const std::array<uint8_t, 16> &token) {
+  if (mode_ != Mode::Idle || record_.phase != Phase::Steady || record_.owner != Owner::None)
+    return Result::Busy;
+  if (!UsableToken(token))
+    return Result::Invalid;
+  if (record_.candidate.enrollment.lan_token_present)
+    return record_.candidate.enrollment.lan_token == token ? Result::Ok : Result::Invalid;
+  if (record_.generation == std::numeric_limits<uint64_t>::max())
+    return Result::Exhausted;
+  Record next = record_;
+  next.previous.enrollment.lan_token_present = true;
+  next.candidate.enrollment.lan_token_present = true;
+  next.previous.enrollment.lan_token = token;
+  next.candidate.enrollment.lan_token = token;
+  ++next.generation;
+  Result result = Save(next);
+  Wipe(&next, sizeof(next));
+  return result;
+}
+
 Result Broker::ReplaceCandidate(const State &candidate, uint64_t &generation) {
   generation = 0;
   if (Check(Owner::Matter, record_.generation) != Result::Ok || record_.phase != Phase::Prepared ||

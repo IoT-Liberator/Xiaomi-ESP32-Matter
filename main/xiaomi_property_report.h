@@ -20,7 +20,7 @@ private:
   void *mContext;
   Read mRead;
   /* What the Cloud acknowledged and what was sent, as 64-bit FNV-1a digests of the JSON text,
-   * not the text (4.3 KB fewer, Dormitor bench 2026-12-09). 0 is "nothing": a digest of 0 is
+   * not the text (4.3 KB fewer). 0 is "nothing": a digest of 0 is
    * moved to 1. A collision would leave one change unreported until the next one. */
   static uint64_t digest(const char *json);
   uint64_t mAcknowledged[MaxProperties]{};

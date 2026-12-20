@@ -695,7 +695,7 @@ static void reachability(void) {
   assert(strstr(warnings, "request check missing at start 2 of 3"));
   assert(seconds_total == 3 * BOOT_HEALTH_REACH_SECONDS && !strcmp(last_report, "trial-request"));
   points += with_every_fault(first_unasked, check_first_unreachable);
-  /* The same unit with its commissioning window advertised (owner's decision of 2026-12-09):
+  /* The same unit with its commissioning window advertised:
    * on the network without a fabric, a commissioner can reach it, so it is confirmed in its
    * first start and the token holder is not waited for. */
   first_unasked();
@@ -889,8 +889,8 @@ static void rule(void) {
                                     : update || evidence.answered ? BOOT_HEALTH_NOTHING
                                                                   : BOOT_HEALTH_REQUEST;
       assert(boot_health_core_missing(&state, &evidence) == expected);
-      /* A window counts only on a network the unit is addressed on (owner's decision of
-       * 2026-12-09); without one it changes nothing. */
+      /* A window counts only on a network the unit is addressed on.
+       * Without an address it changes nothing. */
       if (evidence.window && evidence.local && evidence.configured && evidence.addressed)
         assert(expected == BOOT_HEALTH_NOTHING);
       /* No address without a configured network, whatever the driver says: only an update of

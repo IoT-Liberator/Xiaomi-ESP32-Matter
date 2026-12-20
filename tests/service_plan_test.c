@@ -311,7 +311,7 @@ static void invariants(void) {
     }
 }
 
-/* Bluetooth LE at a start and its stop (owner's decision of 2026-12-09): fabric or not, window
+/* Bluetooth LE at a start and its stop: fabric or not, window
  * open or closed, network configured or not, a connection left or not. */
 static void ble_window(void) {
   static const int32_t quiet[] = {-1, 0, 100, SERVICE_BLE_QUIET_MS - 1, SERVICE_BLE_QUIET_MS,

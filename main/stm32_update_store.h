@@ -1,13 +1,13 @@
 #pragma once
-/* The MCU image store in the manufacturer's `mimcu` partition (docs/STORAGE_MAP.md, "MCU image
- * store"): the image to offer to the STM32, the backup of its stock image, and the backup of its
- * EEPROM, each uncompressed in a region of its own. Only the image for a product whose MCU runs
- * this project's firmware contains it (docs/rust-rewrite/BUILD_TARGETS.md).
+/* The 3H ESP32 build with MIIO extensions stores the signed project application,
+ * the unit's original STM32 application and an EEPROM backup in separate regions
+ * of `mimcu`. See docs/STORAGE_MAP.md for the layout and docs/MCU_UPDATE.md
+ * for image checks and installation.
  *
- * A slot exists only when its header is complete, its commit marker (written last) is present
- * and its content has the SHA-256 the header records; a slot that holds an MCU image must also be
- * a consistent slot image (docs/rust-rewrite/IMAGE_FORMAT.md). Anything else is an absent slot,
- * whatever the flash holds. Content that this store did not write is never read as an image. */
+ * A valid record has a complete header, a commit marker written last and content
+ * matching the recorded SHA-256. Controller images also require a valid slot
+ * header, vectors and CRC. The project application requires a valid signature
+ * and a matching payload digest. Other records are treated as absent. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -126,19 +126,15 @@ bool stm32_update_store_eeprom_crc32c(uint32_t *crc32c);
  * 0xFFFFFFFF and invert the end result. */
 uint32_t stm32_update_crc32c(uint32_t crc, const uint8_t *data, size_t size);
 
-/* The MCU's EEPROM before the way back, against the stored backup (stm32_update_link.h;
- * docs/MCU_UPDATE.md, "The EEPROM on the way back"). Nothing is written to the EEPROM. Only SAME
- * and COUNTERS let the way back go on without the owner's override. */
+/* The updater stores an EEPROM backup independently of the STM32 application.
+ * Restoring the application neither compares nor writes the MCU's EEPROM.
+ * Only NOT_CHECKED is returned. Values 1 through 4 are reserved. */
 typedef enum {
-  STM32_UPDATE_EEPROM_NOT_CHECKED = 0, /* nothing asks the MCU about its EEPROM any more */
-  STM32_UPDATE_EEPROM_SAME = 1,        /* the MCU's EEPROM has the backup's CRC-32C */
-  STM32_UPDATE_EEPROM_DIFFERS = 2,     /* read out, and it differs where the stock firmware
-                                          would not have written, or with a value it refuses */
-  STM32_UPDATE_EEPROM_UNKNOWN = 3,     /* it could not say: still reading, unreadable, no answer,
-                                          or it changed while it was read */
-  STM32_UPDATE_EEPROM_COUNTERS = 4,    /* read out, and it differs from the backup only in the
-                                          words the stock firmware's setters write too, each a
-                                          value the stock firmware accepts */
+  STM32_UPDATE_EEPROM_NOT_CHECKED = 0, /* current update and restore paths */
+  STM32_UPDATE_EEPROM_SAME = 1,        /* reserved */
+  STM32_UPDATE_EEPROM_DIFFERS = 2,     /* reserved */
+  STM32_UPDATE_EEPROM_UNKNOWN = 3,     /* reserved */
+  STM32_UPDATE_EEPROM_COUNTERS = 4,    /* reserved */
 } stm32_update_eeprom_t;
 
 /* What the MCU started after the bootloader acknowledged the end of a transfer

@@ -271,7 +271,7 @@ bool load_factory(WB::Enrollment &e) {
 }
 
 // The stock firmware's settings, for a unit that ran it before this firmware (docs/STORAGE_MAP.md,
-// "What `minvs` holds"; issue #24): read once, when the journal does not exist yet and no
+// "What `minvs` holds"): read once, when the journal does not exist yet and no
 // enrollment record was provisioned. `minvs` is only read. What the stock records hold that this
 // firmware cannot use is left out; a whole that is not a valid state is not imported at all.
 bool read_stock(void *, uint32_t offset, void *data, size_t size) {
@@ -295,6 +295,51 @@ bool write_record(const WB::Enrollment &e) {
             nvs_set_u16(h, "region", e.cloud_region[0] | e.cloud_region[1] << 8) == ESP_OK &&
             nvs_commit(h) == ESP_OK;
   nvs_close(h);
+  return ok;
+}
+
+// The journal and Xiaomi record hold the same primary credential. The record may be one write
+// ahead if power failed after its commit but before the journal commit. On a retry, reuse that
+// credential instead of drawing another one. Neither a malformed record nor an identity for a
+// different unit can be silently replaced.
+bool read_record_token(std::array<uint8_t, 16> &token, bool &present, bool &identity_complete) {
+  token.fill(0);
+  present = identity_complete = false;
+  uint64_t expected_did = 0;
+  uint8_t expected_mac[6]{};
+  if (!xiaomi_identity_did(&expected_did) || !xiaomi_identity_mac(expected_mac))
+    return false;
+  nvs_handle_t h;
+  esp_err_t error =
+      nvs_open_from_partition(storage_map_nvs_label(STORAGE_XIAOMI), "xiaomi", NVS_READONLY, &h);
+  if (error == ESP_ERR_NVS_NOT_FOUND)
+    return true;
+  if (error != ESP_OK)
+    return false;
+  size_t length = token.size();
+  error = nvs_get_blob(h, "lan_token", token.data(), &length);
+  bool ok = error == ESP_ERR_NVS_NOT_FOUND ||
+            (error == ESP_OK && length == token.size() && WB::UsableToken(token));
+  present = error == ESP_OK && ok;
+  if (!present)
+    token.fill(0);
+  uint64_t did = 0;
+  error = nvs_get_u64(h, "did", &did);
+  bool did_present = error == ESP_OK;
+  ok = ok && (error == ESP_ERR_NVS_NOT_FOUND || (did_present && did == expected_did));
+  uint8_t mac[6]{};
+  length = sizeof(mac);
+  error = nvs_get_blob(h, "mac", mac, &length);
+  bool mac_present = error == ESP_OK;
+  ok = ok && (error == ESP_ERR_NVS_NOT_FOUND ||
+              (mac_present && length == sizeof(mac) && !memcmp(mac, expected_mac, sizeof(mac))));
+  identity_complete = did_present && mac_present;
+  WB::Wipe(mac, sizeof(mac));
+  nvs_close(h);
+  if (!ok) {
+    token.fill(0);
+    present = identity_complete = false;
+  }
   return ok;
 }
 void load_stock(WB::State &state) {
@@ -1299,7 +1344,7 @@ extern "C" void threeh_wifi_factory_reset() {
   WB::Wipe(blob.data(), blob.size());
 }
 // Asked by the SDK before ArmFailSafe; a refusal is answered BusyWithOtherAdmin, with nothing
-// in the SDK's log. Every refusal says why here (Dormitor unit: a trial image refused them all).
+// in the SDK's log. Every refusal says why here.
 extern "C" bool threeh_wifi_can_arm() {
   const char *why = nullptr;
   // Older rollback images cannot interpret a new joint receipt.
@@ -1345,6 +1390,73 @@ extern "C" bool wifi_broker_station_addressed() {
          !memcmp(ap.ssid, staged.wifi.ssid.data(), staged.wifi.ssid_size) && station &&
          esp_netif_is_netif_up(station) && esp_netif_get_ip_info(station, &ipv4) == ESP_OK &&
          ipv4.ip.addr != 0;
+}
+extern "C" bool wifi_broker_get_or_provision_lan_token(uint8_t out[16]) {
+  if (!out)
+    return false;
+  memset(out, 0, 16);
+  const WB::State *committed = broker.CommittedState();
+  if (!boot_loaded || !committed)
+    return false;
+
+  std::array<uint8_t, 16> token{};
+  bool record_present = false, identity_complete = false;
+  if (!read_record_token(token, record_present, identity_complete))
+    return false;
+  const auto &enrollment = committed->enrollment;
+  if (enrollment.lan_token_present) {
+    // The journal remains authoritative during an interrupted factory reset: that path writes
+    // the replacement to the Xiaomi record first, then the journal. Until the second write,
+    // the old token is still the one the running LAN service accepts.
+    if (!WB::UsableToken(enrollment.lan_token)) {
+      WB::Wipe(token.data(), token.size());
+      return false;
+    }
+    token = enrollment.lan_token;
+  } else if (!record_present) {
+    esp_fill_random(token.data(), token.size());
+    if (!WB::UsableToken(token)) {
+      WB::Wipe(token.data(), token.size());
+      return false;
+    }
+  }
+  const bool update_record = !record_present || !identity_complete;
+  const bool update_journal = !enrollment.lan_token_present;
+  if (update_record || update_journal) {
+    if (!xiaomi_enrollment().Pause()) {
+      WB::Wipe(token.data(), token.size());
+      return false;
+    }
+    WB::Enrollment next = enrollment;
+    next.lan_token_present = true;
+    next.lan_token = token;
+    bool ok = true;
+    if (update_record) {
+      std::array<uint8_t, 16> readback{};
+      bool present = false, complete = false;
+      ok = write_record(next) && read_record_token(readback, present, complete) && present &&
+           complete && readback == token;
+      WB::Wipe(readback.data(), readback.size());
+    }
+    if (ok && update_journal) {
+      Result result = broker.ProvisionLanToken(token);
+      if (result == Result::StorageError || broker.Blocked())
+        uncertain();
+      ok = result == Result::Ok;
+    }
+    if (ok)
+      staged.enrollment = broker.CommittedState()->enrollment;
+    if (!xiaomi_enrollment().Publish(ok ? staged.enrollment : enrollment))
+      uncertain();
+    WB::Wipe(&next, sizeof(next));
+    if (!ok) {
+      WB::Wipe(token.data(), token.size());
+      return false;
+    }
+  }
+  memcpy(out, token.data(), token.size());
+  WB::Wipe(token.data(), token.size());
+  return true;
 }
 extern "C" CHIP_ERROR threeh_wifi_finalize() {
   driver.Finalize();

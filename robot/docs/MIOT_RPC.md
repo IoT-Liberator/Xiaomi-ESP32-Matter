@@ -1,9 +1,15 @@
-# MJSTG1 MiOT RPC
+# MJSTG1 MIoT RPC
 
-The regular broker build serves authenticated miIO LAN requests when the
-broker has a LAN enrollment. Its default MIoT interface is read-only. Wi-Fi
-association and a Matter fabric do not create a Xiaomi account or a LAN
-enrollment. The temporary J1 build omits these services.
+The signed MJSTG1 FULL release serves authenticated miIO LAN requests with
+MIoT control, numeric diagnostics and ESP32 updates. The default developer
+build enables a read-only MIoT interface. The temporary J1 build omits these
+services. See [coverage by interface](RVC_MAPPING.md#coverage-by-interface)
+to compare MIoT with the standard Matter controls.
+
+Matter commissioning alone does not enroll a Xiaomi account or create an
+independent LAN login. On broker builds an authorized Matter administrator
+can use the [local access extension](../../docs/MIIO_LAN_TOKEN_MATTER.md).
+It preserves an existing device token, including when Cloud is configured.
 
 ## Build options
 
@@ -14,11 +20,11 @@ enrollment. The temporary J1 build omits these services.
 | `RVC_UART_DIAGNOSTICS=ON` | Adds LAN-only [numeric UART counters](BENCH_DIAGNOSTICS.md) |
 | `RVC_XIAOMI_CLOUD=ON` | Links the shared Xiaomi transport for an already enrolled device |
 
-The optional [OTA build](RVC_OTA.md) adds `miIO.get_ota_state`,
-`miIO.get_ota_progress` and `miIO.ota` on LAN. It accepts signed ESP32
-applications only. An authenticated owner update may replace an inactive OEM
-slot. The legacy `replace_stock` field remains accepted but is no longer
-required. `restore_stock` selects the signed
+The [OTA build](RVC_OTA.md) adds `miIO.get_ota_state`,
+`miIO.get_ota_progress`, `miIO.ota` and the separate one-boot
+`miIO.xdumper` operation on LAN. It accepts signed ESP32 applications only.
+An authenticated owner update may replace an inactive OEM
+slot. The `replace_stock` field is optional. `restore_stock` selects the signed
 [OEM restore package](RVC_OTA.md#replacing-or-restoring-the-oem-application).
 Neither transport provides an MCU update,
 a generic reboot command or a factory reset method.
@@ -55,7 +61,7 @@ and cancellation. It also recognizes 11.a1, 14.a1 and 15.a1 for consumable
 resets. Direction and consumable resets have no physical validation here.
 The dock command is 13.a1. The dispatcher rejects 2.a3.
 
-These are raw MiOT operations. A mode write alone never starts cleaning.
+These are raw MIoT operations. A mode write alone never starts cleaning.
 See [Matter RVC mapping](RVC_MAPPING.md) for the separate Matter command
 planner. Both use the same UART engine.
 
@@ -94,13 +100,14 @@ part of a batch preserves local, cached and unsupported item results.
 ## Optional cloud transport
 
 Service activation requires an enabled enrollment, an existing account,
-a usable device identity and a ready network. Commissioning and an active
-update take priority over a cloud connection. Enabling cloud alone leaves
+a usable device identity, a ready network and [SNTP synchronization](../../docs/TIME_SYNC.md).
+Commissioning and an active update take priority over a Cloud connection. Enabling cloud alone leaves
 RPC control disabled. The cloud reporter coalesces fresh scalar values,
 commits the transmitted snapshot on acknowledgement and accepts the
 argument-free redraw event 7.e2 while online. Map points, cleaning records
-and log strings stay local. Onboarding data, UART statistics and signed
-update operations are LAN-only.
+and log strings stay local. The Cloud dispatcher excludes onboarding
+information, UART statistics and signed updates. These miIO operations
+are available over authenticated LAN.
 
 ### Removing the device from Xiaomi Home
 

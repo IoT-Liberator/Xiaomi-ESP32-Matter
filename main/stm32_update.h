@@ -1,7 +1,7 @@
 #pragma once
-/* MCU images over the authenticated LAN and to the STM32 (docs/MIIO_LAN.md, "MCU images";
- * docs/STORAGE_MAP.md, "MCU image store"). Only in the image for a product whose MCU runs this
- * project's firmware (docs/rust-rewrite/BUILD_TARGETS.md). */
+/* The 3H ESP32 build with MIIO extensions accepts controller images over authenticated
+ * LAN and offers them to the original STM32 bootloader. See docs/MIIO_LAN.md for the
+ * request fields and docs/MCU_UPDATE.md for transfer and boot status. */
 #include "stm32_update_store.h"
 
 #ifdef __cplusplus
@@ -24,7 +24,7 @@ typedef enum {
   STM32_UPDATE_E_TRANSFER = 11,    /* the transfer started and did not finish */
   STM32_UPDATE_E_UNCONFIRMED = 12, /* every block was taken, the end was not acknowledged */
   STM32_UPDATE_E_SIGNATURE = 13,   /* this project's firmware without a signature of our key */
-  STM32_UPDATE_E_EEPROM = 14,      /* way back: the EEPROM differs from its backup, no override */
+  STM32_UPDATE_E_EEPROM = 14,      /* reserved, no EEPROM check during restore */
 } stm32_update_result_t;
 
 /* Fetches `url` into the store slot of `kind`: bounded chunks, a running digest, nothing
@@ -39,12 +39,12 @@ stm32_update_result_t stm32_update_fetch(const char *url, stm32_update_kind_t ki
  * taken now or is malformed. */
 bool stm32_update_start(const char *url, const char *sha256_hex, stm32_update_kind_t kind,
                         bool install, bool replace, bool without_backup);
-/* "downloading", "installing" or "failed"; NULL when no MCU job runs or failed last. */
+/* Returns "downloading", "installing" or "failed", and NULL while idle. */
 const char *stm32_update_state(void);
 unsigned stm32_update_progress(void);
 stm32_update_result_t stm32_update_last_result(void);
-/* What the MCU said about its EEPROM, against the stored backup, before the last way back
- * (stm32_update_store.h). Not reported over the LAN yet. */
+/* Always STM32_UPDATE_EEPROM_NOT_CHECKED. Restoring the stock MCU application
+ * leaves the EEPROM untouched (docs/MCU_UPDATE.md). */
 stm32_update_eeprom_t stm32_update_eeprom_check(void);
 /* What the MCU started after the last install's transfer (stm32_update_store.h), as
  * `mcu.get_update` reports it in `boot`. A result of STM32_UPDATE_DONE for an install says only

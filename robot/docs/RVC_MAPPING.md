@@ -1,17 +1,36 @@
-# mijia.vacuum.v2 ↔ Matter RVC
+# MJSTG1 Matter controls and MIoT mapping
 
-The rules of `robot/main/rvc_model.c`, held by `robot/tests/test_rvc_model.c`. Sources: the
-published MIoT spec `urn:miot-spec-v2:device:vacuum:0000A006:mijia-v2:1`
-(home.miot-spec.com/spec/mijia.vacuum.v2), the community documentation of firmware 2.0.8.6146
-(python-miio's G1 vacuum integration, dustcloud), and the Matter 1.4 Application Cluster
-specification (RVC Run Mode 0x0054, RVC Clean Mode 0x0055, RVC Operational State 0x0061).
+## Coverage by interface
+
+The [FULL firmware](../README.md#product-selection) exposes one Robotic
+Vacuum Cleaner endpoint. The table distinguishes standard Matter controls
+from the project-specific administrator command and Xiaomi's MIoT interface.
+
+| Capability | Standard Matter | Other device interface |
+| --- | --- | --- |
+| Cleaning route and start | RVC Run Mode `SupportedModes`, `CurrentMode`, `ChangeToMode` | MIoT setting 2.p4 followed by action 2.a1 |
+| Suction and mop presence | RVC Clean Mode `SupportedModes`, `CurrentMode`, `ChangeToMode`. Mop presence changes the mode tags. | 2.p6 suction, 16.p1 mop present |
+| State and control | RVC Operational State, `Pause`, `Resume` and `GoHome` | 2.p1, 3.p2 and the [operational commands](#operational-commands) |
+| Errors and completed tasks | `OperationalError`, `OperationCompletion` with elapsed and paused seconds and the last error | 2.p2 supplies the fault code |
+| Locate by sound | Identify | 6.a1 |
+| Battery and charging | Power Source | 3.p1 and 3.p2 |
+| Water level, alarm, volume, language, Do Not Disturb, direction | No Matter controls | [MIoT properties](MIOT_RPC.md#what-the-mcu-supplies) |
+| Filter and brush life, resets, cleaning totals | No Matter attributes or commands | MIoT services 9, 11, 14 and 15 |
+| Device LAN access | Project-specific extension only | [Matter administrator command](../../docs/MIIO_LAN_TOKEN_MATTER.md) |
+| ESP32 updates | OTA Requestor | [Authenticated LAN update](RVC_OTA.md) |
+| Rooms, maps and saved cleaning history | No Service Area cluster, room selector or history | The adapter validates incoming event shapes and keeps map points, cleaning records and log strings out of the public interface. |
+
+The robot provides no countdown estimate or operational phases. Individual
+controllers can expose a subset of the firmware's controls in their UI.
+The [registration code](../main/matter_rvc.cpp), [planner](../main/rvc_model.c)
+and [host tests](../tests/test_rvc_model.c) define these behaviors.
 
 ## Endpoint
 
-| Endpoint | Device type | Clusters |
-|---|---|---|
-| 0 | Root Node | the defaults of esp-matter |
-| 1 | Robotic Vacuum Cleaner (0x0074) | Identify, RVC Run Mode, RVC Clean Mode, RVC Operational State (Pause, Resume, GoHome, OperationCompletion), Power Source (Battery, Rechargeable) |
+| Endpoint | Device type | Main clusters |
+| --- | --- | --- |
+| 0 | Root Node | Basic Information, commissioning, access control, OTA Requestor on OTA builds |
+| 1 | Robotic Vacuum Cleaner (`0x0074`) | Identify, RVC Run Mode (`0x0054`), RVC Clean Mode (`0x0055`), RVC Operational State (`0x0061`), Power Source (Battery and Rechargeable), vendor cluster `0xFFF2FC00` on broker builds |
 
 ## Operational state
 
@@ -24,10 +43,10 @@ specification (RVC Run Mode 0x0054, RVC Clean Mode 0x0055, RVC Operational State
 | 3 Paused | – | Paused |
 | 4 Error | – | Error (ErrorStateID from 2.2) |
 | 5 Charging | 1 | Charging |
-| 5 Charging | 0, 2 | Docked |
+| 5 Charging | 0, 2 or unknown | Docked |
 | 6 Go Charging | – | SeekingCharger |
 
-## Errors (2.2 → ErrorStateID)
+## Errors
 
 | 2.2 | Fault | ErrorStateID |
 |---|---|---|
@@ -50,8 +69,8 @@ The charging fault alone does not establish that the robot failed to find its do
 
 ## Run modes (no DirectModeChange)
 
-Registered alphabetically, the value being the index: Apple Home sorts the list and selects by
-position.
+Use the mode value in `ChangeToMode`. To stop cleaning, select Idle.
+The robot has no separate Operational State Stop command.
 
 | Value | Label | Tags | MIoT |
 |---|---|---|---|
@@ -78,11 +97,8 @@ once if the queue accepts it.
 OperationalState and task timing follow the MCU. A task opens when the
 robot sweeps, keeps its mode through Paused and SeekingCharger, and closes
 at Stopped, Charging or Docked with an OperationCompletion event (total
-and paused seconds and the last error). A single 2.2 while running is
-modeled as Pause. During the [assembled trial](../README.md#assembled-robot)
-the owner observed motion stop on Pause. Xiaomi Home reported 2.1 changing
-from 2 to 3, then back to 2 on resumption. No simultaneous UART trace was
-available to identify the individual action frames.
+and paused seconds and the last error). Pause while running requests
+action 2.a2. The resulting status distinguishes Paused from Stopped.
 
 ## Clean modes
 
@@ -91,12 +107,11 @@ All four suction levels share that tag. The separate Run Mode selector
 controls the cleaning route through 2.4. A Vacuum label alone does not
 identify the requested Run Mode.
 
-The suction level 2.6, values as on the wire: 0 Quiet, 1 Standard (Auto tag), 2 Medium, 3 Max,
-each tagged Vacuum, and also Mop while the mop module is in (16.1); the change of the list is
-reported. A change while Running or Paused is refused with CleaningInProgress until a capture
-shows that the MCU takes 2.6 while it sweeps.
-
-Not yet mapped: the water level 2.5 (1..3), which only matters with the mop.
+The Clean Mode values match the suction setting (2.p6). The four levels
+are 0 Quiet, 1 Standard (Auto tag), 2 Medium and 3 Max. Each carries the
+Vacuum tag and gains the Mop tag when the module is fitted (16.p1). The
+firmware reports the changed list. A suction change while Running or Paused
+returns `CleaningInProgress`. Water level (2.p5) is available through MIoT.
 
 ## Operational commands
 
@@ -104,7 +119,7 @@ Not yet mapped: the water level 2.5 (1..3), which only matters with the mop.
 |---|---|---|
 | Pause | Running, SeekingCharger | ACTION 2.2 / ACTION 13.2 |
 | Resume | Paused | ACTION 2.1 |
-| GoHome | not Charging, Docked | ACTION 13.1 (2.3 answers -4003 on 2.0.8) |
+| GoHome | All except Charging and Docked | ACTION 13.1 |
 | Identify | any | ACTION 6.1 |
 
 Invalid operational commands return CommandInvalidInState. A refused
@@ -123,12 +138,10 @@ to Identify cannot confirm that 6.1 was queued.
 
 ## Polling
 
-The state batch {2.1, 2.2, 3.1, 3.2, 16.1} every 2 s while the robot moves (and for 20 s after
-any command), every 10 s at rest; the settings {2.4, 2.5, 2.6} every sixth poll and first.
-Values outside the spec's ranges are refused by the MIIO engine.
-
-## Later
-
-Matter mapping for consumables, water level and service areas depends on
-physical observations. The [MIoT adapter](MIOT_RPC.md) already exposes
-consumable counters and water level independently of the Matter clusters.
+The first poll and every sixth poll after it read route, water and
+suction (2.p4–6). All other polls read status, fault, battery, charging
+and mop presence (2.p1, 2.p2, 3.p1, 3.p2 and 16.p1). The interval is
+two seconds while Running, Paused, SeekingCharger or in Error, and ten
+seconds at rest. A queued Matter command with MCU work enables the
+two-second interval for 20 seconds. The UART layer rejects values outside
+the [MIoT profile](../main/rvc_spec.c).

@@ -1,0 +1,39 @@
+# Xiaomi LAN token through the existing Matter fabric (0.9.2)
+
+All five purifier builds and MJSTG1 expose the same command on endpoint 1, manufacturer
+cluster `0xFFF2FC00`.
+
+| Item | Wire value |
+| --- | --- |
+| `GetOrProvisionLanToken` | accepted command 8, empty TLV structure |
+| `LanTokenResponse` | generated command 9, field 0: octet string of exactly 16 bytes |
+
+Invoke it over an existing CASE session with **Administer** privilege and a
+timed interaction (5 seconds on clients that choose the timeout). It does not
+open a commissioning window or add a Matter fabric. The response is the
+ordinary miIO token inside the authenticated Matter interaction. There is no
+second token, envelope, key exchange, or additional application encryption.
+
+The device reads the primary miIO token already saved in NVRAM first, whether
+or not Xiaomi Cloud is currently associated. It returns that token unchanged.
+Only when no primary token is saved does it generate one random 16-byte token,
+store it with the device's Xiaomi identity, make the LAN service use it, and
+return it after persistence succeeds. The command never rotates an existing
+token or changes the Cloud account or the Wi-Fi/Matter configuration. A configured Xiaomi integration uses this same device credential. The response contains no Xiaomi account password or OAuth tokens.
+
+An administrator of the Matter fabric can therefore obtain the same credential
+used by Xiaomi miIO LAN and, where configured, Xiaomi Cloud. The token grants
+access to authenticated LAN RPCs, including OTA and XDUMPER. The command's
+authorization is the Matter fabric's Administer privilege. It does not attest
+ownership of a Xiaomi account.
+
+Invalid request shape receives `InvalidCommand`. A non-administrator receives
+`UnsupportedAccess`. A request without a timed interaction receives
+`NeedsTimedInteraction`. A storage or identity failure receives `Failure`.
+This command's firmware code does not log token bytes. Controller tools may log
+responses. The application must keep its received token in its private
+credential store.
+
+## Controller compatibility
+
+From 0.9.2, use `0xFFF2FC00` on endpoint 1. Purifier clients that targeted the old development ID `0xFFF20000` need the new ID. Purifiers keep the [legacy two-step read](LIFECYCLE_RECOVERY.md#authenticated-administration) on commands 5 and 6 with response 7. That operation reads an existing token only. It is independent of command 8. MJSTG1 exposes only the shared command 8 and response 9 in this cluster.

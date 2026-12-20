@@ -1,5 +1,5 @@
 #pragma once
-/* The only caller of the services' start and stop (docs/SERVICE_LIFECYCLE.md, step 3). It runs
+/* The only caller of the services' start and stop (docs/SERVICE_LIFECYCLE.md). It runs
  * what service_plan() requires and stops what it no longer does; the MCU link, Matter and
  * Bluetooth LE are decided at the start and are not managed here. */
 #include "service_plan.h"

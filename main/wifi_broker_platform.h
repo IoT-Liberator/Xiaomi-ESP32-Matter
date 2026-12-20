@@ -10,6 +10,10 @@ bool wifi_broker_boot_ready(void);
 bool wifi_broker_network_configured(void);
 // The station is associated with the configured network and has an IPv4 address.
 bool wifi_broker_station_addressed(void);
+// CHIP task only, after the calling Matter command was authorized. Returns the primary miIO LAN
+// token already stored in NVRAM, or creates one once and persists it before returning. Cloud
+// account state and an existing token are never changed. Clears `out` on failure.
+bool wifi_broker_get_or_provision_lan_token(uint8_t out[16]);
 // Xiaomi's Wi-Fi set-up over Bluetooth LE (main/xiaomi_ble_net.h), from the NimBLE host: queued
 // for the CHIP task, which copies the candidate and the registration it came with. Admitted only
 // on a unit without a network, a fabric or another transaction in progress.

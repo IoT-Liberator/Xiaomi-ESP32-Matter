@@ -1,6 +1,23 @@
 # MJSTG1 Amicro simulator
 
-The same Python peer in `amicro.py` drives the offline demo, a serial adapter, native C tests and esp-emu. It models the MCU side of the robot's CR-delimited ASCII link. It polls with `get_down` every 500 ms and reports property changes after the ESP acknowledges the preceding result. Pause and Stop semantics are assumptions from the RVC prototype until verified on the original MCU.
+The [Python peer](amicro.py) models the Amicro end of the CR-delimited
+UART link. It polls with `get_down` every 500 ms and reports property
+changes after the ESP32 acknowledges the previous result. The firmware
+uses the same MIoT action 2.a2 for Pause and a request to stop cleaning.
+The [next reported state](../../robot/docs/RVC_MAPPING.md#operational-state)
+distinguishes Paused from Stopped. In these tests the peer supplies it.
+
+| Test | What it exercises |
+| --- | --- |
+| Offline demo and host tests | The planner and UART exchange with a simulated MCU |
+| esp-emu with the Python peer | ESP32 boot and MCU traffic, including synthetic charging and docking |
+| FULL startup | Matter discovery and Xiaomi setup hotspot behavior on virtual radios |
+| SESSION | A separate test provider and a synthetic setup client in the guest |
+| OTA A/B | Signed LAN downloads, confirmation and rollback with synthetic flash |
+
+The simulated robot does not move. These tests do not establish physical
+docking, phone onboarding, or successful control through a Matter fabric.
+For the firmware's standard and vendor interfaces see [Matter coverage](../../robot/docs/RVC_MAPPING.md#coverage-by-interface).
 
 Run from the root of the source tree. Python 3.11 and a C11 compiler are sufficient for the offline tests.
 
@@ -91,10 +108,9 @@ as the purifier. Include that file, `tools/release-version.py` and
 at the repository root to see the current pair. Start with a fresh build directory
 when moving from a build that cached a bench version.
 
-The [OTA A/B fixtures](../../robot/docs/RVC_OTA.md) still pass explicit version
-pairs, `0.1.0 / 1000` and `0.1.1 / 1001`. SESSION uses `0.1.9 / 1009`. To
-reproduce the old `0.1.14` bench image, pass both `-DPROJECT_VER=0.1.14` and
-`-DPROJECT_VER_NUMBER=1014` in a separate build directory.
+The [OTA A/B fixtures](../../robot/docs/RVC_OTA.md) use the explicit version
+pairs `0.1.0 / 1000` and `0.1.1 / 1001`. SESSION uses `0.1.9 / 1009`.
+These labels identify the synthetic test builds. FULL uses the release pair.
 
 To reproduce the FULL build in a fresh staging tree prepared as in the
 workflow, use the exported SDK environment and the same temporary test key.
@@ -152,8 +168,8 @@ fourth already has a station and must skip AP mode. The test only prints known e
 
 ### SESSION with a synthetic UDP client
 
-`--session` selects a second fixture for the FULL image. Keep this image in
-esp-emu. [The test provider](session_provider.cpp) runs the client inside the
+`--session` selects a separate build with a test-only provider. Keep this
+image in esp-emu. [The test provider](session_provider.cpp) runs the client inside the
 guest and generates a fresh setup key in RAM. Both sockets bind to the SoftAP
 interface and its own address. The client sends one synthetic
 `miIO.config_router` request through the firmware's miIO codec and checks the

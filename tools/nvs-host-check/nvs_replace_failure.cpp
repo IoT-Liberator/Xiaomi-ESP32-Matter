@@ -1,5 +1,5 @@
 // What the NVS implementation of the pinned ESP-IDF does when the replacement of a blob fails
-// for lack of space (docs/STORAGE_MAP.md, "When Matter's storage is full"). Two findings are
+// for lack of space (docs/STORAGE_MAP.md, "Admission and recovery"). Two findings are
 // pinned here, on a three-page partition:
 //
 //  1. Store full to the last entry: the replacement fails with ESP_ERR_NVS_NOT_ENOUGH_SPACE and
