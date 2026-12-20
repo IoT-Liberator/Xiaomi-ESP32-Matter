@@ -43,9 +43,12 @@ The robot uses the same ownership marker as after a factory reset. An
 authenticated LAN exchange confirms independent access. This affects
 last-fabric cleanup only. It adds no step to the Matter command.
 
-This command's firmware code does not log token bytes. Controller tools may log
-responses. The application must keep its received token in its private
-credential store.
+The firmware omits the credential from logs. Controller tools may log
+responses, so keep them out of diagnostics and telemetry. A client can
+hold the token in private memory while the user needs it and discard it
+afterwards. If the user chooses to save it, use the platform's protected
+credential store. The device retains its primary token independently of
+whether the client saves a copy.
 
 ## Controller compatibility
 
