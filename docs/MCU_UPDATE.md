@@ -8,21 +8,22 @@ ESP32 alone leaves the original controller firmware in place.
 ## Choose and verify the 3H image
 
 The official STM32 application for the 3H is **`app-3h.signed.slot.bin`** from
-[Xiaomi-STM32-Embassy v0.9.0](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.0).
+[Xiaomi-STM32-Embassy v0.9.1](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.1).
 Keep the original bootloader. The unsigned `app-3h.slot.bin` is an intermediate
 output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
 
 The 3H ESP32 build includes the updater when `PURIFIER_PROFILE=mb3` and
 `CONFIG_MCU_MIIO_EXT=y`. The Elite (`meb1`), 4 (`mb5`), 4 Pro (`vb4`) and Smartmi
-(`za1`) ESP32 candidates support the UART peer in simulation. Their MCU images have
-[board-specific transfer formats](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/IMAGE_FORMAT.md)
-and omit the physical updater. MJSTG1 uses an Amicro controller and has no MCU
+(`za1`) ESP32 candidates support the UART peer in simulation and omit the physical
+MCU updater. The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
+in `mcu-simulator-0.9.1.zip` are for Renode only, including the Matter OTA
+containers. MJSTG1 uses an Amicro controller and has no MCU
 update path in this project.
 
 Use separate download folders for the two releases. Save the signed slot and
 `mcu-signing-key.pub.pem` from the STM32 release under `$STM32_DIR`. Save
 `mcu-signing-key.pub.pem` from the
-[ESP32 release](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.0)
+[ESP32 release v0.9.1](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.1)
 under `$ESP32_DIR`. Set those variables to the two folder paths. From the ESP32
 repository root, verify the same file against the publisher's key and the key
 trusted by the 3H ESP32 build.

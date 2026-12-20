@@ -434,9 +434,11 @@ On 0.9.1 the owner can explicitly request `miIO.xdumper` with the same LAN URL,
 `file_md5` and `install` fields documented below. Select the **matching**
 `xdumper-matter-ota.bin`. This operation requires a local authenticated caller.
 The signed application descriptor must be `xdumper-matter` and the package
-version must equal the running version. The other-slot protection still applies.
-If the other slot holds the original firmware, replacing it removes the local
-path back to Xiaomi. Keep a verified backup before any replacement.
+version must equal the running version. A pending trial still reserves its
+rollback slot. Once the trial is confirmed, both `miIO.xdumper` and `miIO.ota`
+can overwrite the inactive slot without `replace_stock`. If that slot holds
+the original firmware, overwriting it removes the local path back to Xiaomi.
+Keep a verified backup before any replacement.
 
 The companion exports the full post-restoration SPI flash and readable eFuse
 registers after BLE authentication. The backup may include private settings.

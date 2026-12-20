@@ -1,8 +1,8 @@
 # ESP32 updates over Matter and miIO LAN
 
-## 0.9.1 candidates
+## 0.9.1 downloads
 
-**Software version 9001.** Choose the row by product identity, then choose a column
+[**Release v0.9.1**](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.1) uses Matter software version **9001**. Choose the row by product identity, then choose a column
 by the firmware that is running *now*. The six ESP32 projects share the development
 VID/PID `FFF2/8001`. Serve one product at a time to the intended node. Keep the
 original firmware backup before replacing a slot.
@@ -16,7 +16,8 @@ original firmware backup before replacing a slot.
 | 4 Pro · vb4 | `airpurifier_vb4_matter-xiaomi.bin` | `airpurifier_vb4_matter-ota.bin` |
 | Smartmi · za1 | `airpurifier_za1_matter-xiaomi.bin` | `airpurifier_za1_matter-ota.bin` |
 
-The Xiaomi download ends with a four-byte CRC. The Matter file wraps the same
+The plain `.bin` for each product is the signed application. The Xiaomi download
+appends a four-byte CRC to that application. The Matter file wraps the same
 signed ESP32 application in a CHIP header with a SHA-256 digest. The installed
 updater must support its format, slot map, project and signature. A successful
 package check does not demonstrate acceptance by a specific OEM version.
@@ -24,8 +25,8 @@ package check does not demonstrate acceptance by a specific OEM version.
 The last four profiles have separate simulator and candidate project names.
 A `_sim` application cannot establish a supported upgrade path to a `_matter`
 candidate. Hardware tests of these candidates are pending. The controller transfer
-files belong to [the MCU simulator](MCU_UPDATE.md). No ESP32 candidate installs
-them on those four boards.
+files in `mcu-simulator-0.9.1.zip` are for [Renode only](MCU_UPDATE.md).
+These ESP32 builds leave the attached controller firmware in place.
 
 ## One-boot Matter backup
 
@@ -39,9 +40,8 @@ a routine upgrade.
 The device verifies the retained signature before selecting the temporary
 application. That application selects the previous Matter slot for reboot and
 offers the complete post-restoration SPI flash and readable eFuse registers over authenticated BLE. The job replaces the contents of
-the inactive slot. Preserve the OEM backup first. See the [XDUMPER client guide](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/blob/main/docs/BACKUP.md)
-for the scope of each backup. Physical results with the older Xiaomi workflow
-do not establish the performance of this Matter mode.
+the inactive slot. Preserve the OEM backup first. See the [XDUMPER client guide](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/blob/v0.9.1/docs/BACKUP.md)
+for the scope of each backup.
 
 ## Previous release 0.9.0
 
@@ -85,7 +85,7 @@ is checked independently.
 
 For local builds, use the [pinned SDK pair](BUILDING.md) and retain your original
 ESP32 signing key. `tools/verify-firmware.py` checks the 3H build.
-`tools/build-rvc-release.sh v0.9.0` builds MJSTG1 FULL and calls
+`tools/build-rvc-release.sh v0.9.1` builds MJSTG1 FULL from the v0.9.1 checkout and calls
 `tools/verify-rvc-release.py`. FULL includes MIoT control, Xiaomi Cloud and
 Xiaomi Home setup through the device's SoftAP. The release excludes the simulated
 Amicro peer, lab provisioning adapters and the 16.e1 diagnostic.
@@ -103,8 +103,8 @@ Amicro peer, lab provisioning adapters and the 16.e1 diagnostic.
    The third argument selects the provider endpoint, normally 0 for the example.
    Check the arguments with the pinned SDK's chip-tool.
 4. Observe download, signature validation, apply and reboot. Read the new software
-   version over CASE and confirm that the original fabric still works. For 0.9.0,
-   expect 9000. The update checks signature, identity and version independently of
+   version over CASE and confirm that the original fabric still works. For 0.9.1,
+   expect 9001. The update checks signature, identity and version independently of
    clock synchronization ([host tests](../tests/matter_ota_test.cpp)).
 5. In a test setup, exercise rejected signatures, same or older versions, interrupted
    downloads, network loss and a missing controller response. The application
@@ -152,5 +152,7 @@ verifier also tests rejection of a deliberately corrupted application.
 Earlier hardware tests include a [3H LAN update](MIIO_LAN.md) and a
 [Matter transfer on a detached MJSTG1 board with a simulated Amicro](../robot/docs/RVC_OTA.md#first-installation-and-later-updates).
 The [assembled robot](../robot/README.md#assembled-robot) also booted after a LAN
-upgrade from 0.8.1 to 0.8.2. These observations refer to earlier builds. The 0.9.0
-verification reports cover the release files and make no claim of a hardware test.
+upgrade from 0.8.1 to 0.8.2. An earlier 0.9.1 candidate completed a one-boot
+backup and returned to Matter on two 3H units and one MJSTG1. The ESP32
+applications changed after that test. The verification reports cover the release
+files. Physical testing of those exact builds remains pending.

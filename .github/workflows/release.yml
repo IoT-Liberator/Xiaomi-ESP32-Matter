@@ -15,7 +15,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: IoT-Liberator/Xiaomi-ESP32-XDUMPER
-          ref: f3ab8df183404ca7a7d2d2d59f7b22e9c9bfcaf3 # 0.9.1
+          ref: 5e4da5df4638d5d1dda76964751076e8d930a265 # 0.9.1
           persist-credentials: false
       - run: bash tools/ci-build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: IoT-Liberator/Xiaomi-STM32-Embassy
-          ref: 48d0928a39c7f3b3b3eb04fe2dd5b2919dabb5fd # 0.9.1
+          ref: 1a02a7d0aa9d13542406f89f252729f68f0224d1 # 0.9.1
           persist-credentials: false
       - run: rustup show active-toolchain || rustup toolchain install
         working-directory: mcu
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: IoT-Liberator/Xiaomi-STM32-Embassy
-          ref: 48d0928a39c7f3b3b3eb04fe2dd5b2919dabb5fd # 0.9.1
+          ref: 1a02a7d0aa9d13542406f89f252729f68f0224d1 # 0.9.1
           path: .mcu
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
