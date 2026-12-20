@@ -182,7 +182,7 @@ def check_places(layout, table):
 # Its partition, the limits of what it holds, and the figures the firmware source must state:
 # sector 0 is the label, then three slots, each one header sector followed by its content.
 MCU_STORE_HEADER = 'main/stm32_update_store.h'
-MCU_IMAGE_MAX = 0x34000   # the STM32's primary slot (docs/rust-rewrite/STOCK_BOOTLOADER.md, section 2)
+MCU_IMAGE_MAX = 0x34000   # STM32 primary slot size on 3H (docs/MCU_UPDATE.md)
 MCU_IMAGE_MIN = 0x1001    # the stock bootloader's staging threshold
 MCU_EEPROM_BYTES = 0x2000  # FT24C64A
 SECTOR_BYTES = 0x1000

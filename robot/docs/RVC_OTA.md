@@ -1,10 +1,44 @@
 # Signed ESP32 updates on MJSTG1
 
-The optional broker build shares the [3H OTA requestor](../../docs/OTA.md),
+The MJSTG1 **FULL** release uses the [shared ESP32 OTA requestor](../../docs/OTA.md),
 the authenticated LAN downloader and the [boot health state machine](../../docs/BOOT_HEALTH.md).
-The RVC adapter supplies robot telemetry and a UART maintenance lease. It has no
-panel, AutoCurve, MCU image or MCU programming path. The default bench image
-does not enable the update service.
+Only the ESP32 application changes. The stock Amicro controller stays in
+charge of the robot. The default developer build omits the update service.
+
+## First installation and later updates
+
+| Goal | File | Who handles it |
+| --- | --- | --- |
+| First installation from compatible Xiaomi firmware | `robot_rvc_matter-xiaomi.bin` | Xiaomi's existing updater checks its download format and CRC |
+| Upgrade an earlier compatible Matter release | `robot_rvc_matter-ota.bin` | Matter OTA Provider and Requestor, or the authenticated miIO LAN updater |
+| Back up the device once, then return to Matter | `xdumper-matter-ota.bin` | [Authenticated LAN maintenance](../../docs/OTA.md#one-boot-matter-backup) |
+| Return to Xiaomi firmware and keep running it | Exact 2.0.8 application signed for the installed build | [Authenticated LAN restore](#replacing-or-restoring-the-oem-application) |
+
+**Before reusing the original slot**, check your recovery options. The
+public release provides the verification key. It includes neither the OEM
+image nor a signature for that image. A personal backup alone cannot
+supply the signed package required by the LAN restore operation. If
+you depend on switching back to the original slot, preserve that slot.
+
+The signed application `robot_rvc_matter.bin` is the payload inside the
+two installation packages. Keep an original backup before installing or
+reusing the inactive slot. The 0.9.2 application reports software version
+9002. A normal update needs a newer image for this product. A one-boot
+backup requires the matching XDUMPER version and returns to the previous
+Matter image. The backup covers the complete SPI flash after restoring
+the previous boot selection, plus the readable eFuse registers.
+
+The [OTA build configuration](../sdkconfig.ota) enables ESP-IDF ECDSA
+signature checks during updates. Hardware Secure Boot is disabled.
+Installing the application preserves the original bootloader, partition
+table and eFuses. The Xiaomi transport CRC checks file integrity.
+
+The active application determines the available route. Stock 2.0.8 on
+an isolated MJSTG1 Wi-Fi board accepted a first installation of earlier
+firmware. That board also exercised a Matter BDX update with a simulated
+Amicro peer and a LAN restore. These trials cover earlier builds.
+Once FULL is running, its [Cloud dispatcher](../../tests/rvc_miot_rpc_test.cpp)
+declines `miIO.ota`. Use Matter or authenticated miIO LAN for updates.
 
 ## Interruptions during a LAN download
 
@@ -20,59 +54,21 @@ counts can differ because of the container header and incomplete reads.
 The percentage reported to the owner is rounded down from completed writes.
 A timeout indicates a stalled read and does not identify what delayed the data.
 
-## MJSTG1 packages for 0.9.1
-
-For a compatible Xiaomi updater use `robot_rvc_matter-xiaomi.bin`. For an
-earlier compatible Matter version use `robot_rvc_matter-ota.bin`. Only the
-ESP32 application changes. The Amicro firmware stays on the controller.
-A separate [one-boot maintenance request](../../docs/OTA.md#one-boot-matter-backup)
-can back up the full post-restoration SPI flash and readable eFuse registers
-and return to the signed 0.9.1 application. This consumes the
-inactive slot, so keep an original firmware backup before using it.
-
-## First installation and later updates
-
-On 2026-12-13 an isolated MJSTG1 Wi-Fi board running stock 2.0.8 received
-a Xiaomi Cloud request to download the signed 0.1.0 ESP32 application from
-its owner's LAN. The stock client checked the download CRC and the original
-loader started the application in the second slot. Both Xiaomi Cloud and
-authenticated miIO LAN reported 0.1.0. The owner then commissioned the
-device in Apple Home. This test reused an existing Xiaomi enrollment.
-
-The application that receives the request determines the update route.
-Stock accepted the first installation. Once the RVC application is running,
-its Cloud dispatcher declines `miIO.ota`. The [host regression](../../tests/rvc_miot_rpc_test.cpp)
-checks two deliveries of the same request over a synthetic OTS session,
-one dispatcher call and zero starts. Use Matter for routine updates.
-An authenticated LAN client can also install a signed application at the
-owner's request.
-
-On the same isolated ESP32, an in-memory Amicro peer allowed the actual
-application to confirm its local state. With a backup already available, an
-owner LAN request installed 0.1.0 in the former stock slot. A chip-tool provider
-then delivered 0.1.1 over Matter BDX. The provider observed the end-of-file
-acknowledgement, apply request and matching notification for 1,376,326 bytes.
-A separate CASE read returned software version 1001, three fabrics and Idle,
-again after a hardware reset. A subsequent LAN restore started Xiaomi 2.0.8
-and the Cloud client installed 0.1.2 with the physical UART driver. CASE then
-reported 1002 on the same fabric with all three fabrics present. These
-observations cover the detached Wi-Fi board. The peer simulated the motor
-controller and no motor was operated.
-
 ## Replacing or restoring the OEM application
 
-Both operations use the existing authenticated miIO LAN service. The request
+For both LAN operations use the authenticated `miIO.ota` method. The request
 contains only ESP application fields. Supply an HTTP URL on the caller's own
 private IPv4 address, the MD5 of the entire served file and numeric `install`
-set to 1. An authenticated owner update may replace the inactive OEM slot.
+set to 1.
 
 | Owner's intent | Flag | File served |
 | --- | --- | --- |
 | Upgrade our firmware, including when the inactive slot holds OEM firmware | Neither | Signed Matter OTA container |
 | Restore the original Xiaomi program from a backup | `"restore_stock": true` | Exact OEM application plus the project signature |
 
-`replace_stock` remains accepted for clients of earlier firmware, but it does
-not gate an update in 0.9.1. The restore package contains the 1,232,656-byte ESP
+The optional `replace_stock` field is accepted for older clients.
+An authenticated owner update can reuse the inactive OEM slot without it.
+The restore package contains the 1,232,656-byte ESP
 application from MJSTG1 2.0.8, including its embedded digest, followed by
 a 68-byte IDF ECDSA v1 signature verifiable by the installed application.
 The [pinned SHA-256](../main/rvc_stock.h) covers the original executable.
@@ -89,8 +85,9 @@ the next signed Matter update can reuse the known OEM slot.
 
 ## Build two test images
 
-Use the project's pinned ESP-IDF and esp-matter checkout. In an isolated test
-copy of `robot/`, supply the same disposable ECDSA test key as
+These A/B versions are synthetic upgrade fixtures. Use the project's pinned
+ESP-IDF and ESP-Matter checkout. From `robot/` inside a disposable copy of the
+repository, supply the same disposable ECDSA test key as
 `ota-signing-key.pem` for both builds. Keep it outside source control and
 artifact archives. No device credentials, eFuse changes, or bootloader replacement
 are required for the simulator.

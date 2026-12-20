@@ -2,6 +2,7 @@
 #include "matter_binding.h"
 #include "matter_bridge.h"
 #include "matter_electrical.h"
+#include "matter_lan_token.h"
 #include "matter_lifecycle.h"
 #include "purifier_automation.h"
 #include "purifier_settings.h"
@@ -264,7 +265,7 @@ esp_err_t matter_features_attribute(uint32_t id, esp_matter_attr_val_t *v) {
 }
 bool matter_features_init(node_t *node) {
   auto *ep = endpoint::get(node, 1);
-  if (!matter_lifecycle_init(ep))
+  if (!matter_lifecycle_init(ep) || !matter_lan_token_init(ep))
     return false;
   cluster::groups::config_t groups;
   if (!cluster::groups::create(ep, &groups, CLUSTER_FLAG_SERVER) || !matter_binding_init(ep))

@@ -130,6 +130,9 @@ public:
   /* The Cloud's unbind: ForgetOwner on the committed state, outside any transaction. Keeps the
    * network, the LAN token and the region. Busy while a transaction or a recovery is open. */
   Result ForgetAccount();
+  // An owner-authorized Matter command may install the primary LAN token only when none exists.
+  // This is a steady-state journal update, separate from Wi-Fi/fabric transactions.
+  Result ProvisionLanToken(const std::array<uint8_t, 16> &token);
   // Clear both station snapshots while retaining the enrollment and radio policy.
   Result ForgetNetwork();
   // Rollback shares FinishRecovery and keeps its journal until verification.

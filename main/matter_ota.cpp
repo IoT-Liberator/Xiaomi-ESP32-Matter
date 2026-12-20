@@ -16,8 +16,8 @@
 #endif
 
 // The requestor's driver: the MCU's maintenance lease, the progress on its panel, and the
-// candidate's identity and version checked before apply. No valid wall clock is needed (owner's
-// decision of 2026-12-09, docs/OTA.md): nothing in the image's checks reads it.
+// candidate's identity and version checked before apply. The checks do not depend on a
+// synchronized wall clock (docs/OTA.md).
 class TimedOTA final : public chip::DeviceLayer::ExtendedOTARequestorDriver {
   // On ESP32, BDX acknowledges EOF before the queued esp_ota_end has
   // necessarily validated the signature. Both callbacks run on CHIP.

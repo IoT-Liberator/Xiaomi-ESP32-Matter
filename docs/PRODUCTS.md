@@ -1,52 +1,90 @@
 # ESP32 product profiles
 
-Both hardware targets build ESP-IDF and ESP-Matter firmware for the Wi-Fi module. The
-root project continues to produce `airpurifier_3h_matter`. The [robot project](../robot/README.md)
-produces `robot_rvc_matter`. Both use the same [application entry](../main/app_main.c).
-Each build links one implementation of the [product hooks](../components/platform/application.h).
-The scheduler owns NVS initialization, the event loop, SNTP initialization, the one-second
-tick and the 20 ms service poll. Product adapters preserve each product's startup sequence.
+The 0.9.2 release targets **five purifier profiles and one robot**.
+Each ESP32 runs Matter and communicates with its own controller over UART.
+The controller operates the motors, sensors and physical controls. Choose
+the ESP32 application by the device's exact Xiaomi model.
 
-| Component | 3H | MJSTG1 |
-|---|---|---|
-| Product | [zhimi.airpurifier.mb3](../products/zhimi.airpurifier.mb3/application.c) | [mijia.vacuum.v2](../products/mijia.vacuum.v2/application.c) |
-| MIoT | Purifier mapping, heartbeat, version query | RVC mapping, adaptive reads and sequenced actions |
-| Wi-Fi | Persistent broker | Same broker by default, volatile J1 option for bench only |
-| Matter | Purifier, sensors and curve profiles | One RVC endpoint |
-| Authenticated miIO LAN | Existing 3H dispatcher | Owner onboarding and MIoT reads, optional writes, actions, diagnostics and ESP OTA |
-| External MCU | STM32, optional extensions and sender | Stock Amicro over UART, no MCU update support |
+## What you can control
+
+| Profile | Standard Matter | Project-specific Matter features | Available through other interfaces |
+| --- | --- | --- | --- |
+| [All five purifiers](MATTER_FEATURES.md) | Power, fan speed and Step, Sleep Wind, mode selection, operating state and faults, filter life, air quality, PM2.5, temperature, humidity, power and energy estimates, Identify with a supporting MCU | Child lock, display brightness, buzzer, local schedules, calibration and diagnostics | [miIO LAN](MIIO_LAN.md) for MIoT properties, onboarding information and maintenance |
+| [3H with extensions](AUTO_CURVE.md) | Mode Select endpoints for AutoCurve profiles. Average PM2.5 requires a compatible peer. | Curve status and context rules. Continuous fan control runs only in the forced simulator build of the 0.9.1 MCU. | Controller image management over authenticated LAN and the 3H UART sender |
+| [MJSTG1 FULL](../robot/docs/RVC_MAPPING.md#coverage-by-interface) | Auto, Edge and Spot cleaning, Idle, suction, Pause, Resume, Go Home, state, errors and completion events, Identify, battery and charging | Only the common LAN access command below | [MIoT RPC](../robot/docs/MIOT_RPC.md) for water level, direction, alarm, volume, language, Do Not Disturb, cleaning totals, consumables and resets |
+
+All six images have a standard OTA Requestor. Endpoint 1 also exposes
+[GetOrProvisionLanToken](MIIO_LAN_TOKEN_MATTER.md) in the manufacturer
+cluster `0xFFF2FC00`. It requires a timed request from a Matter
+administrator. Controllers need explicit support for this command and
+the other manufacturer features.
+
+**Implementation limits.** Purifiers expose filter condition without a
+Matter filter reset. Electrical values are estimates. Only 3H registers
+PM1 and PM10, and those values need a compatible particle sensor and MCU.
+The Identify panel effect requires service 91 capability 64.
+The robot has no Matter room selection, Service Area, map, cleaning history,
+countdown or operational phases. There is no Amicro firmware updater.
+
+**Xiaomi Home setup.** [FE95 advertising](XIAOMI_BLE.md) requires a nonzero
+Xiaomi BLE product number. The current Smartmi simulator supplies none.
+MJSTG1 uses its own setup hotspot.
+
+**Test coverage.** The additional purifier profiles have simulator coverage
+only. A successful simulated boot and a miIO readback do not establish phone
+commissioning or physical compatibility. The [robot guide](../robot/README.md#assembled-robot)
+separates earlier hardware results from simulated docking and charging.
+A controller may display only a subset of a device's standard clusters.
 
 ## Purifier profiles
 
 The root application builds one purifier profile at a time. The shared
 [product adapter](../products/zhimi.airpurifier.mb3/application.c) uses
 [model constants](../main/purifier_profile.h) and a [UART mapping](../main/purifier_wire.h).
-Each simulator build has a distinct `airpurifier_<selector>_sim` application name.
-Set `PURIFIER_VARIANT=candidate` to build `airpurifier_<selector>_matter`
-for the four additional profiles. The candidate uses the same UART mapping.
-The ESP32 reads back the controller's state after writes.
+The ESP32 reads back the controller's state after writes. For the four
+additional profiles use `PURIFIER_PROFILE=<selector>` with
+`PURIFIER_VARIANT=candidate` to build the named application. The default
+variant for those profiles is `sim`, with a distinct `airpurifier_<selector>_sim`
+descriptor for the emulator. The 3H build is the default at the repository root.
 
-| Selector | Model | Favorite maximum | Manual | Scope |
-| --- | --- | ---: | --- | --- |
-| `mb3` | `zhimi.airpurifier.mb3` | 15 | Yes | Default 3H image |
-| `meb1` | `zhimi.airp.meb1` | 15 | Yes | Simulation and untested hardware candidate |
-| `mb5` | `zhimi.airp.mb5` | 12 | Yes | Simulation and untested hardware candidate |
-| `vb4` | `zhimi.airp.vb4` | 12 | Yes | Simulation and untested hardware candidate |
-| `za1` | `zhimi.airpurifier.za1` | 15 | No | Simulation and untested hardware candidate |
+| Product | Selector | Xiaomi model | ESP32 application | Favorite maximum | Preset |
+| --- | --- | --- | --- | ---: | --- |
+| 3H | `mb3` | `zhimi.airpurifier.mb3` | `airpurifier_3h_matter` | 15 | Yes |
+| Elite | `meb1` | `zhimi.airp.meb1` | `airpurifier_meb1_matter` | 15 | Yes |
+| 4 | `mb5` | `zhimi.airp.mb5` | `airpurifier_mb5_matter` | 12 | Yes |
+| 4 Pro | `vb4` | `zhimi.airp.vb4` | `airpurifier_vb4_matter` | 12 | Yes |
+| Smartmi | `za1` | `zhimi.airpurifier.za1` | `airpurifier_za1_matter` | 15 | No |
 
-Only the 3H build includes AutoCurve and the STM32 update sender.
-The [simulator tests](../sim/purifiers/README.md) combine the ESP32 application
-with a scripted MIIO peer and the [pinned MCU source](../mcu-revision.txt).
-They cannot establish board compatibility or calibrate sensors on a physical device.
+Mode Select offers Auto (0), Sleep (1), Favorite (2), Preset (3, called
+Manual on the MCU) and Auto external (4). Smartmi skips Preset and retains
+the value 4 for Auto external. That mode needs a bound external PM2.5 source.
+Only 3H with `CONFIG_MCU_MIIO_EXT` includes AutoCurve and the STM32 update
+sender. The [paired simulations](../sim/purifiers/README.md) for the other
+four profiles load the companion image directly into Renode.
+
+## Robot profile
+
+The [robot project](../robot/README.md#product-selection) builds
+`robot_rvc_matter` for `mijia.vacuum.v2` (MJSTG1). The FULL profile includes
+the persistent Wi-Fi broker, Xiaomi Home SoftAP setup, Cloud and LAN
+control, UART diagnostics and signed ESP32 updates. The default developer
+build omits the setup listener, Cloud, MIoT writes and OTA. The volatile
+J1 profile is for isolated serial tests.
 
 ## Release version and device names
 
-Both applications use the release pair from the [root CMake file](../CMakeLists.txt).
-Run `python3 tools/release-version.py --defaults` in the repository to print
-the firmware version and its Matter software version number. The ESP32 application
-descriptors remain distinct, `airpurifier_3h_matter` and `robot_rvc_matter`.
-Each device needs its own signed image. An update within one product must
-increase the version number. The separate Rust controller has its own version.
+All six ESP32 applications use the release pair from the [root CMake file](../CMakeLists.txt).
+Run `python3 -B tools/release-version.py --defaults` in the repository to print
+the firmware version and its Matter software version number (0.9.2 and 9002).
+The shared test VID/PID `0xFFF2/0x8001` does not distinguish the models.
+Check Basic Information ProductName and the Xiaomi model before choosing a file.
+
+A [normal OTA update](OTA.md) requires a newer signed image for the same
+product. [One-boot XDUMPER maintenance](OTA.md#one-boot-matter-backup)
+uses the signed companion matching the installed version. The separate
+STM32/GD32 firmware stays at 0.9.1.
+
+The following examples show 3H and MJSTG1 before commissioning.
 
 | Discovery field | Mi Air Purifier 3H | Mi Robot Vacuum-Mop Essential |
 |---|---|---|
@@ -61,15 +99,21 @@ scan response. The primary advertisement carries the Matter service data.
 
 After pairing, ProductName identifies the model. The owner chooses the label.
 The operational service `_matter._tcp` retains its Matter identifiers.
-Apple Home and Settings can each display their own name. Test the two screens
-separately from the [radio and DNS-SD checks](../sim/e2e/emu/discovery.py).
+Apple Home and Settings can each display their own name. The [radio and DNS-SD checks](../sim/e2e/emu/discovery.py)
+verify the advertised fields independently of the phone's UI.
 
 ## Where to make changes
+
+The [common entry point](../main/app_main.c) initializes NVS, the event loop
+and SNTP. Each build links one implementation of the [product hooks](../components/platform/application.h).
+The [purifier](../products/zhimi.airpurifier.mb3/application.c) and
+[robot](../products/mijia.vacuum.v2/application.c) adapters handle the one-second
+tick and 20 ms service poll.
 
 - [Platform sources](../main/platform_sources.cmake) list the shared transport, storage,
   factory record and broker code once. Existing modules under `main/` retain their paths
   for the host tests, release tooling and SDK integration. Target selection takes place
-  in [3H CMake](../main/CMakeLists.txt), [RVC CMake](../robot/main/CMakeLists.txt) and
+  in [purifier CMake](../main/CMakeLists.txt), [RVC CMake](../robot/main/CMakeLists.txt) and
   [the model profile](../main/miot_product.h).
 - [The shared RPC envelope](../components/xiaomi/onboarding_rpc.h) handles the owner read
   only for a LAN peer after the existing transport authenticates the request. The
@@ -85,7 +129,7 @@ separately from the [radio and DNS-SD checks](../sim/e2e/emu/discovery.py).
   allowed RPC methods. It selects only the transports and components it uses.
   Keep external controller firmware and its board support in the Rust workspace.
 
-## Development evidence
+## Local tests
 
 The host RPC tests use only synthetic records. `bash tools/run-onboarding-rpc-tests.sh --sanitize`
 exercises both dispatchers. See [RVC simulation](../sim/rvc/README.md) for the virtual MCU
@@ -94,21 +138,19 @@ and existing enrollment fixtures cannot establish phone onboarding after a facto
 
 ## External controller
 
-`IoT-Liberator/Xiaomi-ESP32-Matter` builds the two ESP applications. The
-`IoT-Liberator/Xiaomi-STM32-Embassy` checkout contains the complete controller
+The `IoT-Liberator/Xiaomi-STM32-Embassy` checkout contains the complete controller
 workspace, Renode models and suites, the stock bootloader model and the
-stand-in. Earlier documentation uses paths relative to that checkout for
+stand-in. Use that checkout for paths beginning with
 `mcu/`, `sim/renode/`, `sim/stock-bootloader/` and `sim/standin/`.
 
 | Workflow in the ESP repository | MCU checkout | Firmware exercised |
 |---|---|---|
 | [e2e-sim](../.github/workflows/e2e-sim.yml) | [Pinned source](../mcu-revision.txt) | Host build of the 3H sender with Renode |
-| [e2e-emu](../.github/workflows/e2e-emu.yml) | Same commit | Diagnostic 3H ESP32 image in esp-emu with Renode |
+| [e2e-emu](../.github/workflows/e2e-emu.yml) | Same commit | Diagnostic 3H image and four additional purifier profiles in esp-emu with Renode |
 | [rvc-emu](../.github/workflows/rvc-emu.yml) | None | MJSTG1 images with the Python Amicro model or an isolated peer |
 
 The ESP32 build uses the public MCU verification key for the 3H sender.
 Neither the MJSTG1 build nor its simulation downloads a companion MCU image.
-The application names stay stable across repository moves.
 
 ### Local setup
 

@@ -2,7 +2,7 @@
 """Xiaomi enrollment record for a development board, as an image of the device record range.
 
 Test boards only. A purifier keeps the records it has: the Wi-Fi journal and the factory record
-the unit drew live in the same range (docs/STORAGE_MAP.md, "The device records"), and writing
+the unit drew live in the same range (docs/STORAGE_MAP.md, "Device records and Matter storage"), and writing
 this image over them by cable replaces all three.
 
 The firmware reads the record from the NVS namespace `xiaomi` of that range: the device id, the

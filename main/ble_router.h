@@ -63,7 +63,7 @@ typedef struct {
   uint32_t generation;
 } xiaomi_ble_auth_result_t;
 
-/* The authentication of the vendor's protocol (issue #16): xiaomi_ble_session.c on the unit.
+/* The authentication of the vendor's protocol: xiaomi_ble_session.c on the unit.
  * xiaomi_ble_auth_refuse authorises nothing. Every write of a live session reaches the provider,
  * an authorised one too: a new login can start in it, and its frames are the provider's. */
 typedef struct {

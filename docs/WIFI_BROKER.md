@@ -1,10 +1,10 @@
-# Shared Wi-Fi broker — active integration, 0.7.0
+# Shared Wi-Fi broker
 
-The application now registers its own endpoint-0 Matter Network Commissioning driver,
-restores WLAN through a durable journal, and publishes committed Xiaomi enrollment to LAN
-and Cloud together. This is implemented and host-tested code, compiled into the ESP32 image.
-On a real 3H (2026-12-11) Matter commissioning with Apple Home went through it. With `CONFIG_XIAOMI_BLE`, a phone authenticated over
-Bluetooth LE can hand it a Wi-Fi set-up ("Xiaomi set-up" below, [XIAOMI_BLE.md](XIAOMI_BLE.md)).
+Matter Network Commissioning on endpoint 0, [Xiaomi BLE](XIAOMI_BLE.md) on
+purifiers and [SoftAP](../robot/docs/SOFTAP.md) on MJSTG1 FULL all configure
+one Wi-Fi station. The broker journals the last committed settings. LAN and
+Cloud see a new Xiaomi enrollment only when the transaction commits.
+See [setup paths](XIAOMI_BLE_WIFI_PLAN.md) for user-facing behavior.
 
 ## Runtime ownership
 
@@ -29,7 +29,7 @@ usable. Failed connections can be restaged without losing the original rollback 
 
 ## Joint Matter and WLAN decision
 
-The pinned CHIP SDK is patched at its actual storage/finalization boundaries. General
+The CHIP SDK patch coordinates fabric storage with the broker. General
 Commissioning first performs its existing CASE/fabric authorization checks. The broker binds the
 transaction to the exact generation, fabric index and AddNOC/UpdateNOC operation. FabricTable's
 persistent commit marker includes that generation. Network-only commissioning records its own
@@ -46,8 +46,8 @@ The SDK stores its fabric data before the broker's durable decision. A checked d
 the fail-safe before subsequent cleanup. Marker write/delete/readback, deferred fabric deletion
 and event scheduling errors are checked. Ambiguous writes restart immediately; no event-loop
 cleanup proceeds on an assumed outcome. Boot publication waits for the marker's checked removal.
-This closes the previously unchecked post-event network commit path; it is not a claim of
-flash-level atomicity across all power failures.
+Cross-partition writes can still be interrupted. Recovery depends on the
+journal and the corresponding SDK marker being readable.
 
 **Interrupted UpdateNOC follows the pinned SDK's policy of deleting the affected fabric.** It
 does not restore the prior operational identity. Controllers may need to commission again.
@@ -60,25 +60,29 @@ from `minvs` ([STORAGE_MAP.md](STORAGE_MAP.md), "What `minvs` holds"). Existing 
 Legacy `wifi-ssid`/`wifi-pass` backups override a pending candidate during migration; incomplete
 pairs without a durable journal and unrepresentable policy are rejected.
 
-An OTA candidate retains both legacy backup keys while pending verification, so the old image
-can still recover if rollback occurs. OTA acceptance requires UART health plus an atomic local
-broker-ready signal: marker cleanup, restoration and the actual station-start event must finish.
-It also requires that the unit can be reached ([BOOT_HEALTH.md](BOOT_HEALTH.md)): the station
-associated with the configured network, with an IPv4 address
-(`wifi_broker_station_addressed()`), and a fabric or the LAN service on it. The Internet is
-unnecessary. After validation the driver deletes legacy keys with readback before allowing new
-commissioning. Commissioning is blocked throughout pending OTA verification and recovery, with
-one exception: an unconfirmed image that found nothing bootable in the other slot
-(`boot_health_may_return()` is false) has no old image to keep records for, and is treated as
-validated here.
+An OTA candidate keeps the legacy backup keys until validation so the
+previous application can still recover. On purifiers [boot health](BOOT_HEALTH.md)
+checks local services, MCU readback and reachability. With a saved network the
+purifier needs an IPv4 address and a fabric, an open commissioning window
+or the active LAN service. For a first installation that relies on LAN,
+the device must have answered an authenticated request. With no saved
+network, an update from a previously confirmed project image can pass
+on local health alone. A first installation still requires reachability.
+Cloud login is independent of that decision. See the [robot OTA guide](../robot/docs/RVC_OTA.md)
+for MJSTG1.
 
-A factory reset writes a tombstone without WLAN and without what the owner bound (account id,
-Cloud switch, BLE registration, time offset) and with a new random LAN token, written to the
-enrollment record first; it keeps region and radio country, and
-retains matching receipt context for SDK cleanup. It does not tell the Xiaomi Cloud to unbind
-the device. The tombstone prevents
-old factory/bootstrap WLAN from reappearing. Full reset still inherits the SDK's cross-namespace
-power-failure limitations. Immutable factory identity and eFuses are unchanged.
+After validation the driver deletes legacy keys and verifies their removal.
+Commissioning waits during recovery and pending verification. An unconfirmed
+purifier image with no bootable fallback can proceed because there is no
+previous image to recover.
+
+A factory reset removes saved Wi-Fi, Xiaomi UID, Cloud opt-in, BLE registration
+and time offset. It replaces a LAN token **if one was present**, updating the
+enrollment record before the journal. Region and radio country survive.
+The empty journal prevents bootstrap from importing old settings again.
+It also preserves any receipt needed for SDK cleanup. The local reset
+leaves factory identity, eFuses and the [Matter onboarding record](FACTORY_DATA.md)
+intact. It does not send an account removal request to Xiaomi Cloud.
 
 ## Shared Xiaomi enrollment
 
@@ -86,45 +90,48 @@ power-failure limitations. Immutable factory identity and eFuses are unchanged.
 admitted only with no active operations; failed admission changes nothing. Publication requires
 that pause and advances the epoch. LAN and Cloud authorize operations against that epoch.
 
-LAN reloads the token, replay cache and MIIO time epoch when publication changes. Cloud revokes
-queued work, drains running UART work before changing identity, closes the old TLS session and
-reloads the new profile. Startup retries are idempotent. Factory DID/MAC checks remain in place;
+LAN reloads the token, replay cache and MIIO time epoch when publication changes. Cloud closes the old session, cancels queued work and reloads the new
+profile. Startup retries are idempotent. Factory DID/MAC checks remain in place;
 UID/token/Cloud opt-in of the enrollment record are bootstrap inputs only when no journal
 exists. A changed enrollment record does not override committed enrollment after bootstrap.
 
-Mutable enrollment contains UID, Cloud opt-in, region, GMT offset, optional LAN token and optional
-12-byte BLE registration material. Matter changes preserve these fields. Factory DID/PSK/MAC and
-transient bind keys are excluded. No account-bound flag is inferred from IP, Cloud login or
-`miIO.bind_stat`; BLE authentication cannot be replaced with a synthetic success callback.
-The only Xiaomi producer is the Bluetooth LE set-up below.
-LAN-token continuity is preserved because the normal stock rotation transition is not established.
-Cloud region and radio country are a pair from the table in `deployment_region.h`
-([XIAOMI_CLOUD.md](XIAOMI_CLOUD.md), "Regions"); **de** with **RO** is the default. The table
-is shared by the broker, radio adapter and OTS host. `RegionMismatch()` supplies a clear
-policy diagnostic for a region outside the table and for a radio country that is not the
-region's; the platform rejects both, and gives the radio the country of the state it applies
-and reads it back, at broker boot and whenever the driver has another one. The enrollment
-record's optional `region` is a bootstrap input like the others. The obsolete `xiaomi_cfg` regional writes have been removed; the broker journal is the
-sole application persistence owner.
+Mutable enrollment contains the UID, Cloud opt-in, region, GMT offset,
+optional primary LAN token and optional 12-byte BLE registration. Matter
+network changes preserve them. Factory identity and transient bind keys
+stay outside the journal.
+
+The [Matter administrator extension](MIIO_LAN_TOKEN_MATTER.md) reads the
+committed token first. If the journal has no token, it reuses a saved
+enrollment token or creates one if both stores lack it. Provisioning updates
+the enrollment record and journal as needed before publishing the new
+snapshot. A failed operation returns no credential. Normal reads preserve
+the current token and do not enroll the device in Cloud.
+
+Region and radio country are paired by [deployment_region.h](../main/deployment_region.h).
+The default pair is **de** and **RO**. The platform rejects inconsistent
+pairs and reads back the country applied at boot and on every change.
+See [Cloud regions](XIAOMI_CLOUD.md#regions).
 
 ## Xiaomi set-up
 
-`threeh_wifi_xiaomi_start()` takes a set-up the Bluetooth LE session completed
-([XIAOMI_BLE.md](XIAOMI_BLE.md), "Wi-Fi provisioning") and queues it for the CHIP task, one at a
-time. The driver admits it only on a unit with no network, no fabric, no armed fail-safe, no
-transaction in progress, no image under trial and no legacy keys left to remove; a refusal says
-nothing. The candidate is the committed state with the network, the account, the Cloud switch
-on, the offset from UTC, the session's Bluetooth registration and, if the region is in the table,
-the region and its radio country (a region outside the table leaves the Cloud off). The LAN token
-is not touched.
+[Xiaomi BLE](XIAOMI_BLE.md#wi-fi-provisioning) and the [robot hotspot](../robot/docs/SOFTAP.md)
+share the [setup policy](../main/xiaomi_wifi_setup.h). The network, account
+and time offset form one candidate. A recognized region selects its radio
+country and enables Cloud. BLE also permits an unknown region, keeping the
+existing radio policy with Cloud disabled. Only BLE supplies registration
+material. Both transports preserve the LAN token.
 
-The transaction takes the broker's lease with owner Xiaomi and runs the stages of a Matter
-connect: stop, apply with readback, start, association, address. While it runs, Matter's
-Add/Update/Remove, Connect, Scan and CommissioningComplete are refused, and Revert leaves it
-alone. A disconnection that says the access point refused the key ends it with status 5; any
-other is retried until 35 s pass, then status 1. Either, and a cancel from the phone, roll back
-through `BeginRollback()` and the same restore as Matter's. An address decides and finishes the
-commit at once and publishes the enrollment (status 2): nothing else could confirm it.
+The BLE driver accepts setup only without a saved network or fabric, while
+the fail-safe is disarmed and no transaction, trial or legacy cleanup is
+pending. It queues the request on the CHIP task. The exclusive Xiaomi lease
+blocks concurrent Matter network edits, scans, connection requests and
+CommissioningComplete. Revert cannot cancel a Xiaomi transaction.
+
+The driver stops the station, applies and reads back the candidate, then
+waits for association and an address. Address acquisition commits the
+candidate and publishes enrollment (BLE status 2). A refused key (5), a
+35-second association timeout (1) or cancellation rolls back the transaction.
+Cloud readiness (3) follows separately.
 
 ## Journal and storage
 
@@ -143,17 +150,15 @@ Embedded-NUL SSIDs cannot round-trip through the IDF representation and are reje
 
 The production NVS adapter checks at least 146 available entries before writing, then checks
 open/set/commit and exact reopened readback. Capacity preflight is not a reservation against
-other writers. It never erases NVS as error recovery. Multi-page blob cleanup, wear, garbage
-collection and real power-cut behavior remain unqualified. If no intact record survives,
-startup blocks but cannot reconstruct lost credentials. Actual free entries remain unmeasured;
-the model in [STORAGE_MAP.md](STORAGE_MAP.md) expects the 146-entry floor to be met with 294
-entries to spare.
+other writers. It never erases NVS as error recovery. If no intact record survives,
+startup stops rather than recreating credentials. See [storage sizing](STORAGE_MAP.md)
+for the allocation model. Flash wear and concurrent writes can affect the
+space available at runtime.
 
-The driver also refuses to bind an AddNOC or UpdateNOC at
-CommissioningComplete when Matter's storage does not show room for the commit
-(`main/matter_storage_guard.h`); the request fails before the broker records anything and the
-fail-safe reverts it. "Pending OTA verification" below and above means the
-application's own trial of a new image ([BOOT_HEALTH.md](BOOT_HEALTH.md)).
+The [Matter storage guard](../main/matter_storage_guard.h) checks capacity at
+CommissioningComplete for AddNOC and UpdateNOC. When capacity is insufficient,
+the request fails before the broker records a decision. The fail-safe reverts
+the operation.
 
 ## Reproducible SDK integration
 
@@ -166,21 +171,13 @@ manifests include the patch and its manifest. Unrelated SDK edits are not overwr
 
 ## Validation and limits
 
-Run `./tools/run-host-tests.sh --sanitize --coverage`. The broker-specific runner executes:
+Run `./tools/run-host-tests.sh --sanitize --coverage`. The broker tests cover
+interrupted writes, corruption, NVS capacity, readback failures, enrollment
+leases, token persistence, network changes, rollback, migration and the
+joint fabric decision. Radio and FabricTable storage use test doubles in
+the host fixture. The SDK build checks patch integration separately.
 
-- Core: eight groups, 42 interruption prefixes, 24 uncertain-write outcomes and 4,096 single-bit
-  corruption cases, plus malformed but checksummed records.
-- NVS: three groups executing the production adapter against a fake NVS API, including
-  missing/corrupt storage, capacity, commit/readback errors and handle closure.
-- Platform: ten groups executing the production driver with a fake SDK/radio, including
-  same-SSID password change, saved-network connect, stale IP, IPv6, timeout, removal, reboot,
-  migration, OTA readiness, 15 joint decision boundaries and two uncertain decisions.
-- Enrollment: concurrent leases, busy admission, stale epochs and publication constraints.
-
-SDK FabricTable storage is simulated in the joint host fixture; the SDK patch is source-reviewed
-and compiled, not executed by that fixture. Four installer tests exercise the real patch tool.
-Three actual-rsync tests protect incremental builds against stale-object reuse after backdated
-source edits. Final images, coverage, linked symbols and two bounded reviews are recorded in
-[VALIDATION.md](VALIDATION.md). Local compiler frames do not establish cumulative stack or heap
-headroom. Phone interoperability, NVS capacity, physical power cuts, backend acceptance and
-combined Matter/TLS/BLE/OTA resource use require later device tests.
+Earlier hardware runs exercised Apple Home on a 3H and Xiaomi Home setup
+on MJSTG1 FULL. Those results cover the tested builds and setup paths.
+Physical flash failures and simultaneous radio workloads require separate
+device testing. See [validation](VALIDATION.md).

@@ -9,6 +9,7 @@ option(RVC_XIAOMI_CLOUD "Enable the Xiaomi transport on an enrolled MJSTG1" OFF)
 if(NOT RVC_BENCH_J1)
     list(APPEND PLATFORM_SRCS ${PLATFORM_NETWORK_SRCS}
          "${SHARED}/ble_policy.cpp" "${SHARED}/service_plan.c"
+         "${SHARED}/matter_lan_token.cpp"
          "${SHARED}/service_manager.c"
          "${SHARED}/../products/mijia.vacuum.v2/lan_rpc.cpp")
     if(RVC_XIAOMI_CLOUD)

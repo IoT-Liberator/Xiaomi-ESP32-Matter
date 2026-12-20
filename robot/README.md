@@ -1,137 +1,82 @@
 # Mi Robot Vacuum-Mop Essential as a Matter RVC
 
-The development build targets the Wi-Fi board of the MJSTG1 (`mijia.vacuum.v2`). The main
-MCU retains control of motion, docking and sensors. The serial link runs at 115200 8N1 on
-GPIO17 TX and GPIO16 RX (ESP-IDF UART1, board labels TX2/RX2). The build uses the original
-two application slots and Matter storage in the coredump partition.
+The **MJSTG1 FULL** release runs on the ESP32 Wi-Fi module of the
+`mijia.vacuum.v2`. The Amicro controller runs the motors, docking logic
+and sensors. The two processors communicate over UART1 at 115200 8N1
+on GPIO17 TX and GPIO16 RX (board labels TX2/RX2).
 
-The robot and purifier share the [repository release version](../docs/PRODUCTS.md#release-version-and-device-names).
-The 0.1.x labels below identify earlier bench builds. Leave both version
-overrides unset when building the current release in a fresh directory.
+[Choose an update package](docs/RVC_OTA.md#first-installation-and-later-updates) ·
+[Xiaomi Home setup](docs/SOFTAP.md#xiaomi-home-setup) ·
+[Matter controls](docs/RVC_MAPPING.md#coverage-by-interface) ·
+[miIO LAN and Cloud](docs/MIOT_RPC.md)
 
-## Unified ESP32 profile (B9 diagnostic format)
+## What is available in Matter
 
-- [The RVC mapping](docs/RVC_MAPPING.md) projects eight reported values into Matter.
-  [The MIoT profile](main/rvc_spec.c) describes all 31 properties, nine actions and
-  four events in instance v1. The four local identity fields stay off the MCU bus.
-  The event handler checks shape and acknowledges valid reports. It does not publish
-  maps, logs or cleaning history.
-- Run mode selection waits for a successful setting reply before scheduling Start.
-  Stop can cancel pending work, including the gap after Start was acknowledged.
-  The synchronous Matter response still represents admission to the local queue.
-  Check the subsequent state to learn whether the MCU carried out the request.
-- Both variants create a Matter commissioning record per device before enabling
-  Wi-Fi and use development attestation. The standard build shares the 3H
-  broker, persistent journal and authenticated miIO LAN transport. Its
-  [RPC adapter](../products/mijia.vacuum.v2/lan_rpc.cpp) supports MIoT property
-  reads and the owner's [Matter onboarding read](../docs/MIIO_LAN.md#matter-onboarding-payload-matterget_onboarding).
-  Reading the payload requires an existing LAN enrollment and network connection.
-  It leaves the commissioning window unchanged. No pairing code goes to the MCU.
-- The optional signed profile uses the common ESP32 updater and robot-specific
-  trial health. No robot profile includes MCU updates, AutoCurve or service 91.
-- [Task watchdogs](docs/TASK_WATCHDOG.md) monitor UART and IDLE0 for 10 s
-  and the robot and Matter event loops for 60 s. J1 reports retained evidence
-  on the next boot.
-- The [shared emulator](../sim/rvc/README.md) runs with a synthetic MCU.
-  The original Amicro remained in place for the physical trial below.
+| Task | Where to find it |
+| --- | --- |
+| Start Auto, Edge or Spot cleaning, or request Idle | RVC Run Mode |
+| Pick Quiet, Standard, Medium or Max suction | RVC Clean Mode. The supported modes include the Mop tag while the mop is fitted. Change suction before starting a task. |
+| Pause, resume or request a return to the dock | RVC Operational State. Check the subsequent state to confirm the robot acted. |
+| Check cleaning, charging, docking and fault state | RVC Operational State, with error and task completion events |
+| Read battery percentage, charge level and charging state | Power Source |
+| Locate the robot by sound | Identify |
+| Manage local miIO access with an existing Matter administrator | [Project-specific cluster on endpoint 1](../docs/MIIO_LAN_TOKEN_MATTER.md) |
+
+A controller may display fewer controls than the firmware provides. For
+example, a single Vacuum tile can represent several suction levels. The
+[endpoint guide](docs/RVC_MAPPING.md) lists the exact modes and commands.
+
+The **FULL build** also offers water level, consumable
+counters and resets, cleaning totals, alarm, volume, language, Do Not
+Disturb and direction commands through [MIoT RPC](docs/MIOT_RPC.md) only.
+The robot has no Matter Service Area cluster, room selector, map,
+cleaning history, countdown or phase list. It does not update the Amicro firmware.
 
 ## Assembled robot
 
-A local FULL 0.8.1 build on one MJSTG1 retained both associations after
-installation. Xiaomi Home reported a confirmed boot and 99% battery with
-charging active. Two MIoT batches returned success for all 23 readable MCU
-properties in the [v1 profile](main/rvc_spec.c). Some reads can use the
-[shared cache](docs/MIOT_RPC.md#freshness-and-failure-handling).
+On an assembled MJSTG1, earlier FULL firmware retained both Apple Home
+and Xiaomi Home associations. Apple Home triggered the audible locator,
+started cleaning and paused it. Xiaomi Home reported a return to Sweeping. A signed
+LAN update also completed. An earlier 0.9.1 candidate returned to Matter
+after a one-boot backup.
 
-The owner heard the locate sound and confirmed physical start and pause
-from Apple Home. Xiaomi Home reported Sweeping → Paused → Sweeping and
-maximum suction. The phone offered Vacuum. The robot reported MIoT
-`2.4=3` during motion. The [two mode selectors](docs/RVC_MAPPING.md#clean-modes)
-serve different purposes. No command trace was available to attribute
-the selected route to the controller.
-
-**Unresolved shutdown.** The unit went dark during this run. The last
-successful sample showed 96% battery, fault 0 and charging inactive.
-The owner reported a startup announcement and charging after manually
-placing the unit on its dock. The sample predates the shutdown. It cannot
-establish the supply voltage, an MCU watchdog expiry or a clean completion.
-Automatic return to the dock remains unverified.
-
-After the unit returned to its dock, battery reports dropped to single digits
-and the MCU reported a charging error (10). The owner then installed the
-signed FULL 0.8.2 application over authenticated LAN. Both LAN and Xiaomi
-Home confirmed the new version. UART traffic resumed after the ESP32 software
-restart. The original Amicro still reported the charging fault. The readings
-alone cannot establish battery capacity or the cause of the earlier shutdown.
+**Validation limits.** The [Amicro simulator](../sim/rvc/README.md)
+exercises the full sequence through SeekingCharger, Charging and Docked.
+Automatic docking on a physical robot remains unverified. Amicro's
+[charging fault](docs/RVC_MAPPING.md#errors) does not identify a cause.
+The 0.9.2 startup simulation checks the endpoint, BLE and Wi-Fi setup.
+An invocation of the new administrator command through a real controller
+and a physical trial of the release build remain unverified.
 
 ## Discovery before pairing
 
-The MJSTG1 advertises `Mi Robot Vacuum-Mop Essential` as its Complete Local
-Name in the BLE scan response. The 29 ASCII bytes and the two-byte AD header
-fill the 31-byte response. The primary advertisement retains the Matter
-service data. The shorter GAP name uses `Mi Robot-` and the discriminator.
+The BLE scan response advertises `Mi Robot Vacuum-Mop Essential`. The primary
+advertisement carries the Matter service data. The shorter GAP name uses
+`Mi Robot-` followed by the discriminator. On IP the commissionable DNS-SD
+record carries the full name in `DN` and device type `DT=116`. After pairing,
+Basic Information exposes the model in ProductName. NodeLabel belongs to
+the owner. A controller can choose its own display name and icon.
 
-When reachable over IP, the commissionable DNS-SD record includes the same
-name in `DN` and Robotic Vacuum Cleaner (`DT=116`). The robot build selects
-[its CHIP configuration](main/rvc_discovery.h) through
-[sdkconfig.defaults](sdkconfig.defaults). Reconfigure in a fresh build
-directory when switching from an older sdkconfig. Use the same factory QR.
-
-After commissioning, Basic Information exposes the model as ProductName.
-NodeLabel is left to the owner. Endpoint 1 still reports 0x0074. A controller
-can display its own label and icon before commissioning. The observed name
-in a Bluetooth scan alone cannot predict the presentation in Apple Home.
-
-On an isolated 0.1.13 Wi-Fi board, CoreBluetooth on macOS received the full
-name together with the Matter service. The iPhone still displayed “Matter
-Accessory” and a generic icon in Home before pairing, even after a phone
-restart. The [FULL startup test](../sim/rvc/README.md#full-startup-with-ble-and-xiaomi-home-softap)
-checks the firmware's advertised data independently of this presentation.
-
-### What the owner saw in Apple Home and iOS Settings
-
-During a direct BLE setup from a blank profile on 0.1.13, Home showed the
-robot icon at room selection but suggested “Matter Accessory” at the naming
-step. On two subsequent joins after Xiaomi Home had configured Wi-Fi, Home
-suggested “Mi Robot Vacuum-Mop Essential”. This test did not isolate DNS-SD
-from the phone's earlier pairing history. Removing the last Matter fabric
-kept the Xiaomi connection active. Reopening commissioning on this build
-required a normal restart. Both services were online after the final restart.
-
-On 0.1.14 after Xiaomi Home setup and before Apple pairing, CoreBluetooth
-on macOS received the complete model name with the Matter service. Over
-Wi-Fi the commissionable service contained `DN=Mi Robot Vacuum-Mop Essential`
-and `DT=116`. The owner then saw the same full name in both Apple Home and
-Settings → General → Matter Accessories without editing it. The iPhone had
-previously paired with this device. The result does not isolate iOS caching
-or establish which transport supplied the name.
+The [FULL startup test](../sim/rvc/README.md#full-startup-with-ble-and-xiaomi-home-softap)
+checks the firmware's advertised data. For the BLE and DNS-SD fields
+shared across builds see [device names](../docs/PRODUCTS.md#release-version-and-device-names).
 
 ### Clock and Xiaomi Cloud
 
-From 0.1.14 the MJSTG1 waits for [SNTP](../docs/TIME_SYNC.md) to set the
-clock once per boot before starting Xiaomi Cloud. The station can use a
-DHCP time server or a configured fallback. A Matter clock alone cannot start
-the Xiaomi Cloud session. A saved Wi-Fi profile and an IP address establish
-local connectivity only. Check availability in Xiaomi Home separately.
-
-On a 0.1.13 bench run, the phone timed out after setup. The first
-observation of Xiaomi Cloud online came 324 seconds after IPv4, in the
-second SNTP window. This does not identify which SNTP request was missed.
-With a saved station on the same board, a 0.1.14 diagnostic build observed
-a synchronized clock 5.571 s after IPv4 and Xiaomi Cloud online at 6.731 s.
-Both fabrics persisted.
-
-With an empty profile on the same board, a new iPhone setup over the open
-Xiaomi hotspot on 0.1.14 reached a valid SNTP clock 5.038 s after IPv4.
-The first online sample followed at 7.381 s. The owner completed setup
-in Xiaomi Home without a timeout. These intervals are measured at the
-UART logger and include sampling delay.
+The MJSTG1 waits for [SNTP](../docs/TIME_SYNC.md) to set the clock once
+per boot before starting Xiaomi Cloud. The station can use a DHCP time
+server or a configured fallback. A Matter clock alone cannot start the
+Cloud session. A saved Wi-Fi profile and an IP address establish local
+connectivity. Check availability in Xiaomi Home separately.
 
 ## Product selection
 
-The stock flash layout has two 1,441,792-byte application slots. The standard
-build has a read-only [MIoT dispatcher](docs/MIOT_RPC.md). Matter can still
-control the RVC. Enable these features independently in a fresh build directory.
+The stock flash layout has two 1,441,792-byte application slots. Both the
+release and the default developer build use the persistent Wi-Fi broker
+and Matter controls. The default developer build enables read-only MIoT
+access. The [FULL build script](../tools/build-rvc-release.sh) enables
+MIoT control, numeric diagnostics, Xiaomi Cloud, owner SoftAP and signed
+ESP32 OTA. It keeps both bench options and the synthetic AP disabled.
 
 | Option | Effect |
 |---|---|
@@ -152,19 +97,19 @@ commissioning. The station journal keeps the router and enrollment together.
 
 After a factory reset, the [SoftAP transport](docs/SOFTAP.md) can hand a
 validated configuration to the broker. The broker commits the network and
-owner once the station has an address. The default firmware has no setup
-listener. The UID form of `miIO.config_router` reuses the 3H miIO codec.
+owner once the station has an address. The default developer build omits
+the setup listener. The UID form of `miIO.config_router` reuses the 3H miIO codec.
 The Xiaomi Home profile starts an open hotspot automatically on an eligible
 empty profile. The emulator's synthetic provider is a separate build option.
 
-When the last Matter administrator removes a Matter-only robot, the
-[broker clears Wi-Fi](docs/SOFTAP.md#removing-the-last-matter-fabric)
-and restarts the ESP32 for setup. A Xiaomi enrollment or usable LAN
-credential keeps the station available even when the Cloud is offline.
+When the last committed fabric is removed and no independent local or
+Xiaomi access remains, the [broker clears Wi-Fi](docs/SOFTAP.md#removing-the-last-matter-fabric)
+and restarts the ESP32 for setup. A Xiaomi enrollment or independently
+usable LAN credential keeps the station available even when Cloud is offline.
 
 ## Shared implementation
 
-The default profile is 3H. The robot target defines `MIOT_PRODUCT_MJSTG1=1` for the
+The root build defaults to 3H. The robot target defines `MIOT_PRODUCT_MJSTG1=1` for the
 whole component. [miot_product.h](../main/miot_product.h) selects the model and the
 unsolicited MCU version query policy. The RVC starts the shared MIIO engine without
 the purifier AQI heartbeat. Both firmware projects also share the storage map, SNTP
@@ -185,17 +130,30 @@ import, persistent broker journal and Xiaomi account services.
 ### UART diagnostics and station migration
 
 The [bench guide](docs/BENCH_DIAGNOSTICS.md) covers the optional numeric UART
-reader, the distinction between the two serial ports and the first boot after
-a commissioned B6 image. Diagnostics are disabled by default.
+reader, the distinction between the two serial ports and migration from
+a saved station profile. [Task watchdogs](docs/TASK_WATCHDOG.md) monitor
+the UART worker, IDLE0, the robot application and the Matter event loop.
 
 ## Build and tests
 
-Use the repository's pinned SDK pair and a source path accepted by the SDK.
-After activating the SDK environment, run these commands from the repository root.
+From the repository root, activate the [pinned SDK environment](../docs/BUILDING.md)
+and set `OTA_SIGNING_KEY` to the path of your ESP32 signing key. Build the
+signed FULL profile with the version in the root CMake file.
+
+```sh
+python3 -B tools/release-version.py --defaults
+bash tools/build-rvc-release.sh v0.9.2
+```
+
+The script verifies the image and exports the signed application, Matter OTA
+file and verification report to `build-rvc-release/`. The release workflow
+also adds the Xiaomi CRC package. For the default developer and isolated J1
+builds, use separate build directories. Run the tests from the same root.
 
 ```sh
 bash robot/tests/run.sh
 bash robot/tests/run-ota.sh
+bash robot/tests/run-softap.sh
 bash robot/tests/run-bench-peer.sh
 bash tools/run-rvc-miot-tests.sh --sanitize
 python3 -B -m unittest discover -s sim/rvc -v

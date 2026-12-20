@@ -1,5 +1,5 @@
 #pragma once
-/* Auto <-> Sleep from the Away and Night contexts (docs/AUTO_CURVE.md, "Switching"). Pure: the
+/* Auto <-> Sleep from the Away and Night contexts (docs/AUTO_CURVE.md). Pure: the
  * caller reports switch changes, user intents, the MCU's CurveState and the results of what was
  * sent; this module decides whether and when one SetModeIf(start = false) leaves. */
 #include "autocurve_sync.h"

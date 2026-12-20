@@ -1,35 +1,79 @@
-# Matter 1.6 feature wave — development 0.3.0
+# Matter capabilities in 0.9.2
 
-This implementation is natively built and host-tested. Commissioning, subscriptions, group commands, scheduling and OTA behavior on an actual purifier/controller still require HIL. Physical speed, acoustic and electrical calibration is explicitly deferred. The existing pinned Matter 1.6 / IDF 5.5.5 pair is unchanged; no draft Matter 1.7 behavior is advertised.
+[Choose a build](PRODUCTS.md) · [Install an update](OTA.md) · [Robot mapping](../robot/docs/RVC_MAPPING.md) · [Test coverage](VALIDATION.md)
+
+**What appears in your home app depends on the controller.** Standard clusters describe interoperable controls and readings. Vendor settings need a controller that understands this firmware's cluster. A property available over Xiaomi miIO may have no Matter equivalent.
+
+## What you can control
+
+| Function | What the firmware exposes | Requirement or limit |
+| --- | --- | --- |
+| Purifier power and fan | Standard On/Off, Fan Control with speed, percent, Step and Sleep Wind, and Mode Select | Five purifier profiles. The MCU enforces motor safety. |
+| Air and climate | Air Quality category, PM2.5 in µg/m³, temperature and relative humidity | All five. Air Quality follows the internal PM2.5 reading. |
+| Filter and faults | HEPA condition and warnings, Operational State and errors | All five expose the clusters. The four additional profiles skip periodic filter reads. Their simulated controllers have no filter data. Faults and door contact depend on the controller. |
+| Power and energy | Active power and cumulative imported energy | Estimates from RPM. Energy restarts at zero on boot. |
+| External Auto | Standard Binding and PM2.5 client | One eligible unicast sensor, valid units and fresh reports. |
+| Child lock, display and buzzer | Read and write through the purifier vendor cluster | A generic fan tile may not display these controls. |
+| Purifier schedules | Four persistent vendor rules with local time from Matter | Time zone and clock required. Rules start disabled. |
+| AutoCurve | Profile selectors on the 3H plus vendor status and context rules | The 0.9.1 controller leaves curve execution disabled outside the forced simulator build. |
+| Robot cleaning | RVC Run Mode, Clean Mode, Pause, Resume, Go Home and Identify | MJSTG1 FULL. Route and suction have separate selectors. |
+| Robot monitoring | Operational State, fault and completion events, battery and charging | A command response confirms queue admission. Observe the reported state for the result. |
+| Firmware updates | Standard Matter OTA Requestor on all six models | Signed, newer, matching project. The one-boot backup uses a separate authenticated LAN operation. |
+| LAN administration | Shared vendor command for the device's primary miIO credential | Existing CASE session, Administer privilege and a timed invoke. See [access and persistence](MIIO_LAN_TOKEN_MATTER.md). |
+
+## Differences between purifiers
+
+| Model | Speed settings above Off | Mode Select | Door contact mapped | Default RPM at 100% |
+| --- | ---: | --- | --- | ---: |
+| 3H · mb3 | 15 | Auto, Sleep, Favorite, Preset, Auto external | Yes | 2150 |
+| Elite · meb1 | 15 | Same five modes | No | 1700 |
+| 4 · mb5 | 12 | Same five modes | Yes | 2000 |
+| 4 Pro · vb4 | 12 | Same five modes | Yes | 1650 |
+| Smartmi · za1 | 15 | Auto, Sleep, Favorite, Auto external | No | 2150 |
+
+The four additional profiles run against simulated controllers. This table describes the ESP32 implementation. Hardware results for the 3H do not establish compatibility with another board.
+
+## What remains to implement
+
+| Area | Missing from Matter | Available today |
+| --- | --- | --- |
+| Purifiers | Numeric regulatory AQI, automatic region selection through Home Location | Six PM2.5 categories. The vendor AirPolicy setting selects European or US bands. |
+| Purifiers | Filter reset through Matter, direct motor RPM target | Read filter life, change fan steps and read actual RPM. Motor interlocks remain with the MCU. |
+| Purifiers | Measured electrical or acoustic telemetry | Estimated watts, session energy and relative noise index. Changing coefficients cannot add measuring hardware. |
+| Additional purifiers | 3H AutoCurve selectors, PM1/PM10 clusters and physical MCU updater | The ESP32 firmware uses each model's UART mapping. Controller downloads for these four models are for Renode only. |
+| MJSTG1 | Service Area, rooms, maps, cleaning zones, task countdown and phase list | Auto, Edge and Spot routes, Idle, return to charger and task completion events. |
+| MJSTG1 | Water level, consumables, statistics, DND, volume, language and manual steering in Matter | The [MIoT RPC interface](../robot/docs/MIOT_RPC.md) covers these settings and readings. The firmware does not export maps or cleaning history. |
+
+**Implemented, still to verify on hardware.** These include the new administrative command through a real Matter controller, external PM2.5 automation, group operation, time-zone scheduling and successful autonomous docking. Earlier 3H and MJSTG1 builds ran on appliances. Exact 0.9.2 release binaries have no physical validation. Development attestation is intentional.
 
 ## Standard clusters
 
-| Endpoint | Addition | Behavior |
-|---|---|---|
-| 0 | Time Synchronization + TimeZone feature | Controller UTC/TZ/DST tables; platform SNTP is bridged into time-source/granularity reporting. No NTP-client feature or IANA timezone database is claimed. |
-| 1 | FanControl.Step | Direction Up/Down, Wrap, LowestOff; uses confirmed Favorite step or the provisional RPM-derived step. A busy/unavailable readback rejects the command. |
-| 1 | FanControl.Wind | WindSupport is SleepWind alone. WindSetting is SleepWind if and only if the MCU is on and in Sleep (not under the external Auto). Writing SleepWind selects Sleep; writing 0 while Sleep runs selects Auto, otherwise it changes nothing. FanMode in Sleep stays as before (Auto where the night curve runs, otherwise Low). |
-| 1 | Identify | The panel identifies: 91:21 to an MCU with capability 64 ([MIIO_EXTENSIONS.md](MIIO_EXTENSIONS.md)), a short beep and the display blinking for IdentifyTime seconds (at most 600), 0 stops. The MCU does not report what is left, so the ESP32 follows the cluster's own count and sends it again when a client restarts it. TriggerEffect identifies for 1 s (Blink) or 2 s (the others). An MCU without the bit, and the plain MIIO image, do nothing. |
-| 1 | HEPA Filter Monitoring | Remaining condition from STM32 `4:3`, decreasing direction; Warning at 1–10%, Critical at 0%. These are application service thresholds. Unavailable source returns Failure for the non-nullable condition/change attributes. |
-| 1 | Operational State | Stopped/Running from confirmed power; raw MCU faults produce vendor errors `0x81`–`0x85`; an open filter door (15:5, polled) is vendor error `0x86` "Filter door open" while no fault is present and clears when the door closes; `0x80` is a vendor state for unavailable telemetry. No filter-reset command or motor interlock override. |
-| 1 | Groups | Standard group membership and secured group-command dispatch through the existing OnOff/control handlers. The controller must provision group keys/access. |
-| 1 | Binding + PM2.5 client | One explicitly configured unicast external PM2.5 source, used only by logical ModeSelect mode 4. |
-| 2 | AirQuality | All six categories enabled, derived from the internal PM2.5 sample with a selected regional band policy. Unknown on invalid/expired PM. |
-| 2 | PM1 and PM10 Concentration Measurement | Numeric measurement in µg/m³, in every image. MeasuredValue is 91:10 / 91:11 of the MCU, which only the original Plantower sensor reports (capability 4); null otherwise, and null with PM2.5 while the particle sensor is faulty (91:3). |
-| 5 | Electrical Sensor: PowerTopology, Electrical Power Measurement, Electrical Energy Measurement | Whole-node AC active-power estimate in mW and boot-session cumulative imported energy in mWh. Accuracy metadata says `Measured=false`; voltage/current/reactive power are not advertised. |
-| 6-12 | Auto curve profiles, image built with the MIIO extensions (`CONFIG_MCU_MIIO_EXT`) only: Mode Select on 6, 7, 10, 11, 12; On/Off Plug-in Unit with Identify, Scenes Management, Groups and On/Off (Lighting) on 8 and 9 | The profiles and the Away and Night switches of [AUTO_CURVE.md](AUTO_CURVE.md), "Matter endpoints". The selectors require Manage, checked by the application. |
+| Endpoint | Purifier behavior |
+| --- | --- |
+| 0 | Root node, network commissioning, OTA Requestor and Time Synchronization with Time Zone. The controller supplies UTC, zone and DST tables. |
+| 1 | Air Purifier with On/Off, Fan Control, Mode Select, Identify, HEPA Filter Monitoring, Operational State, Groups, Binding and PM2.5 client. The vendor cluster also lives here. |
+| 2 | Air Quality and PM2.5. Only 3H registers PM1 and PM10. Values require a compatible sensor and MCU. The 3H extension reports an average only with an eligible AutoCurve peer. It remains null on the regular 0.9.1 MCU. |
+| 3 and 4 | Temperature on 3, relative humidity on 4. |
+| 5 | Power Topology, Electrical Power Measurement and Electrical Energy Measurement. |
+| 6, 7, 10, 11, 12 | 3H [AutoCurve](AUTO_CURVE.md) selectors for home, sleep, away, custom gamma and custom offset. These require the extension build and are absent in safe mode. |
 
-ModeSelect modes are 0 Auto, 1 Sleep, 2 Favorite, 3 Preset, 4 Auto external. Mode 4 runs in ESP32; the STM32 uses Favorite while external control is active. Selecting it requires a valid external source and does not itself power on the purifier. Physical or Matter manual control exits external mode and holds schedules for 30 minutes. STM32 remains the motor/safety authority.
+The 3H disables endpoints 8 and 9 after initialization so home apps do not show Away and Night as additional sockets. The context rules can still change those states. Profile writes require Manage access. Identify can blink the panel on a compatible MCU. Only the 3H controller also chirps at the start. HEPA warnings begin at 10% remaining and become critical at 0%.
+
+Mode IDs are 0 Auto, 1 Sleep, 2 Favorite, 3 Preset and 4 Auto external. Smartmi omits 3 and retains 4. Step supports direction, wrap and LowestOff. Sleep Wind selects Sleep. Clearing it while in Sleep selects Auto. The external mode uses Favorite on the MCU and does not power on the purifier by itself.
+
+### Robot endpoint
+
+MJSTG1 uses endpoint 1 for the Robotic Vacuum Cleaner device type. Run Mode selects Auto, Edge, Idle or Spot. Clean Mode selects Quiet, Standard, Medium or Max. The Mop tag follows the installed mop module. The robot refuses suction changes while running or paused. Power Source carries battery and charge information. See the [RVC command and event mapping](../robot/docs/RVC_MAPPING.md) for allowed states and errors.
 
 ## Provisional linear model
 
 With `R = clamp(measured_RPM / full_RPM, 0, 1)`:
 
-- PercentCurrent = nearest integer `100 * R` (minimum 1 for a nonzero rotor); SpeedCurrent = `ceil(15 * PercentCurrent / 100)`.
+- PercentCurrent = nearest integer `100 * R` (minimum 1 for a nonzero rotor); SpeedCurrent = `ceil(levels * PercentCurrent / 100)`.
 - NoiseIndex = PercentCurrent. This is a relative index, **not dB, dBA, sound power or a calibrated loudness measurement**.
 - ActivePower = `standby_mW + R * (full_power_mW - standby_mW)` while powered on; standby_mW while powered off. A coasting rotor still has nonzero speed/noise even after power-off.
 
-Initial constants are 2150 RPM (the MCU's top speed: favorite 14 and High, so the fan at full speed reads 100%; a saved 3000, the earlier default, is read as 2150), 38,000 mW full power and 0 mW standby. The 38 W nominal rating is published by [Xiaomi](https://www.mi.com/global/support/article/KA-04677/). Zero standby is an explicit temporary assumption. All three constants are writable and persisted; changing them does not turn estimates into measured electrical/acoustic telemetry.
+The profile defaults above come from [purifier_settings.h](../main/purifier_settings.h). All profiles start with an illustrative full-power value of 38,000 mW and standby of 0 mW. The three coefficients are writable and persist across restarts.
 
 A valid link, power and RPM sample are required. Current values become unavailable when these inputs expire; zero is not substituted for missing telemetry. The existing 180-second UART cache lifetime remains a development policy requiring HIL assessment.
 
@@ -61,7 +105,7 @@ chip-tool modeselect change-to-mode 4 0x1234 1
 
 The owned ReadClient establishes CASE and subscribes with requested intervals 1–30 seconds. Nullable/non-finite/out-of-range PM or units other than µg/m³ are unusable. Successful subscription heartbeats refresh unchanged data; 90 seconds without a confirmed active subscription report expires it. Reconnection invalidates both value and unit until a new report; individual attribute errors invalidate only the affected field. Binding/fabric removal is checked before every use, and obsolete clients are cancelled outside callbacks.
 
-External control uses PM bands ending at 15, 35, 55, 125 and 225 µg/m³ with target steps 1, 3, 6, 9, 12 and 15, ±2 µg/m³ hysteresis and at least 30 seconds between level changes. These are provisional control thresholds, independent of the display category policy. Faults, unavailable telemetry and busy UART suspend writes; target mode/level must be observed before another adjustment.
+External control uses PM bands ending at 15, 35, 55, 125 and 225 µg/m³ with target steps 1, 3, 6, 9, 12 and 15 on 15-step models or 1, 3, 5, 7, 10 and 12 on 12-step models, ±2 µg/m³ hysteresis and at least 30 seconds between level changes. These are provisional control thresholds, independent of the display category policy. Faults, unavailable telemetry and busy UART suspend writes; target mode/level must be observed before another adjustment.
 
 Once the source expires, fallback remains latched until native Auto mode 0 is read back. There are at most three accepted fallback attempts, at least 15 seconds apart. Queue acceptance alone is never success. Failure/degraded-link state remains visible through attribute 24; a desynchronized transport cannot promise a successful fallback and needs recovery. A recovered PM source does not silently resume external control after fallback; explicitly select mode 4 again. Manual control can cancel pending fallback.
 
@@ -82,15 +126,18 @@ Each rule is a writable uint32:
 | 11–13 | Mode 0–4 |
 | 0–10 | Minute of day 0–1439 |
 
-Rule 0 disables a slot. Enabled rules require at least one weekday and a supported mode. For example, every day at 08:00, power on/native Auto is `0xFF0041E0`; every day at 22:00, power on/Sleep is `0xFF004D28`. These values configure future physical actions: apply only as part of the later authorized device tests. Rule/modeled-coefficient updates validate and commit to NVS before changing the in-memory configuration.
+Rule 0 disables a slot. Enabled rules require at least one weekday and a supported mode. For example, every day at 08:00, power on/native Auto is `0xFF0041E0`; every day at 22:00, power on/Sleep is `0xFF004D28`. Rule/modeled-coefficient updates validate and commit to NVS before changing the in-memory configuration.
 
 ## Development vendor attributes
 
-Cluster `0xFFF20000`, endpoint 1. Attributes 0–7 retain their existing IDs. All numeric IDs below are decimal.
+Cluster `0xFFF2FC00`, endpoint 1. The attribute numbers below are decimal. Schedule and calibration settings persist across reboots.
 
 | ID | Type/access | Meaning |
 |---|---|---|
-| 8 | u16 RW | Full-scale RPM, 100–10000; default 2150 |
+| 0–1 | bool, u8 RW | Child lock and display brightness (0 bright, 1 dim, 2 off) |
+| 2–5 | nullable RO | Filter life, filter hours, motor RPM and MCU fault |
+| 6–7 | bool RO | Core telemetry valid and speed estimate valid |
+| 8 | u16 RW | Full-scale RPM, 100–10000, defaults by model above |
 | 9 | u32 RW | Full power mW, 1–100000; default 38000 |
 | 10 | u32 RW | Standby mW, no greater than full power; default 0 |
 | 11 | nullable u8 RO | Relative NoiseIndex 0–100 |
@@ -104,21 +151,9 @@ Cluster `0xFFF20000`, endpoint 1. Attributes 0–7 retain their existing IDs. Al
 | 22 | u8 RW | Explicit region band policy: 0 EEA, 1 US |
 | 23 | u64 RO | Boot-session energy integration coverage, milliseconds |
 | 24 | u8 RO | Automation: 0 inactive/native/manual, 1 external, 2 fallback pending, 3 fallback blocked/degraded |
+| 25 | nullable bool RW | Buzzer |
+| 26–35 | RO | [Transport counters, readback age and lifecycle state](LIFECYCLE_RECOVERY.md) |
+| 36–39 | RO | 3H AutoCurve desired and applied state, pending update and error |
+| 40–43 | u32 RW | 3H context rules, Manage access required |
 
-These are development attributes under a test VID, not certified standard extensions. Calibration and schedules persist across ordinary reboot; external-control activation and energy totals do not. Physical qualification, controller UX, heap headroom and full Matter conformance remain outstanding.
-
-## Module ownership (PR #7 fix pass)
-
-`purifier_sample.h` and `purifier_model` own neutral telemetry types and pure conversions.
-`purifier_settings` owns NVS calibration, air policy and schedules. `PurifierAutomation` owns
-manual hold, expected readback, external-auto fallback and schedule-clock state through an
-injected I/O interface; host tests execute its transitions without ESP-Matter.
-`matter_features` adapts clusters, time and binding to that controller. `matter_electrical`
-owns EPM/EEM registration/reporting and energy integration state. `vendor_contract.h` is the
-shared attribute/command/lifecycle schema, and `matter_vendor` alone registers vendor
-attributes. The numeric wire IDs, defaults and persistence keys are unchanged.
-
-`xiaomi_rpc` owns shared JSON validation, dispatch and UART admission. LAN owns discovery,
-packet authentication, replay and sockets; Cloud supplies its authenticated origin explicitly.
-The transport snapshot copies all requested cache entries and captures its reference clock
-under one UART lock, before typed mapping and expiry checks.
+The [purifier schema](../main/vendor_contract.h) defines the numeric IDs. The robot shares the administrative command only. See [purifier registration](../main/matter_runtime.cpp), [feature handlers](../main/matter_features.cpp) and [robot registration](../robot/main/matter_rvc.cpp) for the corresponding implementations.

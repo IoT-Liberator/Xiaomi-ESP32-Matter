@@ -116,7 +116,7 @@ int main(void) {
   assert(service_manager_apply(&m, NTP, 0xffffffffu) == 0);
   assert(service_manager_apply(&m, NTP, SERVICE_RETRY_S - 2) == NTP);
 
-  /* A commissioning fail-safe through the plan (owner's decision of 2026-12-09): LAN and the
+  /* A commissioning fail-safe through the plan: LAN and the
    * Cloud stop when it is armed and start again at once when it is disarmed, whether it ended by
    * success or by expiry; SNTP and the unmanaged services are not touched. */
   {

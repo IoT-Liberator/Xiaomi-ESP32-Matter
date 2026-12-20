@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The end-to-end update simulation (docs/rust-rewrite/END_TO_END_SIMULATION.md): builds the
-# simulation firmware and its slot image, the stand-in images and the ESP32-side process, then
-# runs sim/renode/tests/e2e_update.robot. Extra arguments go to renode-test.
-# Needs: the Rust toolchain of mcu/ with flip-link, Renode 1.16.1 (RENODE_TEST, default
-# /opt/renode/renode-test) with the requirements of sim/renode/requirements.txt, a C compiler
-# OpenSSL's development files and its command.
+# Build the simulated 3H firmware, its slot image, the bootloader and stock application
+# stand-ins and the ESP32 host process. Run sim/renode/tests/e2e_update.robot in the
+# controller checkout, forwarding extra arguments to renode-test.
+# See sim/e2e/README.md for the two checkouts. This script uses the MCU Rust toolchain
+# with flip-link, Renode 1.16.1 and its Python dependencies, a C compiler, and the
+# OpenSSL development files and command-line tool.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 mcu_root=$(cd "${MCU_ROOT:-$root/../Xiaomi-STM32-Embassy}" && pwd)

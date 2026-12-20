@@ -7,8 +7,8 @@ calls, so the ones left in the map are the clusters and device types the image c
 are compared with the lists below, which are the product's data model (docs/MATTER_FEATURES.md):
 a cluster or device type that is added or removed must be added or removed here as well.
 
-Three cluster implementations no endpoint uses were once linked all the same, and are held out
-(docs/DECISIONS.md, 2026-11-30): Level Control, Scenes Management and Colour Control.
+The base build excludes Level Control, Scenes Management and Colour Control.
+The extension build includes Scenes Management for the profile endpoints.
 """
 import re
 

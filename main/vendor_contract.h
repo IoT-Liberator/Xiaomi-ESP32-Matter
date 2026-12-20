@@ -3,7 +3,7 @@
 #include <cstdint>
 /* Development vendor schema: IDs are a wire contract; keep values stable. */
 namespace vendor_contract {
-inline constexpr uint32_t Cluster = 0xfff20000;
+inline constexpr uint32_t Cluster = 0xfff2fc00;
 namespace Attribute {
 inline constexpr uint32_t ChildLock = 0;
 inline constexpr uint32_t DisplayBrightness = 1;

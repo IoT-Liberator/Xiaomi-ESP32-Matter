@@ -1,6 +1,6 @@
 #pragma once
 /* Bluetooth LE in the configuration profile, and for Matter's commissioning windows on a unit
- * with a network and no fabric (docs/SERVICE_LIFECYCLE.md, step 2). */
+ * with a network and no fabric (docs/SERVICE_LIFECYCLE.md). */
 #include <stdbool.h>
 #ifdef __cplusplus
 extern "C" {
@@ -22,10 +22,10 @@ bool ble_policy_off(void);
 /* A commissioner is at work, as of the last look at the window: a fail-safe is armed or a peer
  * is connected over Bluetooth LE (PASE runs before the fail-safe). The Xiaomi cloud starts no
  * TLS handshake meanwhile, and gives up one under way: their memory peaks would overlap
- * (docs/SERVICE_LIFECYCLE.md, step 5). Any task. */
+ * (docs/SERVICE_LIFECYCLE.md). Any task. */
 bool ble_policy_commissioning(void);
 /* A commissioning fail-safe is armed, as of the last look at the window. While it is, the LAN
- * service and the Cloud are stopped (owner's decision of 2026-12-09); they start again when it
+ * service and the Cloud are stopped; they start again when it
  * is disarmed, by success or by expiry. Any task. */
 bool ble_policy_fail_safe(void);
 #ifdef __cplusplus

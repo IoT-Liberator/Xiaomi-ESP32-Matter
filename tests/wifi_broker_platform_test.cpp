@@ -530,6 +530,122 @@ void TokenRenewal() {
   threeh_wifi_factory_reset();
   assert(!stored_record().candidate.enrollment.lan_token_present && !fixture::xiaomi_writes);
 }
+
+void PrimaryLanProvision() {
+  uint8_t token[16]{};
+  // An existing primary token is returned even without a Cloud account. No rotation or Cloud
+  // activation occurs, and a repeated command does not write storage.
+  reset("saved", false);
+  fixture::factory = true;
+  fixture::xiaomi["account_uid"] = std::vector<uint8_t>(8, 0);
+  fixture::xiaomi["cloud_enabled"] = {0};
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  assert(write_record(staged.enrollment));
+  const auto before = fixture::record;
+  const auto writes = fixture::xiaomi_writes;
+  assert(wifi_broker_get_or_provision_lan_token(token));
+  assert(std::all_of(std::begin(token), std::end(token), [](uint8_t b) { return b == 0x42; }));
+  assert(fixture::record == before && fixture::xiaomi_writes == writes &&
+         !staged.enrollment.cloud_enabled);
+  // An interrupted factory reset may leave the Xiaomi record one token ahead. The old journal
+  // token is still what miIO accepts until the reset's journal update completes.
+  fixture::xiaomi["lan_token"][0] ^= 1;
+  memset(token, 0, sizeof(token));
+  assert(wifi_broker_get_or_provision_lan_token(token) && token[0] == 0x42 &&
+         fixture::record == before && fixture::xiaomi_writes == writes);
+
+  reset("saved", false);
+  fixture::factory = true;
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  assert(write_record(staged.enrollment));
+  const auto cloud_writes = fixture::xiaomi_writes;
+  assert(staged.enrollment.cloud_enabled && wifi_broker_get_or_provision_lan_token(token) &&
+         token[0] == 0x42 && fixture::xiaomi_writes == cloud_writes &&
+         staged.enrollment.cloud_enabled && staged.enrollment.account_uid == 42);
+
+  // Matter-only enrollment acquires one primary LAN credential and its own DID/MAC record.
+  reset("saved", false);
+  fixture::factory = false;
+  fixture::xiaomi.clear();
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  assert(!staged.enrollment.lan_token_present);
+  fixture::fabrics = 1; // An existing Matter fabric owns the Wi-Fi, but the broker is steady.
+  const std::vector<uint8_t> fresh(16, 0x73);
+  fixture::random = {fresh};
+  assert(wifi_broker_get_or_provision_lan_token(token));
+  assert(fixture::random.empty() && std::equal(std::begin(token), std::end(token), fresh.begin()));
+  assert(staged.enrollment.lan_token_present && !staged.enrollment.cloud_enabled &&
+         !staged.enrollment.account_uid && fixture::xiaomi["lan_token"] == fresh &&
+         fixture::xiaomi["did"].size() == 8 && fixture::xiaomi["mac"].size() == 6);
+  const auto provisioned = fixture::record;
+  const auto xiaomi_record = fixture::xiaomi;
+  const auto provision_writes = fixture::xiaomi_writes;
+  XiaomiEnrollment::Snapshot snapshot;
+  assert(xiaomi_enrollment().Read(snapshot) && snapshot.data.lan_token_present &&
+         snapshot.data.lan_token == staged.enrollment.lan_token);
+  memset(token, 0, sizeof(token));
+  assert(wifi_broker_get_or_provision_lan_token(token) && fixture::record == provisioned &&
+         fixture::xiaomi_writes == provision_writes);
+  reset("saved", false);
+  fixture::record = provisioned;
+  fixture::record_present = true;
+  fixture::factory = true;
+  fixture::xiaomi = xiaomi_record;
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  uint8_t reboot_token[16]{};
+  assert(wifi_broker_get_or_provision_lan_token(reboot_token) &&
+         !memcmp(token, reboot_token, sizeof(token)));
+
+  // A cut after the Xiaomi record commit and before the journal commit reuses the saved token.
+  reset("saved", false);
+  fixture::factory = false;
+  fixture::xiaomi.clear();
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  fixture::random = {std::vector<uint8_t>(16, 0x74)};
+  fixture::fail_write = true;
+  bool restarted = false;
+  try {
+    (void)wifi_broker_get_or_provision_lan_token(token);
+  } catch (const fixture::Restart &) {
+    restarted = true;
+  }
+  assert(restarted && fixture::xiaomi["lan_token"] == std::vector<uint8_t>(16, 0x74));
+  const auto partial_journal = fixture::record;
+  const auto partial_xiaomi = fixture::xiaomi;
+  reset("saved", false);
+  fixture::record = partial_journal;
+  fixture::record_present = true;
+  fixture::factory = true;
+  fixture::xiaomi = partial_xiaomi;
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  memset(token, 0, sizeof(token));
+  assert(wifi_broker_get_or_provision_lan_token(token) && token[0] == 0x74 &&
+         broker.CommittedState()->enrollment.lan_token[0] == 0x74);
+
+  // An identity mismatch or failed NVS write never returns a credential.
+  fixture::xiaomi["did"][0] ^= 1;
+  memset(token, 0xa5, sizeof(token));
+  assert(!wifi_broker_get_or_provision_lan_token(token));
+  assert(std::all_of(std::begin(token), std::end(token), [](uint8_t b) { return b == 0; }));
+  reset("saved", false);
+  fixture::factory = false;
+  fixture::xiaomi.clear();
+  assert(threeh_wifi_boot() == CHIP_NO_ERROR && driver.Init(&status) == CHIP_NO_ERROR);
+  emit(WIFI_EVENT_STA_START);
+  fixture::xiaomi_write_error = 7;
+  assert(!wifi_broker_get_or_provision_lan_token(token) &&
+         !broker.CommittedState()->enrollment.lan_token_present);
+  fixture::xiaomi_write_error = 0;
+  fixture::random = {std::vector<uint8_t>(16, 0)};
+  assert(!wifi_broker_get_or_provision_lan_token(token) && fixture::random.empty() &&
+         !broker.CommittedState()->enrollment.lan_token_present);
+}
 void IPv6AndStaleIP() {
   reset();
   Callback callback;
@@ -1042,6 +1158,60 @@ void LastFabric() {
   assert(!fixture::restart_requests && fixture::record == saved);
   puts("PASS last committed fabric: boot zero, rollback, 2 to 1, 1 to 0, fail-safe and OTA");
 }
+void CheckIndependentLanAccess() {
+  const auto state = *broker.CommittedState();
+  const auto &e = state.enrollment;
+  assert(state.wifi.ssid_size && e.lan_token_present && !e.account_uid && !e.cloud_enabled &&
+         !e.ble_registration_present && !fixture::xiaomi.count("lan_private"));
+  // Reading an existing credential, including one needing identity backfill, must not mark it
+  // as a new, device-only credential.
+  uint8_t response[16]{};
+  assert(wifi_broker_get_or_provision_lan_token(response));
+  assert(std::equal(std::begin(response), std::end(response), e.lan_token.begin()));
+  assert(!fixture::xiaomi.count("lan_private"));
+  FabricBoot(1);
+  const auto before = fixture::record;
+  FabricEvent(false, 0);
+  driver.Tick();
+  assert(!fixture::lan_answered && !fixture::restart_requests && fixture::record == before);
+  FabricBoot(0);
+  assert(WB::Equal(*broker.CommittedState(), state) && !rvc_softap::active);
+}
+void LastFabricLocalToken() {
+  for (bool reboot : {true, false}) {
+    reset();
+    FabricEvent(true, 1);
+    assert(!staged.enrollment.lan_token_present && !staged.enrollment.account_uid);
+    const std::vector<uint8_t> fresh(16, 0x73);
+    fixture::random = {fresh};
+    uint8_t response[16]{};
+    assert(wifi_broker_get_or_provision_lan_token(response));
+    const auto state = *broker.CommittedState();
+    assert(state.wifi.ssid_size && state.enrollment.lan_token_present &&
+           std::equal(fresh.begin(), fresh.end(), state.enrollment.lan_token.begin()));
+
+    // The broker committed, but the Matter response never reached the administrator.
+    if (reboot)
+      FabricBoot(1);
+    assert(!fixture::lan_answered);
+    FabricEvent(false, 0);
+    driver.Tick();
+    CheckForgotten(state);
+    assert(fixture::xiaomi.at("lan_token") == fresh &&
+           fixture::xiaomi.at("lan_private") == std::vector<uint8_t>{1});
+  }
+
+  reset();
+  FabricEvent(true, 1);
+  uint8_t response[16]{};
+  assert(wifi_broker_get_or_provision_lan_token(response));
+  assert(fixture::xiaomi.at("lan_private") == std::vector<uint8_t>{1});
+  fixture::lan_answered = true;
+  driver.Tick();
+  assert(!fixture::xiaomi.count("lan_private"));
+  CheckIndependentLanAccess();
+  puts("PASS local LAN provisioning: lost reply before and after restart, durable LAN proof");
+}
 void LastFabricEnrollment() {
   // Any independent owner is enough, even with the Cloud switch off.
   enum class Evidence { Account, Registration, Token, InterruptedReset };
@@ -1072,6 +1242,10 @@ void LastFabricEnrollment() {
       assert(fixture::xiaomi.at("lan_token") != token);
     }
     FabricBoot(1);
+    if (kind == Evidence::Token) {
+      CheckIndependentLanAccess();
+      continue;
+    }
     const auto before = fixture::record;
     FabricEvent(false, 0);
     driver.Tick();
@@ -1551,10 +1725,19 @@ void StockMigration() {
   stock_boot();
   assert(staged.enrollment.lan_token_present && !staged.enrollment.account_uid &&
          !staged.enrollment.cloud_enabled);
+#if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
+  // An unbound stock token is still an independent way in after the last fabric is removed.
+  stock("network.ssid", "stock-net");
+  stock("network.password", "stock-password");
+  stock_boot();
+  FabricBoot(1);
+  CheckIndependentLanAccess();
+#endif
   // Another model, or no `minvs`: nothing.
   minvs.clear();
   stock("ot_config.psm_model", !strcmp(MIOT_PRODUCT_MODEL, "mijia.vacuum.v2")
-                                  ? "zhimi.airpurifier.mb3" : "mijia.vacuum.v2");
+                                   ? "zhimi.airpurifier.mb3"
+                                   : "mijia.vacuum.v2");
   stock("ot_config.psm_token", Token);
   stock_boot();
   assert(!staged.enrollment.lan_token_present);
@@ -1708,6 +1891,7 @@ int main() {
   LastFabric();
   LastFabricEnrollment();
   LastFabricPrivateToken();
+  LastFabricLocalToken();
 #endif
   StockMigration();
   BenchStationMigration();
@@ -1728,8 +1912,9 @@ int main() {
   BootAndMigration();
   ReceiptsAndReset();
   TokenRenewal();
+  PrimaryLanProvision();
   IPv6AndStaleIP();
   FailuresAndReceiptWait();
   JointDecisionCuts();
-  puts("wifi_broker_platform: 16 groups pass (production driver with fake SDK/radio)");
+  puts("wifi_broker_platform: 17 groups pass (production driver with fake SDK/radio)");
 }

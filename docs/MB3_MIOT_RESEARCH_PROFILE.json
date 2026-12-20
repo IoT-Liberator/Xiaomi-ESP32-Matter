@@ -4,7 +4,7 @@
   "qualified_on_owner_hardware": false,
   "uart_ownership": "Not established for every item; a published logical model does not prove STM32 ownership",
   "retrieved": "2026-09-09",
-  "source_snapshots": "../../Exports/external-research/source-manifest.json",
+  "source_snapshots": "EXTERNAL_UART_RESEARCH.md",
   "selected_schema_version": 3,
   "properties": [
     {

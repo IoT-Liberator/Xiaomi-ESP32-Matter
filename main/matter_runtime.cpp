@@ -616,7 +616,7 @@ extern "C" bool matter_runtime_start() {
     return false;
   // SerialNumber (optional): its value is the factory record's serial-num (the station MAC,
   // main/matter_factory.cpp), read by the server from the instance info provider. Without the
-  // attribute an iPhone's read during commissioning was answered "unsupported" (fl3).
+  // attribute an iPhone's read during commissioning was answered "unsupported".
   if (!cluster::basic_information::attribute::create_serial_number(
           cluster::get(endpoint::get(node, 0), chip::app::Clusters::BasicInformation::Id), nullptr,
           0))

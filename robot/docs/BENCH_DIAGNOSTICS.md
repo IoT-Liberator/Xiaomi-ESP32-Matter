@@ -25,7 +25,7 @@ The [RVC console](../main/rvc_console.h) uses IDF's format and clock with
 a single ROM output call per record. SDK logs that may contain network
 or device identifiers stay muted. This applies to the ESP application only.
 The ROM, Xiaomi bootloader and MCU serial protocol keep their own formats.
-The simulator accepts both historical unprefixed messages and colored records.
+The simulator accepts unprefixed messages and colored records.
 
 ## Build and read
 
@@ -41,11 +41,13 @@ The reader asks for the existing miIO LAN token at the terminal with echo off.
 It prints one JSON record every three seconds until Ctrl-C. Omit `--watch` for one read.
 Each read occupies one of 64 shared replay records for 120 seconds. At one read
 per second the history fills before the first record expires.
-The unit needs a working station and LAN enrollment. A Matter fabric alone
-does not provide this enrollment.
+The unit needs a working station and LAN enrollment. On 0.9.2, a Matter
+administrator can use the [local access command](../../docs/MIIO_LAN_TOKEN_MATTER.md)
+from an existing fabric.
 
 `rvc.get_uart_stats` accepts absent parameters or an empty array through the
-existing authenticated miIO LAN transport. Ordinary builds omit the method.
+existing authenticated miIO LAN transport. The FULL release enables it. The
+default developer build omits it unless `RVC_UART_DIAGNOSTICS=ON`.
 The temporary J1 build omits the entire LAN service. Enabling diagnostics there
 still adds the numeric `RVC-UART` line to the regular ten-second J1 sample.
 The reader never subscribes to a feed and the firmware never pushes packets.
@@ -76,12 +78,11 @@ so these samples cannot reconstruct a complete command sequence.
 When opening an existing journal, the shared broker uses its recovery decision.
 An empty journal written by a reset takes precedence over bootstrap data.
 On first use the SDK station pair has priority. Otherwise the robot can import
-the 96-byte `rvc-sta-v1` profile committed by B6 or the J1 build. It takes
+the 96-byte `rvc-sta-v1` profile committed by a legacy build or J1. It takes
 precedence over an old stock or IDF network when a Matter fabric already exists.
 Without a fabric the stock or IDF choice wins if present. The original J1 record
 is retained for rollback. Importing it changes only the station fields and
 cannot create a Xiaomi account or a LAN enrollment.
-
 
 ## Onboard Amicro
 

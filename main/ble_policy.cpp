@@ -98,7 +98,7 @@ void release(intptr_t) {
 }
 
 // The BLE manager's shutdown, before or after the host started. Never undone in this start: the
-// SDK's manager cannot start the host again (docs/SERVICE_LIFECYCLE.md, step 2).
+// SDK's manager cannot start the host again (docs/SERVICE_LIFECYCLE.md).
 void stop() {
   off.store(true);
 #if CONFIG_XIAOMI_BLE
@@ -126,7 +126,7 @@ extern "C" void ble_policy_release(void) {
 
 namespace {
 // Connections the NimBLE host holds. CHIPoBLE's NumConnections() counts only the links it took
-// over: an iPhone that connected 100 ms into a shutdown was not in it (Dormitor unit).
+// over. A connection made during shutdown may still belong to NimBLE.
 bool connected() {
   if (boot_mode == SERVICE_BLE_OFF)
     return false; // the host never started
@@ -153,10 +153,9 @@ extern "C" void ble_policy_window(bool window_open, bool fabric) {
     return;
   int64_t now = esp_timer_get_time() / 1000;
   int32_t quiet = quiet_since < 0 ? -1 : (int32_t)(now - quiet_since);
-  /* A commissioner's link left open after commissioning (Dormitor bench, fl3: an iPhone kept its
-   * Bluetooth LE connection after CommissioningComplete, so the stop below never came). With a
-   * fabric, no window and no fail-safe, nobody has business on it: it is closed, at most every
-   * 5 s, and the stop rule then goes on unchanged. */
+  /* A commissioner's BLE connection can survive CommissioningComplete. With a fabric,
+   * no open window and no fail-safe, close the lingering link at most once every 5 s
+   * so normal shutdown can proceed. */
   static int64_t closed_at = -1;
   if (boot_mode == SERVICE_BLE_WINDOW && fabric && !window_open && !fail_safe && linked &&
       (closed_at < 0 || now - closed_at >= 5000)) {

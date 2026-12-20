@@ -380,8 +380,7 @@ void boot_health_fail(void) {
 
 boot_health_other_t boot_health_other(char *version) {
 #if RVC_SIGNED_ROLLBACK
-  // An unsigned or unfamiliar slot is not a rollback candidate. It is also
-  // not free space for the requestor to overwrite without an owner's decision.
+  // Classify the other slot for recovery. Only a verified target can be selected.
   memset(version, 0, 33);
   if (health.pending)
     return BOOT_HEALTH_OTHER_TRIAL;

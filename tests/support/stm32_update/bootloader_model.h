@@ -1,12 +1,10 @@
 #pragma once
-/* The STM32 side of an MCU update, as docs/rust-rewrite/STOCK_BOOTLOADER.md specifies the stock
- * bootloader: the boot decision (section 4.2), the update window (section 5) and the receiver
- * (section 6). Written from that document for the host tests of the sender; it contains nothing
- * of the manufacturer's firmware and is no substitute for the emulator tests of
- * sim/stock-bootloader or for a unit.
- *
- * The application in front of the bootloader is the part the document does not specify
- * (its question Q1): the model offers the behaviours a sender has to be safe against. */
+/* Host model of the 3H update window, XMODEM receiver and boot decision.
+ * It implements the behavior needed by the sender tests using synthetic flash.
+ * The application can enter the bootloader, refuse or ignore an offer, or stop
+ * polling. These modes let the tests distinguish handoff from block transfer.
+ * See docs/MCU_UPDATE.md for the sender contract and sim/e2e/README.md for the
+ * separate Renode simulation. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

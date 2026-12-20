@@ -28,7 +28,7 @@ class XiaomiBleBuildTest(unittest.TestCase):
         product = kconfig.split('config XIAOMI_BLE_PRODUCT_ID\n', 1)[1].split('config ', 1)[0]
         self.assertIn('default 0', product)
         self.assertIn('depends on XIAOMI_BLE', product)
-        # The defaults leave it off; the 3H image turns it on (docs/DECISIONS.md, 2026-12-11), a
+        # The defaults leave it off; the purifier image turns it on (docs/XIAOMI_BLE.md), a
         # stock-MCU model does not.
         self.assertNotIn('XIAOMI_BLE', (ROOT / 'sdkconfig.defaults').read_text())
         import product_catalog

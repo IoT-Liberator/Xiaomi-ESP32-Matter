@@ -1,50 +1,55 @@
-# Remaining gaps before an ESP32 Matter replacement
+# 3H UART compatibility limits
 
-Updated 2026-09-09. Evidence: [STOCK_UART_CONTRACT.md](STOCK_UART_CONTRACT.md).
-“Recovered” initially meant static evidence from one dump. The [external R&D](EXTERNAL_UART_RESEARCH.md) now adds pinned implementations, published model schemas and reported mb3 operation; none is a measurement on this owner's device.
+The ESP32 can operate a Mi Air Purifier 3H with either the original v17
+controller or the [project STM32 firmware](MCU_UPDATE.md). The controller
+continues to own the motor, sensors and interlocks. Changing the ESP32
+firmware alone leaves that controller in place.
 
-| Area | Recovered evidence | Remaining gap / next evidence |
-|---|---|---|
-| Electrical transport | UART1, 115200, TX17/RX16, 8N1 configuration | Confirm board revision and actual bidirectional capture |
-| Framing | Implemented codec and host replay regressions | Confirm physical RX timing/error behavior |
-| RPC | Typed requests, bounded deadlines, diagnostics, non-ambiguous recovery and retained quarantine implemented | Actual MCU timing and a qualified peer-reset boundary for ambiguous replies |
-| Boot identity | Model/version queries; external MCU-version request and startup initialization | Capture actual mb3 order; do not import deerma-specific ordering as mandatory |
-| Offline telemetry | Local ack independent of cloud; external periodic get_properties polling | Verify initial snapshot latency, report cadence and freshness |
-| Events | Grammar, local acknowledgement and four published event IDs | Observe actual emission, button values and polarity; keep property/event namespaces separate |
-| AQI heartbeat / MCU watchdog | External mb3 implementations use 13:9=60 every 60 s; schema names AQI heartbeat; reboot cause 15:6 known | Distinguish sampling behavior from whole-MCU watchdog; measure expiry effects |
-| Purifier map | Published 55/57-property schemas; typed research profile and external mb3 mappings | Verify MCU revision; resolve 15:10 access, filter-reset args, and differing fan-control paths |
-| Network UI | Six state tokens and change notifications | How display/pairing buttons react to local/Matter-ready versus cloud states |
-| Time | Epoch/calendar formats; community mb3 operation reported with time 0 fallback | Validate any time-dependent features and actual boot behavior |
-| Lifecycle | Deferred reboot; `restore` (sent by a stock MCU for both two-button gestures) and the authenticated vendor command both factory-reset this firmware | Capture real button gestures; test persistence and each reset path |
-| MCU update | Staged-image validation; partition erased in dump. A sender for the bootloader's window, an image store and a LAN delivery exist for the image whose MCU runs this project's firmware, host-tested against a model ([MCU_UPDATE.md](MCU_UPDATE.md)) | The sender updated the STM32 through the stock bootloader on a real 3H (2026-12-11); how the stock application enters its bootloader is not recorded |
-| ESP32 bringup | Both mb3 configs select unicore and special MAC handling | Confirm our module and equivalent ESP-IDF setup; preserve identity coherence |
-| Ghidra evidence | Four ESP32 imports; no STM32 image/listing comments | Repair misleading names/signatures only where needed; acquire missing MCU evidence |
-| Runtime | Real Matter endpoints, commissioning, OTA, HEPA/operational/energy, bindings and schedules implemented | Hardware/controller qualification, memory headroom and complete panel-event parity |
-| Flash/OTA | Signed native build for the manufacturer's partition layout verified; retained-key release pipeline prepared | Return to the previous slot after a failed start and protected release environment/key setup on hardware; the first installation and the return to the stock firmware worked on a real 3H (2026-12-11) |
+## What the installed controller changes
 
-## Capture plan that closes the largest unknowns
+| Feature | Stock 3H v17 | Project 3H MCU 0.9.1 |
+| --- | --- | --- |
+| Power, modes, speed, panel settings and ordinary measurements | Standard MIIO | Standard MIIO |
+| Pairing display and timed Identify through service 91 | Unavailable | Available after the capability probe |
+| PM1.0 and PM10 | No extension readings | Depend on a compatible particle sensor and a fresh sample |
+| Extended fault mask and running MCU image information | Unavailable | Readable through service 91 |
+| Curve state and conditional writes | Unavailable | Curve state is readable. Production curve control is inactive. |
+| Panel commissioning | Both stock two-button holds send `restore`, which resets the ESP32 | A separate panel event can request a commissioning window. `restore` still means factory reset. |
 
-Use two separately identified directions with timestamps; retain raw bytes alongside
-human-readable lines. A decoded text transcript without timing cannot establish
-poll intervals, deadlines or reset sequences. These are planned observations, not
-operations performed or authorized by this analysis.
+The [service 91 reference](MIIO_EXTENSIONS.md) lists the capabilities
+advertised by each controller. A negative probe leaves the standard
+protocol available. See [Matter features](MATTER_FEATURES.md) for what a
+controller app can read or change.
 
-1. Cold boot through stable idle: identity/version/configuration, `get_down` cadence,
-   initial properties, network notifications and time requests.
-2. Existing stock firmware while its network is unavailable: continued telemetry,
-   idle polling and any restart/timeout evidence.
-3. Ordinary front-panel controls: power, mode and manual level, correlated with
-   property/event reports and motor response.
-4. The existing pairing/reset gestures: the stock v17 MCU is taken to send `restore` for both
-   the five- and the fifteen-second gesture, which this firmware answers with a factory reset;
-   confirm the command, the reply and the subsequent boot behavior. This observation
-   changes device state and is a separate owner-controlled step.
-5. Owner-controlled fault observations, without bypassing interlocks: identify
-   reported fault properties/events and recovery. This is not needed to decode
-   the serial framing, but is needed before claiming a complete replacement.
+## How to interpret a reading or command
 
-The protocol engine and host replay tests are now implemented; see [implementation evidence](TRANSPORT_IMPLEMENTATION.md).
-They should be explicitly marked as an unqualified prototype and keep model-specific
-assumptions separate from the proven transport grammar. The 13:9 compatibility write now has external evidence; its semantics and hardware expiry effect remain unqualified. Do not invent other watchdog or safety writes.
+- **Power and speed.** A SET acknowledgement can update a cached setpoint.
+  Motor RPM comes from `10:8`. Compare the next sample with the requested
+  level when checking physical response.
+- **Measurements.** A missing or expired sensor value is unavailable. The
+  ESP32 cannot turn it into a valid zero. Power and energy use estimates.
+  The relative noise index has no acoustic calibration.
+- **Filter and events.** Matter exposes filter condition and warnings
+  without a filter-reset command. The stock event namespace has no generic
+  Matter relay. A property and an event can share the same numeric IDs.
+- **Timing.** The 4 s transaction budget, the 60 s AQI compatibility write
+  and the deferred reboot timer have separate purposes. The UART has no
+  transaction ID. An exceptionally late reply can match a newer request
+  for identical IDs after the [hold interval](MIOT_PROTOCOL.md#timeouts-and-link-recovery).
+- **Display.** The legacy `cloud` icon can indicate that the ESP32 has a
+  network connection and a Matter fabric. Xiaomi Cloud enrollment is
+  independent.
+- **Firmware.** [ESP32 OTA](OTA.md) and a [3H MCU update](MCU_UPDATE.md)
+  target different processors. An MCU update requires a 3H build with
+  the sender enabled.
 
-Current implementation policy: [LIFECYCLE_RECOVERY.md](LIFECYCLE_RECOVERY.md). Native/host evidence does not close hardware gaps.
+## Scope of the evidence
+
+The [original UART reference](STOCK_UART_CONTRACT.md) describes the 3H
+stock ESP32 application. [Community sources](EXTERNAL_UART_RESEARCH.md)
+corroborate the line grammar and document schema differences. Neither
+establishes hardware behavior for a different [product profile](PRODUCTS.md).
+
+Use [hardware checks](HIL_TESTING.md) to assess panel timing, BLE and
+controller behavior, electrical reset coupling, sensor accuracy and
+motor response for a particular firmware and board.

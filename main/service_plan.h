@@ -34,8 +34,8 @@ typedef struct {
   bool fail_safe;       /* a commissioning fail-safe is armed */
 } device_events_t;
 
-/* SNTP comes first once the station is addressed, alone with Matter (owner's decision of
- * 2026-12-09): for at most SERVICE_SNTP_FIRST_S seconds, and the MIIO LAN service and the Cloud
+/* SNTP comes first once the station is addressed, alone with Matter, for at most
+ * SERVICE_SNTP_FIRST_S seconds, and the MIIO LAN service and the Cloud
  * start after it, so that their peaks do not meet SNTP's and the Cloud's TLS has the time. A
  * consumer still without time tries again for as long every SERVICE_SNTP_RETRY_S seconds. */
 /* Allow a second query after lwIP's receive timeout. IPv4 picks a server immediately.
@@ -70,7 +70,7 @@ typedef struct {
   uint32_t optional; /* SERVICE_BIT()s welcome if they fit; never required */
 } service_plan_t;
 
-/* Bluetooth LE at a start (owner's decision of 2026-12-09, docs/SERVICE_LIFECYCLE.md, step 2):
+/* Bluetooth LE at a start (docs/SERVICE_LIFECYCLE.md):
  * on without a network; kept for Matter's commissioning windows on a unit with a network and no
  * fabric; off, its memory given to the heap, with a fabric. */
 typedef enum {
@@ -84,7 +84,7 @@ service_ble_boot_t service_ble_boot(bool wifi_configured, bool fabric);
  * CHIPoBLE's count) and no fail-safe is armed (a commissioner adds a second fabric through a
  * window the first one opens). It stops in two steps: advertising off, then, SERVICE_BLE_QUIET_MS
  * later and with all of that still true, the shutdown. A peer that connected while the shutdown
- * started left a timer armed on a freed pool (LoadProhibited, found on the Dormitor unit). */
+ * started left a timer armed on a freed pool (LoadProhibited). */
 typedef enum {
   SERVICE_BLE_KEEP,     /* a condition is not met: cancel a quiet step, if any */
   SERVICE_BLE_QUIET,    /* turn advertising off and wait */

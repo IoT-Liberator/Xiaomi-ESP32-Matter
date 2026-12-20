@@ -31,12 +31,11 @@ service_plan_t service_plan(const device_facts_t *facts, const device_events_t *
   /* The MCU and Matter run in every profile: Matter is how a unit without a fabric gets one. */
   plan.required = SERVICE_BIT(SERVICE_MCU_LINK) | SERVICE_BIT(SERVICE_MATTER);
   /* Bluetooth LE sets up a network on a unit without one, and is Matter's way in on a unit with
-   * a network and no fabric while a commissioning window is open (owner's decision of
-   * 2026-12-09). A unit with a fabric never starts it and gives its memory to the heap; going
-   * back is a restart. */
+   * a network and no fabric while a commissioning window is open. With a saved
+   * network and a fabric, boot without BLE and release its memory until restart. */
   if (plan.profile == DEVICE_PROFILE_CONFIGURATION || (!facts->fabric && events->matter_window))
     plan.required |= SERVICE_BIT(SERVICE_BLE);
-  /* Time (owner's decision of 2026-12-09): once addressed, SNTP runs first, for at most
+  /* Once addressed, SNTP runs first, for at most
    * SERVICE_SNTP_FIRST_S seconds, with nothing but Matter beside it; a clock already set (by
    * the Matter controller, the Cloud, an earlier sync) skips it. Only for a consumer: the Cloud,
    * whose login checks certificates by the time (xiaomi_account is the Cloud's own start
@@ -53,10 +52,8 @@ service_plan_t service_plan(const device_facts_t *facts, const device_events_t *
     plan.required |= SERVICE_BIT(SERVICE_SNTP);
   /* MIIO on the LAN answers the holder of the token, once there is an address to answer on and
    * the first SNTP window is over. */
-  /* While a commissioning fail-safe is armed, and only then (owner's decision of 2026-12-09), the
-   * LAN service and the Cloud give their memory to the commissioner; they start again when it is
-   * disarmed, by success or by expiry: on the Dormitor bench (2026-12-09) the CASE Sigma2 after
-   * AddNOC found no packet buffer, with LAN running and the largest free block at 1,472 bytes. */
+  /* Pause LAN and Cloud while the commissioning fail-safe is armed to keep packet
+   * buffers available for CASE after AddNOC. Resume on completion or expiry. */
   if (online && facts->lan_token && !first && !events->fail_safe)
     plan.required |= SERVICE_BIT(SERVICE_LAN);
   /* The Cloud needs an account, an address and a valid time (TLS checks certificates by it). */

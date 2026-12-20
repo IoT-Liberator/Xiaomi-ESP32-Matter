@@ -32,6 +32,36 @@ void Initialize(Broker &b, const State &old) {
   assert(Equal(*b.CommittedState(), old));
 }
 
+void PrimaryLanProvision() {
+  FakeStorage storage;
+  Broker broker(storage);
+  State matter_only = Network("matter-only");
+  matter_only.enrollment.account_uid = 0;
+  matter_only.enrollment.lan_token_present = false;
+  matter_only.enrollment.lan_token.fill(0);
+  Initialize(broker, matter_only);
+  std::array<uint8_t, 16> token{};
+  token.fill(0x71);
+  auto writes = storage.writes;
+  assert(broker.ProvisionLanToken(token) == Result::Ok && storage.writes == writes + 1);
+  assert(broker.CommittedState()->enrollment.lan_token == token &&
+         broker.CommittedState()->enrollment.lan_token_present &&
+         !broker.CommittedState()->enrollment.cloud_enabled);
+  assert(broker.ProvisionLanToken(token) == Result::Ok && storage.writes == writes + 1);
+  token.fill(0x72);
+  assert(broker.ProvisionLanToken(token) == Result::Invalid && storage.writes == writes + 1);
+  Broker reboot(storage);
+  assert(reboot.Open(matter_only) == Result::Ok);
+  const State recovered = *reboot.RecoveryTarget();
+  assert(reboot.FinishRecovery(reboot.Generation(), recovered) == Result::Ok &&
+         reboot.CommittedState()->enrollment.lan_token[0] == 0x71);
+  FakeStorage broken;
+  Broker failed(broken);
+  Initialize(failed, matter_only);
+  broken.fail_write = true;
+  assert(failed.ProvisionLanToken(token) == Result::StorageError && failed.Blocked());
+}
+
 uint64_t Ready(Broker &b, Owner owner, const State &next) {
   uint64_t g = 0;
   assert(b.Prepare(owner, next, true, g) == Result::Ok);
@@ -623,6 +653,7 @@ int main() {
   Regions();
 
   CodecChecks();
+  PrimaryLanProvision();
   Validation();
   OwnershipAndReadiness();
   EnrollmentAndRemoval();
@@ -633,5 +664,5 @@ int main() {
   PowerCuts();
   UncertainWrites();
   CorruptionAndExhaustion();
-  puts("wifi_broker: 11 groups passed (synthetic storage; no radio/fabric claims)");
+  puts("wifi_broker: 12 groups passed (synthetic storage; no radio/fabric claims)");
 }

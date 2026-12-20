@@ -37,7 +37,7 @@ int main() {
   driver.UpdateCancelled();
   assert(blocked);
   blocked = false;
-  // No valid clock (owner's decision of 2026-12-09): the update goes through the same checks.
+  // No valid clock: the update goes through the same checks.
   time_valid = false;
   unsigned cancels = driver.requestor.cancels;
   unsigned downloads = driver.requestor.downloads;

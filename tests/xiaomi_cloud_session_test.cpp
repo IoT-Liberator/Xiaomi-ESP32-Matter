@@ -332,8 +332,8 @@ int main() {
   XiaomiCloudSession missing(1, ops);
   assert(!missing.start(0));
   {
-    // The backend answers a report with a record id of its own (the Dormitor unit,
-    // 2026-12-10): the answer is matched by its JSON id alone, as stock does.
+    // The backend answers a report with a record id of its own.
+    // Match the answer by JSON id alone.
     login(s, p, false);
     p.report_dirty = true;
     p.report_success = false;

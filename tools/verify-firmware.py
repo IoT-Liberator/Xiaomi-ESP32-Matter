@@ -34,8 +34,8 @@ for name in required:
 for name in ['BOOTLOADER_APP_ANTI_ROLLBACK', 'SECURE_BOOT', 'ENABLE_TEST_SETUP_PARAMS', 'EXAMPLE_COMMISSIONABLE_DATA_PROVIDER', 'EXAMPLE_DAC_PROVIDER']:
     if f'CONFIG_{name}=y\n' in config:
         raise SystemExit(f'Unexpected config: {name}')
-# Off through a dependency, not through a line of sdkconfig.defaults (docs/SIZE_BUDGET.md, "Three
-# safe levers"): the file functions of mbedTLS need the directory functions of the VFS, which are
+# Off through a dependency, not through a line of sdkconfig.defaults (docs/SIZE_BUDGET.md).
+# The file functions of mbedTLS need the directory functions of the VFS, which are
 # not built. An option that is off this way is absent from the configuration, so
 # tools/check-sdkconfig.py cannot hold it.
 if 'CONFIG_MBEDTLS_FS_IO=y\n' in config:

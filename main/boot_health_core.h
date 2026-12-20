@@ -98,7 +98,7 @@ typedef struct {
   bool lan;        /* the MIIO LAN service runs with the unit's identity and token */
   bool answered;   /* in this start it answered a request authenticated with that token */
   /* A Matter commissioning window is open and advertised (on the network, Bluetooth LE or
-   * both): a commissioner can reach the unit (owner's decision of 2026-12-09). */
+   * both): a commissioner can reach the unit. */
   bool window;
 } boot_health_evidence_t;
 

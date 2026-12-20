@@ -1,7 +1,7 @@
 # Purifier profile simulations
 
-The Elite, 4, 4 Pro and Smartmi profiles offer a simulator build and an
-OTA candidate. Both use the same controller map. Each candidate has a
+The Elite, 4, 4 Pro and Smartmi profiles each have a simulator build and
+an OTA candidate. Both use the same controller map. Each candidate has a
 distinct project name that stays stable across firmware versions. The ESP32
 update handler compares that name with the running application.
 
@@ -12,15 +12,21 @@ update handler compares that name with the running application.
 | `vb4` | `zhimi.airp.vb4` | `airpurifier_vb4_sim` | `airpurifier_vb4_matter` | UART4 |
 | `za1` | `zhimi.airpurifier.za1` | `airpurifier_za1_sim` | `airpurifier_za1_matter` | USART2 |
 
-Each test uses a synthetic identity, synthetic station settings, a restricted
-virtual network and a miIO port forwarded to loopback. No appliance or Xiaomi
-account is involved.
+The ESP32 0.9.2 tests use the [pinned controller source](../../mcu-revision.txt)
+for the [STM32/GD32 0.9.1](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) simulations.
+The firmware exchanges UART frames with a Python peer or a controller in
+Renode. Each guest uses a synthetic identity and station settings on a
+restricted virtual network. These tests cover boot, discovery, UART and
+miIO. They do not invoke the Matter commands in the [product table](../../docs/PRODUCTS.md)
+through a commissioned controller. Physical compatibility remains unverified
+for all four models. Keep simulator binaries and `*.sim.*` transfers in the
+emulator.
 
 ## Exercise both OTA packages
 
 Export the project's pinned ESP-IDF and ESP-Matter environments and configure
-`OTA_SIGNING_KEY` for the build. The verifier accepts the corresponding public
-key. For example, to prepare the Elite candidate, run
+`OTA_SIGNING_KEY` for the build. Set `OTA_PUBLIC_KEY` to the corresponding
+public key file. To prepare the Elite candidate, run
 
 ```sh
 export CANDIDATE_ROOT="$PWD/build/candidates"
@@ -66,7 +72,7 @@ not write controller flash over UART.
 The [ESP32 emulation workflow](../../.github/workflows/e2e-emu.yml) runs
 both variants of each profile. The simulator build uses the Python peer and
 the controller ELF. The candidate build exercises the two ESP32 OTA packages
-and the signed native controller transfer. Both the ESP32 application and
+and the signed controller transfer for Renode. Both the ESP32 application and
 the controller manifest use the same temporary P-256 test key.
 
 The workflow also puts each controller transfer and its signed manifest in
@@ -131,7 +137,8 @@ startup sequence, service 91, model identity, and a LAN write and readback
 through both processors. It also injects the STM32 suite's particle sample on
 the sensor UART, reads PM2.5 through the ESP32 and checks the coarse index
 and band on Elite and 4 Pro. On Elite, 4 and 4 Pro, a LAN action advances
-Favorite to Auto. Only the two firmware images exchange MIIO frames. `MCU_ELF` can select an existing ELF from a separate build directory.
+Favorite to Auto. Only the two firmware images exchange MIIO frames.
+`MCU_ELF` can select an existing ELF from a separate build directory.
 For 3H with Renode, use [the existing suite](../e2e/README.md).
 
 These tests leave real sensor calibration, electrical behavior, pairing with

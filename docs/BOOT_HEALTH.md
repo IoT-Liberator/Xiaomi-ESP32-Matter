@@ -1,15 +1,8 @@
-# Boot health check
+# Trial boot and fallback
 
-How a newly installed image earns its place, and how the unit gets back to the previous
-application when it does not. Implemented and tested on the host; nothing here has run on a
-device.
+A newly installed application must start locally within **60 seconds**. When the trial requires network reachability it has up to **300 seconds** per start. After three failed starts the ESP32 selects an eligible previous application. If there is no bootable target it can keep running unconfirmed. The tables below describe the exceptions, including devices with no saved network.
 
-The bootloader on a unit is the manufacturer's, and nothing is known about what it does with an
-image that fails. So the application gives a failed image up itself: `main/boot_health.h` is the
-interface `app_main()` uses, `main/boot_health.c` binds the state machine of
-`main/boot_health_core.c` to the unit, and every image contains it. `tools/verify-firmware.py`
-requires six functions of the check in the linker map. There is no other mechanism: this
-project builds no bootloader that a unit runs ([DECISIONS.md](DECISIONS.md)).
+The original bootloader stays on the appliance. The application implements the trial in [boot_health_core.c](../main/boot_health_core.c) and applies its decisions through [boot_health.c](../main/boot_health.c). The local startup rules below describe the 3H. The [MJSTG1 guide](../robot/docs/RVC_OTA.md#admission-and-recovery) describes the robot's readback.
 
 ## What is assumed of the stock bootloader
 
@@ -31,15 +24,11 @@ build produces is such a one: a development board flashed by cable
 
 ## Confirmed: working and reachable
 
-An image is confirmed when two things are true in one start: the unit works, and its owner
-still has a way to manage it without a cable. The second exists because of one rule of the
-owner's: no failure may need a serial cable. A unit whose image works and which nobody can talk
-to has exactly that failure once the previous application is no longer selected.
+Confirmation requires local startup and a route to administer the appliance. An update with no network configured can confirm locally when the previous image is already trusted.
 
 ### Working
 
-The unit works ([WIFI_BROKER.md](WIFI_BROKER.md), "Boot migration, OTA and reset"), all of it
-local:
+Local checks run with the [Wi-Fi broker](WIFI_BROKER.md).
 
 - the Matter stack started (which needs the storage and the factory record);
 - the Wi-Fi broker finished its start-up: fabric marker cleaned up, network configuration
@@ -73,9 +62,7 @@ what the start has shown, once a second.
    - **an open commissioning window** on a unit without a fabric
      (`matter_lifecycle_window_open()`, advertised on the network and, where it is held, over
      Bluetooth LE): a commissioner can reach it, and being commissioned is how it gets
-     administrators. Owner's decision of 2026-12-09, after the Dormitor bench: a unit
-     commissioned right after an update met a refused ArmFailSafe for as long as the image was
-     on trial. Units with a fabric, and the LAN path below, keep their rules;
+     administrators. This lets a controller commission the appliance immediately after the update.
    - **the MIIO LAN service**, running with the unit's identity and token
      (`xiaomi_lan_serving()`), **and the holder of the token heard from**: either a request
      made with the token was answered in this start (`xiaomi_lan_answered()`), or the previous
@@ -107,18 +94,19 @@ holds the confirmed image) it is judged on working alone and confirmed as soon a
 owner sets it up when they choose. Over anything else, the stock firmware on a first
 installation above all, its start ends at the 60 seconds and after the third the unit goes back:
 a first installation whose import of the stock settings found nothing would otherwise keep an
-image nobody can reach or commission ([DECISIONS.md](DECISIONS.md), 2026-12-08).
+image nobody can reach or commission.
 
 | Unit | Outcome |
 |---|---|
-| First installation where the stock settings give no network and no LAN identity (issue #24) | three starts of 60 s, then the stock firmware again |
-| Update of this firmware, or a factory reset during its trial, with no network configured | confirmed as soon as it works; set up when the owner chooses |
-| First installation, network and identity present, a LAN client asking | confirmed by the first request it makes |
-| First installation, network configured but wrong or gone, or a token nobody holds | the stock firmware again after three starts of 300 s |
+| First installation without an imported network and with a bootable Xiaomi slot | three starts of 60 s, then the stock firmware again |
+| Update from a confirmed Matter application, no network configured | Confirmed as soon as local startup succeeds. Set up Wi-Fi afterwards. |
+| First installation with an address and an open commissioning window | confirmed once local checks pass. The controller can then commission the appliance. |
+| First installation with an address and LAN identity, no fabric or open window | confirmed after answering an authenticated LAN client |
+| First installation with a configured network but no address or reachable service for three attempts | the stock firmware again after three starts of 300 s |
 | Update of this firmware, the network away for less than 15 minutes | confirmed in the start in which the network is back |
-| Update of this firmware that cannot get an address or lost the LAN service and has no fabric | the previous image after three starts of 300 s |
+| Update with a configured network but no address or reachable service for three attempts | the previous image after three starts of 300 s |
 
-The windows are a decision with figures behind it: [DECISIONS.md](DECISIONS.md).
+The deadlines apply to a trial. A confirmed application can remain offline without changing slots.
 
 **The first start has to make the unit's factory record** ([FACTORY_DATA.md](FACTORY_DATA.md)):
 a unit that comes from the manufacturer's firmware has none, and Matter does not start without
@@ -206,12 +194,7 @@ trial image initialises, and the range is erased at its first use.
    again. Commissioning depends on why the image stays:
    - the previous slot holds **nothing bootable** (a one-slot table, or an empty or damaged
      other slot): this is known when the record is read, at the first start, not at the
-     third deadline (2026-12-09, Dormitor bench: three restarts and fifteen minutes of refused
-     ArmFailSafe on a one-slot table). The image stays from that start on, is never restarted at
-     a deadline, and commissioning is admitted. It was held off
-     so that the other image would still find records it can read, and there is no other
-     image. It has to be admitted: a unit without a network becomes reachable by being
-     commissioned and by nothing else, so the image could otherwise never be confirmed;
+     third deadline. If no fallback is possible, the firmware permits commissioning immediately so the appliance can become reachable.
    - the previous slot holds **the image that gave the unit to this one**, or the selection
      could not be written: commissioning stays held off, because a later loss of power can
      still hand the unit over.
@@ -304,8 +287,8 @@ documents ([STORAGE_MAP.md](STORAGE_MAP.md)), not from a stock unit:
 | Records | Where | What the stock firmware is known to do with them |
 |---|---|---|
 | The manufacturer's own records (identity, keys) | `minvs` | Never written or opened by this project; it finds them as it left them |
-| The Xiaomi enrollment record of this project | `devrec`, the range between `coredump` and `minvs` that the stock table leaves unallocated | Not in any partition of the stock table. In an emulator it was left untouched over 11 starts of the stock firmware ([STORAGE_MAP.md](STORAGE_MAP.md), "Return to the stock firmware, emulated") |
-| Matter's storage | `coredump` | The stock table names it as the core dump partition. In an emulator the stock firmware left it alone at a start, and wrote a core dump over its first three sectors when it panicked: the Matter storage there is lost with any crash of the stock firmware ([STORAGE_MAP.md](STORAGE_MAP.md), "Return to the stock firmware, emulated") |
+| The Xiaomi enrollment record of this project | `devrec`, the range between `coredump` and `minvs` that the stock table leaves unallocated | Not in any partition of the stock table. In an emulator it was left untouched over 11 starts of the stock firmware ([returning to Xiaomi firmware](STORAGE_MAP.md#returning-to-xiaomi-firmware)) |
+| Matter's storage | `coredump` | The stock table names it as the core dump partition. In an emulator the stock firmware left it alone at a start, and wrote a core dump over its first three sectors when it panicked: the Matter storage there is lost with any crash of the stock firmware ([returning to Xiaomi firmware](STORAGE_MAP.md#returning-to-xiaomi-firmware)) |
 | The factory record (`chip-factory`), the Wi-Fi broker journal | `devrec` | As for the enrollment record |
 | The MCU image store | `mimcu` | Labelled as this store's and never mistaken for the manufacturer's content by this firmware. The stock firmware left it untouched at its starts in an emulator; what it does with it when the MCU asks for an update is **unverified** |
 | The system namespaces of this project, among them this record | `nvs`, shared with the stock firmware | The stock firmware cannot read the newer NVS format version and erases the whole partition at its first start: our namespaces there, this record among them, are gone (emulated; [STORAGE_MAP.md](STORAGE_MAP.md)) |
@@ -383,10 +366,4 @@ application are unchanged.
 
 ## On hardware
 
-On two real 3H units (2026-12-11): the installation from the stock firmware and updates over the
-LAN started on the stock bootloader from the entry written this way and were confirmed by this
-check, and a return to the stock firmware on request worked. Not recorded: how long a unit takes
-to get its address after a start, RTC memory across the bootloader's resets, the time the hash of
-a slot takes, and what the stock firmware does with the records listed above after a return. The
-hardware campaign of the installation plan has to cover each row of the two tables above with
-power cuts.
+Earlier tests on two 3H appliances confirmed installation over Xiaomi firmware, LAN updates using the original bootloader and a requested return to the original application. These results do not cover the exact 0.9.2 release binaries. The power-cut tests above use simulated faults. Timing, RTC retention through resets and the behavior of every record after a physical return to stock remain unverified.

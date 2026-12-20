@@ -6,7 +6,7 @@
 /* Single producer (TLS task), single worker. Cancellation invalidates a generation,
  * never overwrites a request still owned by the UART worker. The request and the response are
  * allocated by submit() and freed when the job is cleared: no memory is held between requests
- * (Dormitor bench, 2026-12-09). The producer allocates and frees them; the worker touches them
+ *. The producer allocates and frees them; the worker touches them
  * only while it runs the job. */
 class XiaomiCloudJob {
 public:

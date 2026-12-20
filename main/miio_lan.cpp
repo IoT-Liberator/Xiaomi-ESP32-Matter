@@ -43,8 +43,7 @@ struct Server {
   miio_replay_entry_t replay[MIIO_REPLAY_SLOTS]{};
   uint8_t last_mic[16]{};
   size_t last_length = 0;
-  /* At its own length, kept until the next new request (Dormitor bench, fl3, 2026-12-09: the
-   * server was 8,320 bytes in one block while the heap fell to a 64-byte block). */
+  /* Keep only the actual reply length until the next request to limit peak memory. */
   uint8_t *last_reply = nullptr;
   void forget_reply() {
     delete[] last_reply;
@@ -64,7 +63,7 @@ struct Scratch {
       p[i] = 0;
   }
 };
-/* One for the whole start, polled by the xiaomi task (docs/SERVICE_LIFECYCLE.md, step 4). */
+/* One for the whole start, polled by the xiaomi task (docs/SERVICE_LIFECYCLE.md). */
 Server *server;
 int socket_fd = -1;
 uint32_t hello_epoch = 0;

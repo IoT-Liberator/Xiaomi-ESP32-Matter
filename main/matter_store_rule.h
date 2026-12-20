@@ -3,7 +3,7 @@
  * statistics of the NVS partition and the key of a write: no I/O, no allocation, no state.
  * main/matter_store_gate.c applies it to every write of the partition; tools/nvs_sizing.py holds
  * the same figures with their derivation and tests/nvs_sizing_test.py keeps the two equal.
- * docs/STORAGE_MAP.md, "The Matter store never runs out of space". */
+ * docs/STORAGE_MAP.md, "Admission and recovery". */
 #include <stdbool.h>
 #include <stddef.h>
 

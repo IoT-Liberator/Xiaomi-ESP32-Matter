@@ -1,64 +1,46 @@
 # Xiaomi ESP32 Matter
 
-Control a **Mi Air Purifier 3H** or a **Mi Robot Vacuum-Mop Essential** from a Matter controller on your home network. Each model gets its own ESP32 firmware. Both share the same Wi-Fi setup, Matter commissioning and Xiaomi integration code.
+Bring five Xiaomi and Smartmi air purifiers and the Mi Robot Vacuum-Mop Essential into your Matter home. Control them locally over Wi-Fi. Each appliance keeps its own motor controller and gets a model-specific ESP32 application.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-d3vi1-db61a2?logo=githubsponsors)](https://github.com/sponsors/d3vi1)
 
+**[Download 0.9.2](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.2)** · [Choose an OTA package](docs/OTA.md#092-downloads) · [Matter feature guide](docs/MATTER_FEATURES.md) · [All documentation](docs/README.md)
+
+## What works in Matter?
+
+| Device | Standard Matter controls and readings | Additional features |
+| --- | --- | --- |
+| All five purifiers | Power, fan speed, modes, air quality, PM2.5, temperature, humidity, filter life where reported, faults, estimated power and energy | A compatible app can set child lock, display brightness, buzzer and schedules through the vendor cluster. |
+| 3H | Additional PM1 and PM10 readings with compatible sensors. [AutoCurve selectors](docs/AUTO_CURVE.md) in the extension build. | The controller determines whether profiles affect the fan. A compatible panel can show the pairing QR code. |
+| MJSTG1 | Start, pause, resume, return to dock, select route and suction, locate the robot, check faults, battery and charging | Water level, consumables, volume and Do Not Disturb are available over [miIO](robot/docs/MIOT_RPC.md). |
+
+All six applications support signed Matter updates. **New in 0.9.2**, a Matter administrator can [set up Xiaomi LAN access](docs/MIIO_LAN_TOKEN_MATTER.md) on the existing fabric. This requires an app that supports the vendor command.
+
+**[What remains to implement](docs/MATTER_FEATURES.md#what-remains-to-implement)** includes Matter filter reset on purifiers and room selection, maps and a task countdown on the robot. A controller may also omit controls the firmware already exposes. See the [endpoint list](docs/MATTER_FEATURES.md#standard-clusters) and [robot mapping](robot/docs/RVC_MAPPING.md).
+
 ## Choose your device
 
-[Download v0.9.1](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.1) · [Choose an OTA package by model and installed firmware](docs/OTA.md#091-downloads)
-
-| Device | ESP32 application | Hardware controller |
+| Appliance | Xiaomi model | Build and setup |
 | --- | --- | --- |
-| [Mi Air Purifier 3H](docs/BUILDING.md) · `zhimi.airpurifier.mb3` | `airpurifier_3h_matter` in the repository root | Original STM32 firmware or [Xiaomi STM32 Embassy](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) |
-| [Mi Robot Vacuum-Mop Essential](robot/README.md) · MJSTG1 · `mijia.vacuum.v2` | `robot_rvc_matter` in [robot/](robot/) | Original Amicro firmware |
+| Mi Air Purifier 3H | `zhimi.airpurifier.mb3` | [3H firmware](docs/BUILDING.md) · [Setup and recovery](docs/LIFECYCLE_RECOVERY.md) |
+| Xiaomi Smart Air Purifier Elite | `zhimi.airp.meb1` | [Elite profile](docs/PRODUCTS.md#purifier-profiles) |
+| Xiaomi Smart Air Purifier 4 | `zhimi.airp.mb5` | [4 profile](docs/PRODUCTS.md#purifier-profiles) |
+| Xiaomi Smart Air Purifier 4 Pro | `zhimi.airp.vb4` | [4 Pro profile](docs/PRODUCTS.md#purifier-profiles) |
+| Smartmi Air Purifier | `zhimi.airpurifier.za1` | [Smartmi profile](docs/PRODUCTS.md#purifier-profiles) |
+| Mi Robot Vacuum-Mop Essential · MJSTG1 | `mijia.vacuum.v2` | [Robot firmware](robot/README.md) · [Xiaomi Home setup](robot/docs/SOFTAP.md#xiaomi-home-setup) |
 
-Match both the model and the processor before installing an image. The two ESP32 applications are not interchangeable. The robot build leaves the Amicro controller in charge of motion, docking and charging.
+**Hardware coverage.** Earlier firmware ran on 3H and MJSTG1 appliances. Elite, 4, 4 Pro and Smartmi have [simulator coverage](sim/purifiers/README.md) only. The exact 0.9.2 binaries still need device tests. An ESP32 update leaves the appliance controller in place. The separate [Xiaomi STM32 Embassy project](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) maintains the purifier controller firmware. The robot uses its original Amicro controller.
 
 ### One-boot Matter backup
 
-On 0.9.1, the owner can request a [signed XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup)
-over the authenticated local network. **The installation overwrites the inactive
-slot**, including any original Xiaomi firmware still in it. The companion copies
-the previous Matter application into that slot before backing up the complete SPI
-flash and readable eFuse registers. The device returns to Matter on restart.
-
-### Air Purifier 3H
-
-Set fan speed and mode, follow PM2.5, air quality, temperature, humidity and filter life, and configure [automatic fan curves](docs/AUTO_CURVE.md). The [Matter feature guide](docs/MATTER_FEATURES.md) lists the endpoints. A compatible STM32 build adds panel features such as displaying the pairing QR code.
-
-[Build the purifier firmware](docs/BUILDING.md) · [Commissioning and recovery](docs/LIFECYCLE_RECOVERY.md) · [STM32 update flow](docs/MCU_UPDATE.md)
-
-### Purifier candidates for 0.9.1
-
-Each of the four additional purifiers has a separate ESP32 application. Use the
-[Xiaomi or Matter package](docs/OTA.md#091-downloads) for the exact model.
-Hardware compatibility remains unconfirmed for these four ESP32 builds.
-They leave the attached controller firmware in place. The matching STM32/GD32
-images in `mcu-simulator-0.9.1.zip` are for [Renode](sim/purifiers/README.md) only.
-
-| Purifier | Model | Build selector |
-| --- | --- | --- |
-| Xiaomi Smart Air Purifier Elite | `zhimi.airp.meb1` | `meb1` |
-| Xiaomi Smart Air Purifier 4 | `zhimi.airp.mb5` | `mb5` |
-| Xiaomi Smart Air Purifier 4 Pro | `zhimi.airp.vb4` | `vb4` |
-| Smartmi Air Purifier | `zhimi.airpurifier.za1` | `za1` |
-
-[Build a simulator image](docs/BUILDING.md#purifier-simulator-builds) · [Run the ESP32 and STM32 together](sim/purifiers/README.md) · [Compare profiles](docs/PRODUCTS.md#purifier-profiles)
-
-### Robot Vacuum-Mop Essential
-
-Start, pause and resume cleaning, select suction power, locate the robot and request a return to the dock. The [RVC mapping](robot/docs/RVC_MAPPING.md) explains how cleaning mode, suction and route settings differ. The FULL build supports Xiaomi Home setup through the robot's hotspot and Matter pairing over BLE.
-
-On one MJSTG1 we verified Apple Home and Xiaomi Home commissioning, audible identification, cleaning, pause and resume. A signed ESP32 update from 0.8.1 to 0.8.2 over the local network booted successfully. The test unit also reported a charging fault. [The hardware notes](robot/README.md#assembled-robot) distinguish these observations from the simulated docking tests.
-
-[Build the robot firmware](robot/README.md#build-and-tests) · [Xiaomi Home setup](robot/docs/SOFTAP.md#xiaomi-home-setup) · [Task watchdogs](robot/docs/TASK_WATCHDOG.md)
+An authenticated [XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup) uses the companion from the same release. **It overwrites the inactive slot**, including any original Xiaomi application there. Preserve a factory backup first. On MJSTG1, [restoring OEM over LAN](robot/docs/RVC_OTA.md#replacing-or-restoring-the-oem-application) also requires a trusted signature for the exact OEM executable. XDUMPER restores the running Matter application into that slot before backing up the complete SPI flash and readable eFuse registers. The device returns to Matter on restart.
 
 ## Before installing
 
 - **Community firmware.** The builds use development attestation. Your Matter controller may warn that the accessory is uncertified. Controller support for robot vacuums varies.
 - **Local control.** Matter operates on the local network. You can keep an existing Xiaomi Home enrollment with the appropriate profile. See [coexistence](docs/MIIO_COEXISTENCE.md) and [commissioning data](docs/FACTORY_DATA.md).
+- **Xiaomi LAN access through Matter.** An administrator of an existing Matter fabric can [retrieve the primary miIO token, or provision it once if absent](docs/MIIO_LAN_TOKEN_MATTER.md), without signing in to Xiaomi Cloud or adding a fabric. This grants access to the same LAN credential used by Xiaomi services.
 - **Updates.** Keep a device-specific backup and your signing keys private. Pull request builds use temporary keys. Tagged releases use a retained signing key. A CI artifact cannot update a device that trusts a different key. Review the [storage map](docs/STORAGE_MAP.md), [boot checks](docs/BOOT_HEALTH.md) and [OTA guide](docs/OTA.md) before changing firmware.
 - **Reset behavior varies.** On the 3H the stock and Embassy controllers interpret long button presses differently. Read the [reset guide](docs/LIFECYCLE_RECOVERY.md) before holding both buttons. A factory reset removes existing associations.
 
@@ -73,7 +55,7 @@ bash robot/tests/run.sh
 bash tools/run-rvc-miot-tests.sh --sanitize
 ```
 
-The two profiles share [one application entry point](main/app_main.c). The [product guide](docs/PRODUCTS.md) shows where their behavior diverges.
+The six profiles share [one application entry point](main/app_main.c). The [product guide](docs/PRODUCTS.md) shows where their behavior diverges.
 
 | Simulation | What runs | Controller sources |
 | --- | --- | --- |

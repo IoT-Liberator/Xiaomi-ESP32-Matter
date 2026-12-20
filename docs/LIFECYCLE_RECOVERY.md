@@ -1,8 +1,15 @@
-# Lifecycle and UART recovery — 0.4.0 development
+# Commissioning, reset and UART recovery
 
-These policies are implemented, host-tested and statically reviewed. They have not been
-executed on the owner's purifier. MCU firmware updating and ambiguous filter-reset actions
-remain disabled. No physical reset or flash was performed during implementation.
+## Before pressing both 3H buttons
+
+| 3H controller | Hold both buttons for five seconds | Hold for fifteen seconds |
+| --- | --- | --- |
+| Original v17 or project MCU using plain MIIO | **Factory reset** | **Factory reset** |
+| Project MCU with service 91 active | Open a commissioning window | **Factory reset** |
+
+A stock MCU sends the same `restore` line for both gestures. The ESP32 cannot distinguish them. With [service 91](MIIO_EXTENSIONS.md) active, the five-second gesture sends `event_occured 91 1` instead. For other models check the controller's mapping before using a gesture. A [factory reset](#what-a-factory-reset-erases-and-keeps) removes saved networks and fabrics.
+
+For commissioning use the appliance’s own QR code or manual code. A compatible 3H controller can [show the code on the panel](DIAG_JOURNAL.md#the-pairing-code-on-the-panel). An existing Matter administrator can open a basic window without erasing any fabric. With Wi-Fi and a fabric saved, the appliance boots without Bluetooth and uses the IP network. See [Bluetooth LE lifetime](SERVICE_LIFECYCLE.md#bluetooth-le-lifetime). [Xiaomi BLE setup](XIAOMI_BLE.md) and [MJSTG1 hotspot setup](../robot/docs/SOFTAP.md) are separate from Matter commissioning.
 
 ## Physical/stock UART commands
 
@@ -25,57 +32,22 @@ remain disabled. No physical reset or flash was performed during implementation.
 - Duplicate lifecycle admission is suppressed for 30 seconds. Failure to send the UART ACK
   cancels the reserved action. An ACK indicates admission; the later SDK action may fail.
 
-**Which gesture sends `restore`.** The stock v17 MCU sends `restore` for both panel gestures:
-holding both buttons for five seconds (pairing, in the stock firmware) and for fifteen seconds.
-The ESP32 cannot tell them apart, so **with a stock MCU both gestures factory-reset this
-firmware**, just as the stock ESP32 firmware erases its Wi-Fi on both. This project's MCU
-firmware, with the MIIO extensions armed, sends the panel's commissioning request (`event_occured
-91 1`) for the five-second gesture instead of `restore`: with it that gesture stays a pairing
-gesture (a commissioning window, nothing erased). Its fifteen-second gesture sends `restore`, and
-on plain MIIO it sends `restore` for both, as the stock MCU does. That mapping belongs to the MCU
-firmware ([MIIO_EXTENSIONS.md](MIIO_EXTENSIONS.md), section 6) and is not changed here. Button property `8:1` and
-event `8:1` are distinct namespaces; neither is taken to mean a reset. The gestures have not been
-captured on this board.
-
-**No suppression rule.** The stock firmware may answer `ok` to `restore` and do nothing: when its
-local restore is disabled, it suppresses the restore while connected or during the first hour of
-uptime ([STOCK_UART_CONTRACT.md](STOCK_UART_CONTRACT.md)). That rule is not taken over. Its switch
-belongs to the Xiaomi Cloud, which this firmware does not follow, and a rule on uptime or
-connection would refuse the reset in exactly the cases an owner needs it: a unit just powered up
-to be reset, or one that is connected to a network the owner no longer controls. The guards are
-the ones above: idle link, no update or maintenance in progress, no image on trial, at most one
-reset per 30 seconds, and a verb that must arrive alone on its line.
-
-NimBLE is retained after Matter commissioning (`USE_BLE_ONLY_FOR_COMMISSIONING` disabled), so
-later physical commissioning can use BLE. This changes resident-memory behavior and requires
-heap/stack measurement. It does not implement Xiaomi BLE provisioning.
+The purifier responds to a valid `restore` independently of uptime and Cloud connection. The button property and button event with ID `8:1` do not initiate a reset.
 
 ## Authenticated administration
 
-Development vendor cluster `0xFFF20000`, endpoint 1, accepts these custom command IDs with an
-**empty TLV structure**. Each handler explicitly requires a fabric-authenticated CASE subject
-with **Administer** access to the path; group and PASE invocations are rejected.
+On endpoint 1, cluster `0xFFF2FC00` checks the CASE session and **Administer** privilege for the requested command. The request carries an empty TLV structure. Group and PASE sessions do not qualify. Only command 8 is shared with the robot.
 
-| ID | Command | Policy |
-|---|---|---|
-| 0 | OpenCommissioning | Fresh 300-second BLE/DNS-SD basic window |
-| 1 | RestartESP | Deferred idle-transport ESP restart |
-| 2 | ArmFactoryReset | Arm for 30 seconds, bound to the invoking fabric and node |
-| 3 | ConfirmFactoryReset | Same administrator, unexpired arm and timed invoke required |
-| 4 | ConfirmMCUReset | Explicit operator assertion that the STM32 was actually reset; clear old session and require fresh core readback |
-| 5 | ArmLanToken | Arm for 30 seconds, bound to the invoking fabric and node; an arm of its own, separate from command 2 |
-| 6 | ReadLanToken | Same administrator, unexpired arm and timed invoke required; one arm, one answer. Answered with LanTokenResponse (7): field 0, the current 16-byte LAN token (octet string). `UnsupportedAccess` when the arm or the session does not qualify, `NotFound` on a unit without a token. The token is never logged |
+| ID | Purifier command | Effect |
+| --- | --- | --- |
+| 0 | Commission | Open a basic window for 300 seconds using the available transports. |
+| 1 | Restart | Restart the ESP32 once the transport is idle. |
+| 2, 3 | ArmReset, FactoryReset | Confirm the factory reset with a timed request from the same fabric and node within 30 seconds. |
+| 4 | ConfirmPeerReset | Confirm an independently observed MCU reset. Clear the old session and require fresh power and mode readback. |
+| 5, 6 | ArmLanToken, ReadLanToken | Legacy read of the existing device credential. Requires its own arm and timed confirmation from the same administrator within 30 seconds. Response 7. |
+| 8 | GetOrProvisionLanToken | Timed [LAN administration](MIIO_LAN_TOKEN_MATTER.md) on any of the six models. Response 9. |
 
-Commands 2/3 and 5/6 share one rule, a pure function host-tested in `tests/admin_arm_test.c`
-(`main/admin_arm.c`): only a CASE administrator of a fabric arms; the confirmation is admitted
-only for the same fabric and node, before 30 seconds have passed, as a timed invoke, and it spends
-the arm; a later arm replaces an earlier one. Command 6 reveals a secret
-([SECURITY_NOTES.md](SECURITY_NOTES.md)); it does not change anything.
-
-Command 4 must never be invoked merely because the ESP32 rebooted, a quiet interval elapsed,
-or an unrelated GET succeeded. The code cannot electrically verify an STM32 reset on the
-currently unqualified board. Until a qualified peer-reset signal/sequence exists, the operator
-owns that assertion; it is not an automatic resynchronization shortcut.
+The two arms are independent and single-use. See [the command handlers](../main/matter_lifecycle.cpp) and [arm tests](../tests/admin_arm_test.c). An ESP32 restart, quiet UART or unrelated GET cannot confirm an MCU reset. The ESP32 has no electrical confirmation of that reset.
 
 ### What a factory reset erases and keeps
 
@@ -88,45 +60,17 @@ enrollment record, so whoever held the old token has no access afterwards. It ke
 identity: the factory record (passcode, discriminator, so the Matter code is unchanged), the DID,
 MAC and region of the Xiaomi enrollment record, the region in the journal, the boot health record, `ota_identity`, fan calibration in `purifier/model`, UART ambiguity in
 `uart_guard`, the MCU image store, and `minvs`, which is never written. Details and locations:
-[STORAGE_MAP.md](STORAGE_MAP.md), "What a factory reset erases". The STM32, its filter counters and
+[reset and persistent storage](STORAGE_MAP.md#what-a-matter-factory-reset-erases). The STM32, its filter counters and
 its current motor state are not reset by this operation. A factory reset is not a way to discard
 unresolved UART replies.
 
-**Learning the new token.** Discovery never returns the token, every MIIO method needs it, and
-the Cloud client is off after the reset. The owner reads it through Matter: commission the unit
-again (its Matter code does not change, so a QR code or manual pairing code noted before the
-reset works), then, as the same CASE administrator, invoke ArmLanToken (5) and within 30 seconds
-ReadLanToken (6) as a timed invoke; the answer carries the token. With chip-tool from the pinned
-SDK and the unit as node `0x1234`, within 30 seconds of each other and from the same controller:
-
-```sh
-chip-tool any command-by-id 0xFFF20000 5 '{}' 0x1234 1
-chip-tool any command-by-id 0xFFF20000 6 '{}' 0x1234 1 --timedInteractionTimeoutMs 5000
-```
-
-The answer is LanTokenResponse (command `0x0000_0007` of cluster `0xFFF2_0000`); its field 0 holds
-the 16 bytes of the token, to be written as 32 hexadecimal digits into the token file the MIIO
-tools read. A second read needs a new arm. chip-tool prints the answer in its log, so that log now
-holds the token: do not share it. The unit itself never logs the token.
+After a reset, use the existing pairing code to commission the unit again. The Cloud client starts disabled. A Matter administrator can then use [LAN administration](MIIO_LAN_TOKEN_MATTER.md). Store device credentials privately and exclude controller response logs from reports.
 
 ## Recovery boundaries
 
-| Failure | Behavior |
-|---|---|
-| Request expires before transmission | Expire that request; continue normal dispatch |
-| Incomplete/malformed line, no transmitted ambiguity | Drop the frame/tail; continue parsing complete frames |
-| RX loss, with or without an RPC outstanding | Cancel unsent work, clear cache, block SET/ACTION and require a successful core GET containing power and mode; an outstanding RPC stays pending and, unanswered, expires as below |
-| Partial/failed TX, unstructured active error | Cancel work and quarantine dispatch; unsolicited telemetry and identity/time queries remain available |
-| Independently confirmed MCU reset | Serialize RX flush/session reset with UART reading, clear quarantine and require fresh core readback before writes |
+The [UART recovery table](MIOT_PROTOCOL.md) describes how an expired read, expired write, lost input or failed transmission affects the queue. An expired action has an unknown outcome and is never replayed automatically. The UART has no transaction ID. An ESP32-only reboot does not prove that the peer discarded a late response.
 
-There is no transaction ID on this wire. A delayed response can match a future request with the
-same shape; quiet time, repeated polls and ESP-only restart do not establish a new peer session.
-Automatic recovery therefore deliberately covers only the non-ambiguous cases.
-
-An RTC guard marks outgoing mutating `set_properties`/`action` RPCs (not read-only GET polls) and is cleared only after a matched completed/rejected reply.
-Recognized ambiguity is also latched in NVS. An ESP software reset must not silently admit old
-responses into a clean session. RTC retention, NVS error behavior and each real reset/power-loss
-case still need device tests; software reset is not evidence of an MCU reset.
+The purifier marks outgoing mutations in RTC state and persists recognized ambiguity in NVS. A session fault requires a confirmed peer reset and a fresh core read before further writes. For the [robot](../robot/docs/MIOT_RPC.md) the core read is status `2:1`.
 
 ## OTA and concurrency
 
@@ -149,9 +93,9 @@ configured but disconnected, `local` when connected without a Matter fabric, and
 connected with a Matter fabric. `cloud` remains a legacy UI compatibility token, not a claim
 of an authenticated Xiaomi Cloud session; the experimental OTS client reports its own state. UART `version` reports the built application version.
 
-## New vendor attributes
+## Purifier diagnostics
 
-All IDs are decimal, cluster `0xFFF20000`, endpoint 1.
+All IDs are decimal, cluster `0xFFF2FC00`, endpoint 1.
 
 | ID | Type | Meaning |
 |---|---|---|
@@ -167,19 +111,4 @@ All IDs are decimal, cluster `0xFFF20000`, endpoint 1.
 | 34 | u32 RO | Denied/unsupported lifecycle commands |
 | 35 | u8 RO | Last lifecycle result: 0 none, 1 pending, 2 completed/admitted to SDK, 3 failed |
 
-Counters are per ESP boot. The extra telemetry poll now includes buzzer state and MCU reboot
-cause `15:6`; the latter remains available in the typed cache for qualification/debugging.
-
-## Release delivery
-
-`tools/build-firmware.sh` passes source version defaults on every build, avoiding stale CMake
-cache versions; explicit caller `-D` overrides take precedence. It exports an exact source
-manifest and rejects source changes during the build.
-
-The tag release workflow now builds, tests, signs and verifies its own artifacts before
-publication. Tag must match `PROJECT_VER`; numeric OTA identity and prior stable release ordering are
-enforced by the [release version policy](OTA.md#release-version-policy-041-onward). Configure
-the `firmware-release` GitHub environment and its retained `OTA_SIGNING_KEY_PEM` secret before
-running it; configure environment protection according to the repository's release policy.
-Missing key fails the job. There is no ephemeral-key fallback for releases. No credential was
-uploaded, tag pushed, release published or remote workflow executed in this implementation run.
+Counters restart with the ESP32. The extra telemetry poll includes buzzer state and MCU reboot cause `15:6`. See [all vendor attributes](MATTER_FEATURES.md#development-vendor-attributes) and [trial boot and fallback](BOOT_HEALTH.md).

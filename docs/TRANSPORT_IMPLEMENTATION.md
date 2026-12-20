@@ -1,102 +1,58 @@
-# ASCII transport implementation evidence
+# UART implementation guide
 
-Date: 2026-09-09. Local branch: `feat/mb3-ascii-transport`.
-This milestone replaces the binary prototype with a buildable, host-tested UART
-transport. It does not complete Matter commissioning, real clusters or hardware HIL.
+The ESP32 uses one MIoT ASCII engine for the five purifier profiles and
+MJSTG1. Each image selects its model at build time. The [wire contract](MIOT_PROTOCOL.md)
+covers framing, queue limits, deadlines, readback and recovery.
 
-## Delivered behavior
+## From a Matter request to the appliance
 
-- Fixed-storage CR-line parser with quote-aware scalar validation, bounded batches,
-  overflow/partial-line discard, and separate property/event namespaces.
-- Poll-driven GET, SET and argument-free ACTION requests with correct result grammars,
-  identity matching, 4000 ms enqueue-to-completion budgets and a bounded queue.
-- Adjacent-only coalescing, 2 requests/second dispatch ceiling, queued expiry without
-  polling, and cancellation of unsent requests on ambiguous communication failure.
-- Passive failure latch: telemetry is still accepted, but ambiguous late responses
-  cannot trigger new commands. Lifecycle commands remain explicitly unavailable.
-- Typed core mb3 cache/controls, valid/unknown state flags and timestamped telemetry.
-  Successful SET acknowledgement never fabricates reported state.
-- UART1 task on GPIO17/16, serial event/error handling, 60-second core snapshots and
-  configurable compatibility heartbeat 13:9=60 at 60 seconds.
-- ESP-IDF component dependencies and a non-overlapping development partition table.
-  SNTP now uses the real LWIP server-count setting and nondeprecated DHCP API.
+For example, on a 3H a request for speed 6 follows this path.
 
-See [MIOT_PROTOCOL.md](MIOT_PROTOCOL.md) for limits and supported commands.
+1. [Fan Control](../main/matter_runtime.cpp) and the [Matter bridge](../main/matter_bridge.c)
+   translate the user's request to a purifier speed.
+2. [The purifier link](../main/mcu_link_miio.c) queues power on, Favorite
+   mode and index 5. Queue admission means the request is waiting for
+   the next eligible MCU poll.
+3. [The protocol engine](../main/miot_protocol.c) answers `get_down` with
+   `down set_properties 2 2 true 2 5 2 10 10 5`. It matches each result
+   to its service and property IDs.
+4. An accepted SET can refresh a cached setpoint. A later report or GET
+   supplies the measured motor speed. [Matter reporting](../main/matter_runtime.cpp)
+   uses those values with their timestamps and availability.
 
-## Verification
+The [MJSTG1 link](../robot/main/robot_link.c) supplies its own poll schedule
+and sequenced actions. The [RVC mapping](../robot/docs/RVC_MAPPING.md)
+describes which robot states and commands reach Matter.
 
-| Check | Result |
-|---|---|
-| Protocol regressions | Pass |
-| MB3 mapping regressions | Pass |
-| Existing SNTP host tests | Pass |
-| AddressSanitizer + UndefinedBehaviorSanitizer | Pass, no diagnostics |
-| Protocol line coverage | 97.79% (531/543 lines) |
-| Mapping line coverage | 99.04% (103/104 lines) |
-| Protocol / mapping function coverage | 100% / 100% |
-| Required minimum line coverage | 80% per module, enforced by host script |
-| clang-format and `git diff --check` | Pass |
-| ESP32 native build | ESP-IDF v5.4.1, success |
-| Independent review | Two reviewers; identified fixes verified; no outstanding findings |
-| Hardware / chip-tool / commissioning | Not run; not claimed |
-| Remote GitHub Actions | Workflow updated, not run or claimed green in this session |
+## Source and test map
 
-Regressions exercise split/batched input, escaping, invalid/scalar bounds, 21-property
-notifications, cache saturation, mixed-status reads, zero-valued state, namespace
-separation, queue overflow/expiry, lost polling, TX failure, late/mismatched responses,
-timer wraparound, coalescing order, metadata validation and command allowlists.
+| Responsibility | Implementation | Focused tests |
+| --- | --- | --- |
+| Line handling, request order, deadlines and cache | [Engine](../main/miot_protocol.c) and [limits](../main/miot_protocol.h) | [Parser and queue](../tests/miot_uart_parser_test.c) |
+| UART ownership and synchronization | [Wrapper](../main/miot_uart.c) and [purifier port](../main/mcu_port.c) | [Purifier wire fixtures](../tests/purifier_wire_test.c) |
+| Purifier model selection and sampling | [Profile](../main/purifier_profile.h), [IDs](../main/purifier_wire.h), [map](../main/miot_map_3h.c) | [3H map](../tests/miot_map_3h_test.c) |
+| MCU extensions | [Service 91](../main/miot_ext.c) | [Probe and extensions](../tests/miot_ext_test.c) |
+| 3H controller update | [Job](../main/stm32_update_job.cpp), [handover](../main/stm32_update_link.c), [sender](../main/stm32_update_sender.c) | [Link](../tests/stm32_update_link_test.c), [sender](../tests/stm32_update_sender_test.c) |
+| Reboot and reset | [Lifecycle](../main/miot_lifecycle.c), [Matter integration](../main/matter_lifecycle.cpp) | [Admission and timing](../tests/miot_lifecycle_test.c) |
+| MJSTG1 controls and telemetry | [Robot profile](../robot/main/rvc_spec.c), [product adapter](../products/mijia.vacuum.v2/application.c) | [Robot RPCs](../tests/rvc_miot_rpc_test.cpp) |
 
-Both reviewers independently identified queued requests stranded when polling stops.
-The fix moves expiry into `tick()` and cancels remaining queued requests on desync
-without overwriting the active callback payload. Review also caught cross-property
-reordering through coalescing; coalescing now only replaces an adjacent tail update.
-A final negative-zero BLE-version parsing edge case was fixed and reviewed separately.
+## Ownership and diagnostics
 
-The native compiler emits stack-usage files under `build/esp-idf/main/`. The largest
-individual frames are approximately 2.9 KiB (result parser) and 2.8 KiB (dispatcher).
-The UART task has a 12 KiB stack; the main task has 8 KiB. These are static/compiler
-checks, not measured runtime high-water marks. The SDK's Bluetooth Kconfig parser
-warning about `visible if` remains upstream; no application compile error remains.
+With `CONFIG_MCU_MIIO_EXT`, the purifier port owns the UART. It feeds the
+same parser as the builds that use the UART wrapper directly. On 3H the
+port also coordinates the [MCU bootloader transfer](MCU_UPDATE.md) with
+ordinary polling. Other purifier builds omit that transfer path.
 
-## Binaries and reproducibility
+The engine uses caller-owned storage. The wrapper serializes parser input,
+ticks, resets, queue changes and cache reads. Completion callbacks borrow
+their arguments for the duration of the call. A callback that needs data
+later copies it before returning.
 
-`build/airpurifier_3h_transport.bin` is **327760 bytes** (0x50050), fitting the
-0x160000-byte development app slot. This size excludes a real Matter stack and does
-not establish that future Matter+OTA images fit the stock layout.
+Use `abandoned_reads` for unanswered GETs, `expired_writes` for unanswered
+SETs and ACTIONs, `refused_values` for samples outside the selected profile
+and `late_results` for replies rejected during the hold interval.
+[Recovery](LIFECYCLE_RECOVERY.md) distinguishes those outcomes from a
+latched transport fault.
 
-Binary SHA256:
-
-`ae3485bb4353ab97ddc5c0107e7f082cc21676756479ca275dc65e55ded9d839`
-
-The binary, ELF, coverage report, build log and `verification.json` with exact source
-hashes are retained in `../Exports/implementation-2026-09-09/` relative to the repo.
-The original 4 MiB dump's hash was rechecked and is unchanged. Original Ghidra data
-was not modified by this implementation.
-
-Reproduce with:
-
-```sh
-./tools/lint.sh
-CC=clang ./tools/run-host-tests.sh --sanitize --coverage
-# Install/export ESP-IDF tag v5.4.1 and its esp32 toolchain, then:
-idf.py build
-```
-
-The root placeholder esp-matter manifest has been replaced by a recognized
-`main/idf_component.yml` requiring IDF 5.4.1. No ESPHome runtime source was copied.
-The `.bin` is an application image, not a 4 MiB replacement dump, signed OTA payload
-or safe stock-layout update recipe. The development partition table does not retain
-the original NVS/otadata arrangement. No flash command was executed.
-
-## Remaining implementation work
-
-Real Matter endpoints/callback scheduling, Wi-Fi and BLE commissioning, persisted
-fabric/network identity, network-state/time mapping, coherent timezone handling,
-full property/event reporting, reset/commissioning policy, conservative resync after
-link faults, and OTA/partition migration remain open. The endpoint functions in this
-milestone are logging adapters over the confirmed-state cache.
-
-The current firmware leaves network state `unprov`, provides zero time until SNTP
-is valid, logs events and declines reboot/restore/factory/update/echo operations.
-Its startup identity values are not persistent. These deliberate prototype limits
-must be addressed and verified on the owner's device before a drop-in claim.
+See [validation](VALIDATION.md) for test entry points and [hardware
+checks](HIL_TESTING.md) for observations that require an appliance.

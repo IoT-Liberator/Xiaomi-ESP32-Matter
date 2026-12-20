@@ -55,7 +55,7 @@ void miot_uart_get_diagnostics(miot_diagnostics_t *out);
 void miot_uart_lifecycle_finished(void);
 bool miot_uart_begin_maintenance(void);
 /* An update holds the maintenance lease: from a successful begin until the lease is released. A
- * trial image's block is not a lease (docs/SERVICE_LIFECYCLE.md, step 5). */
+ * trial image's block is not a lease (docs/SERVICE_LIFECYCLE.md). */
 bool miot_uart_update_leased(void);
 
 bool miot_uart_quiesce_for_maintenance(void);

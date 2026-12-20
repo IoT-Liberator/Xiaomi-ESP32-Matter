@@ -1,207 +1,165 @@
-# Implemented MIoT ASCII transport
+# MIoT ASCII transport
 
-Source evidence: [stock UART reconstruction](STOCK_UART_CONTRACT.md) and
-[external R&D](EXTERNAL_UART_RESEARCH.md). This implementation is a bounded mb3
-transport for the current Matter firmware. This document describes the 0.6.0 source contract;
-stock reconstruction is historical evidence. Drop-in compatibility still requires hardware
-qualification. The [LAN adapter](MIIO_LAN.md) and [experimental OTS client](XIAOMI_CLOUD.md)
-use this same UART engine; Xiaomi BLE provisioning remains unfinished.
+The [six ESP32 profiles](PRODUCTS.md) exchange commands and reports with a local
+appliance controller over UART. The ESP32 translates selected controls and readings
+into [Matter features](MATTER_FEATURES.md) or [robot features](../robot/docs/RVC_MAPPING.md).
+An MCU property, action or event has no automatic equivalent in Matter.
+[miIO LAN](MIIO_LAN.md) and [Xiaomi Cloud](XIAOMI_CLOUD.md) share the same transport
+when enabled. See the [module map](TRANSPORT_IMPLEMENTATION.md) for source and tests.
 
 ## Transport
 
-UART1 uses TX GPIO17 / RX GPIO16, 115200-8N1, no flow control. Each line ends in CR.
-The maximum wire line is 512 bytes including CR (511 text bytes). LF is ignored;
-backspace/DEL remove the preceding buffered character. Leading spaces are skipped.
-Non-ASCII/control bytes, oversized input or a 1000 ms partial-line timeout cause
-input to be discarded through the next CR before parsing resumes.
+UART1 uses GPIO17 for TX and GPIO16 for RX, 115200-8N1 with no flow control.
+Lines end in CR. The parser accepts 511 text bytes plus CR, ignores LF, skips
+leading spaces and handles backspace and DEL. An invalid byte, an overlong line
+or a 1,000 ms partial-line timeout discards input through the next CR.
 
-Tokens retain JSON scalar spelling, quoted strings and escapes. Accepted scalar
-kinds are booleans, finite numbers and quoted strings, up to 127 characters. Tokens
-are capped at 64. Notifications may contain 21 property triples per line; queued
-requests contain at most 8 properties. These are implementation limits, not claims
-about every firmware revision. Arrays/objects/null are currently unsupported.
+A line holds up to 64 tokens. Values retain their JSON scalar spelling, including
+quotes and escapes, up to 127 bytes. The parser accepts booleans, finite numbers
+and quoted strings. A notification can carry up to 21 property triples and a
+queued GET or SET up to eight properties, subject to the line limit.
 
 ## Polling and completion
 
-Commands enter an 8-entry queue. At most one request is active. Polling with
-`get_down` delivers `down get_properties ...`, `down set_properties ...` or an
-argument-free `down action SIID AIID`. Only adjacent, unobserved single-property writes to the
-same property coalesce. Requests with a local completion observer keep their own transaction. Multi-property requests retain their order. Dispatch is
-limited to one request every 500 ms; immediate UART replies are not rate-limited.
+The MCU asks for work with `get_down`. The ESP32 keeps eight queued requests and
+one active request. Only adjacent single-property writes to the same property
+without a completion observer can coalesce. A poll during an active request or
+while the transport is desynchronized returns `error`. Otherwise the ESP32 sends
+the first applicable reply in this order.
 
-A queued request is stored in 532 bytes instead of the 1,072 of the request type: its values are
-kept back to back, and a request is only accepted when it fits one wire line, which bounds them
-(`MIOT_QUEUE_TEXT_MAX`). The queue still holds eight requests of any accepted size. Only writes
-carry values: a value passed with a GET or ACTION request was never sent, is not kept, and is
-reported back empty in the completion callback.
+1. Dispatch the head of the queue if eligible, at least 500 ms after the preceding
+   request. Immediate UART acknowledgements have no such delay.
+2. Send a pending `down MIIO_net_change` notification.
+3. On purifiers, request `down MIIO_mcu_version_req` once if the version is missing.
+4. Send `down none`.
 
-The 4000 ms budget starts when the request is enqueued. `tick()` expires queued
-requests even without polling. A GET already transmitted that times out is abandoned:
-it changed nothing on the MCU, so nothing is ambiguous. The unsent queue is cancelled and,
-as after an RX loss, the core is read again before any write. The next snapshot
-(at most 5 s) does that, and the link is whole within seconds
-(`diagnostics.abandoned_reads` counts these). A late answer to the abandoned GET is checked
-against the request then pending, like any other, and only an identical read can match it.
-Before 2026-12-09, a timed-out GET latched the link like a write. An MCU that sent its own
-request (`net`, `time`) in place of the answer, or a lost answer line, then left every
-`get_down` answered `error` until the STM32 restarted.
-A well-formed value the property map does not accept (outside its range, as a 10:8 of 36135
-from the emulated MCU) is dropped alone and counted (`diagnostics.refused_values`): the rest of
-its `properties_changed` line or GET result is taken and the line is answered `ok`. In a GET
-result that element completes with `MIOT_VALUE_REFUSED` (-4005), which MIIO LAN returns for that
-item. A malformed line (bad syntax, unknown ids in a result, duplicates) is still answered
-`error` whole. Before 2026-12-09 one out-of-range value refused the whole line, so a periodic
-group read was refused on every turn.
+| Request after `down` | Fields after `result` |
+| --- | --- |
+| `get_properties SIID PIID ...` | `SIID PIID status` for every property, followed by its value only for status zero |
+| `set_properties SIID PIID value ...` | `SIID PIID status` for every property |
+| `action SIID AIID` | `SIID AIID status`, with optional `PIID value` pairs on success |
 
-A SET or ACTION already transmitted that times out expires, as the stock module lets it
-(owner's decision of 2026-12-09). The link is released at once: no latch, no restart, no
-automatic retry, and the unsent queue keeps its order. Its outcome is unknown, and the caller
-gets `MIOT_EXPIRED`:
-- an expired SET has its properties read again (a GET of the same ids, queued behind what
-  waits), so the cache and Matter show what the MCU really holds;
-- an expired ACTION is reported as expired, and a MIIO LAN caller gets -4004 for it
-  ([MIIO_LAN.md](MIIO_LAN.md)). Nothing is read for it.
+An accepted result receives `ok`. A nonzero status rejects that item. Successful
+GET items in the same response can still update the cache. Incomplete,
+duplicate, extra or mismatched result fields cause `error` and leave the request
+pending until a valid reply or the deadline.
 
-The wire has no transaction IDs, so a late answer could be taken for a newer request with the
-same ids. For `MIOT_QUARANTINE_MS` (2 s) after the expiry, no request touching an id of the
-expired one goes on the line: it waits at the head of the queue, inside its own 4 s budget. A
-late `result` meanwhile matches nothing on the line: it is answered `error`, completes nothing
-and is counted (`diagnostics.late_results`). After the quarantine an answer later than 6 s
-after the request could still match a new request of the same ids; that residual case is
-accepted, as on the stock module. `diagnostics.expired_writes` counts the expiries. The RTC
-in-flight guard is cleared by an expiry, as by an answer. Host tests:
-`expired_action_late_result()`, `queue_regressions()` and `limits_and_failures()` in
-`tests/miot_uart_parser_test.c`, and the expired SET in `tests/miot_map_3h_test.c`.
+### Timeouts and link recovery
 
-TX failure and an uncorrelated MCU `error` during an active operation still latch the link into
-a passive/desynchronized state and cancel the unsent queue. The
-transport continues accepting telemetry, but dispatches no further requests. The
-application clears this latch only after an explicit operator assertion of an actual STM32
-reset, then requires fresh core readback (power and mode) before accepting writes. ESP-only
-restart is insufficient: an RTC in-flight guard and an NVS ambiguity latch preserve uncertainty.
-There is no timed "drain" or automatic retry of ambiguous transactions. See
-[LIFECYCLE_RECOVERY.md](LIFECYCLE_RECOVERY.md) for reset admission and persistence details.
+Each request has 4,000 ms from enqueue, including queue time. The transport
+checks deadlines even when the MCU stops polling.
 
-RX data loss has a separate recovery path: discard unsent work and stale cache, then require a
-successful core GET before resuming SET/ACTION. A request already on the line stays pending: its
-answer may still arrive whole, and unanswered it expires like any other (a read is abandoned, a
-SET or ACTION is quarantined and its ids read again). Lost bytes never latch the link. Before
-0.8.1 a loss during an outstanding request latched it until an MCU reset was confirmed, and a
-loss every few hours (seen on units with no download running) left a unit unreachable for the
-MCU within a day.
+| Condition | Effect |
+| --- | --- |
+| Unsent request expires | The caller receives an expiry. Nothing went on the wire. |
+| Active GET expires | Abandon the read, cancel queued work and require a fresh core read before writes. |
+| Active SET expires | Report an unknown outcome and attempt a GET behind existing work. The robot excludes write-only IDs. |
+| Active ACTION expires | Report an unknown outcome without replay or automatic readback. |
+| RX data loss | Drop queued work and invalidate cached data. A transmitted request can still complete or expire. Require a core read before writes. |
+| A request cannot be transmitted, or the peer replies with a bare `error` during a request | Cancel queued work and stop dispatch. Telemetry can still arrive. |
 
-- SET results contain complete, unique SIID/PIID/status triples matching the request.
-- GET results contain SIID/PIID/status, plus a value only when status is zero.
-- ACTION results contain matching SIID/AIID/status and optional property/value pairs.
-- Incomplete, extra, duplicate or mismatched results return `error` without updating
-  state or completing the active request. The deadline still applies.
-- A valid result receives `ok`; nonzero property statuses complete as rejected.
-  Successful GET values may still update the cache in a mixed-status response.
-- SET success never fabricates telemetry. Confirmed state comes from reports or GET.
+Expired writes and actions are never retried automatically. Their IDs are held
+for 2 s. A matching request waits at the head of the queue within its own
+deadline. A late result without a matching active request receives `error`.
+There is no transaction ID on the wire, so a sufficiently late result can
+match a newer request for the same IDs.
 
-Completion callbacks distinguish done, rejected, expired, I/O-error and cancelled
-requests. Callback pointers are synchronous and borrowed; callbacks must not reenter
-the engine/public UART API or keep those pointers. Single-property coalescing replaces
-an unsent intent; it does not create a second wire transaction.
+For a purifier, the core read must return both power and mode. On MJSTG1,
+a successful read of status `2:1` is sufficient. The [robot link](../robot/main/robot_link.c)
+defines this recovery condition.
+
+The purifier's in-flight guard and persistent ambiguity flag protect against
+an ESP32-only restart after a transport fault. Clearing a latched fault requires
+confirmation that the MCU reset, followed by a fresh read of power and mode.
+See [lifecycle and recovery](LIFECYCLE_RECOVERY.md).
 
 ## Inbound data and mb3 mapping
 
-`properties_changed` is validated as a complete batch before committing to a 64-entry
-cache. The cache records lexical values and timestamps, including unknown properties.
-Invalid known mb3 types/ranges fail the whole batch. A full cache rejects new keys
-without partially applying that batch. Snapshot getters distinguish unknown state
-from valid false/zero. Matter snapshots expire values after 180 seconds; field-specific MCU faults can invalidate
-measurements sooner. Communication loss does not refresh cached values.
+The cache holds 64 properties on a purifier and 24 on the robot. A GET or
+`properties_changed` sample that parses but fails the model's type or range
+check is discarded individually. The GET item receives `MIOT_VALUE_REFUSED`
+(`-4005`). The remaining samples commit together. Malformed batches, duplicate
+retained keys or insufficient cache space leave the cache unchanged.
 
-`event_occured` has its own callback namespace, preserving each occurrence and its
-arguments. The mb3 application adapter logs each event and hands it to one receiver, the
-Cloud client when that is enabled, which uploads it ([XIAOMI_CLOUD.md](XIAOMI_CLOUD.md),
-"Reports and events"); the receiver copies and returns, and the `ok` to the MCU does not wait
-for it. The adapter does not expose Matter events or infer fault state from them. No event is
-inserted into the property cache merely because its numeric ID matches a property.
+A successful SET can refresh an existing cached setpoint without emitting a
+report. On 3H, `10:8` and `10:9` are excluded from this shortcut. Use a fresh GET
+or report to check the actual motor state. Readings expire after 180 s for the
+Matter mapping. Faults can invalidate individual measurements sooner.
 
-Writable core controls: power 2:2, level 2:4, mode 2:5, beeper 5:1, brightness 6:1,
-child-lock 7:1, Favorite index 10:10. The map Favorite helper batches
-mode 2:5=2 and index 10:10=0..14; Matter speed 1..15 additionally includes power 2:2=true
-in the same request. Matter speed zero means power off. Values outside declared ranges are rejected, not
-clamped. The AQI update duration 13:9 is writable for 0..65534, so that a stock client's
-status helper passes; the heartbeat below writes it as well. The conflicting 15:10 write, the
-motor-favorite 10:7 path and the filter-reset action 4:1 are not enabled by the mb3 adapter
-([DECISIONS.md](DECISIONS.md)). The generic engine supports argument-free actions; the
-application admits two of them from the MIIO dispatcher, toggle 8:1 and toggle-mode 8:2
-([MIIO_LAN.md](MIIO_LAN.md), "Actions"), and after either the power state has to be read again
-before a toggle is computed from it.
+The 3H adapter attempts a GET every 5 s. Each accepted request advances the
+sequence **core, core, extra**. Contention or maintenance can extend the interval.
 
-The application attempts a GET every 5 seconds, beginning in its startup loop. Successful
-queue admission advances a repeating core/core/extra sequence:
+| Batch | 3H properties |
+| --- | --- |
+| Core | Power `2:2`, mode `2:5`, Favorite index `10:10`, PM2.5 `3:6`, humidity `3:7`, temperature `3:8`, fault `2:1`, preset `2:4` |
+| Extra | Filter life `4:3`, filter hours `4:5`, child lock `7:1`, brightness `6:1`, RPM `10:8`, buzzer `5:1`, reboot cause `15:6`, door `15:5` |
 
-| Batch | Properties |
-|---|---|
-| Core (8) | Power 2:2, mode 2:5, Favorite index 10:10, PM2.5 3:6, RH 3:7, temperature 3:8, fault 2:1, preset level 2:4 |
-| Extra (7) | Filter life 4:3, filter hours 4:5, child lock 7:1, brightness 6:1, RPM 10:8, buzzer 5:1, reboot cause 15:6 |
+On 3H a Matter speed of zero switches power off. Speed 1–15 requests power on,
+Favorite mode (`2:5=2`) and zero-based index `10:10` in a single SET. The
+3H may also report an index of 15 for a motor target outside those 15 steps.
+That value is visible to miIO, and the Matter Favorite setting is unavailable.
+The 3H compatibility heartbeat requests `13:9=60` every 60 s when enabled
+and when the link is available. The [3H schema](EXTERNAL_UART_RESEARCH.md)
+identifies it as an AQI heartbeat.
 
-Thus each extra batch is requested nominally every 15 seconds; queue/admission failures can
-extend that interval. The AQI heartbeat queues 13:9=60 every 60 seconds when enabled, subject
-to queue budgets, recovery gates and lifecycle/OTA pauses. It is not a proven whole-MCU watchdog.
+The 3H accepts PM2.5 through `3:6` up to 600 µg/m³ on the ordinary link.
+With an armed project MCU, Matter can report up to 1,000 µg/m³ while
+the [miIO getter](../main/miot_map_3h.c) caps the result at 600 µg/m³.
+
+For [miIO LAN](MIIO_LAN.md), the 3H passes unlisted property IDs to the
+controller. The four additional purifier profiles validate ordinary requests
+against their own property maps. This difference is independent of which
+properties have a Matter mapping.
+
+Elite, 4, 4 Pro and Smartmi cycle through **core, core, extra, core, core,
+product** with [profile-specific IDs](../main/purifier_wire.h). Their periodic
+batches omit filter counters. The 4 and 4 Pro have 12 Favorite levels.
+Elite and Smartmi have 15. Smartmi omits Manual mode (Preset in Matter). The robot uses its own
+[read and action schedule](../robot/docs/MIOT_RPC.md).
+
+`event_occured` uses a separate namespace. On 3H the Cloud receiver can forward
+events when enabled. The UART acknowledgement is independent of upload.
+A supported [service 91 panel request](MIIO_EXTENSIONS.md) can ask the ESP32 to
+open commissioning. Neither path creates a generic Matter event stream.
 
 ## Handshake, time and network state
 
-Supported queries/reports: `model`, `mcu_version`, `ble_config set/dump`, `arch`,
-`version`, `mac`, `net`, `time` and `time posix`. Only `zhimi.airpurifier.mb3` is
-accepted as the model. Model/MCU/BLE metadata are kept in RAM; model persistence
-and MCU version-triggered resynchronization are not implemented. The MCU announces its
-version only when it starts, so after a restart of the ESP32 alone the first idle poll that
-finds no version gets `down MIIO_mcu_version_req`, once; the MCU answers with `mcu_version`,
-which then fills `mcu_fw_ver` in `miIO.info` and `_otc.info`. `version` returns the
-actual ESP application descriptor version (`host-test` in host fixtures). The legacy
-`ble_config dump` spelling `0.1.0_XXXX` is stored compatibility metadata, not the Matter
-application version or evidence of an implemented Xiaomi BLE provisioning service.
+`model` accepts the identity compiled into the image. `mcu_version` carries
+four decimal digits. The purifier's version request repopulates this field
+after an ESP32-only restart. `version` returns the ESP application descriptor.
+`ble_config set/dump` uses separate legacy metadata with the spelling
+`0.1.0_XXXX`. Elite also accepts `echo off`. Other queries include `arch`,
+`mac`, `net`, `time` and `time posix`.
 
-The time callback replies `0` until either Matter or SNTP supplies valid time. `time posix`
-returns Unix seconds; calendar replies use UTC. Numeric timezone requests are unsupported.
-Matter local schedules use the separate Time Synchronization cluster's timezone/DST state;
-UART calendar replies do not apply those offsets. IPv4 address loss preserves SNTP when
-station IPv6 remains available; Wi-Fi disconnection clears both families and SNTP validity.
-Matter time validity is tracked independently.
+Calendar replies use UTC, Unix time uses seconds and the reply is `0` until
+Matter or SNTP supplies valid time. [Local schedules](TIME_SYNC.md) use the
+Matter Time Synchronization cluster's timezone and DST settings separately.
 
-Network state starts `unprov`. Matter connectivity/fabric events update it to `unprov` without
-saved Wi-Fi, `offline` when configured but disconnected, `local` when connected without a
-fabric, or `cloud` when connected with a fabric. `cloud` is the STM32's legacy display token;
-it does not indicate a Xiaomi cloud login. The adapter also accepts `uap`, which the current
-connectivity mapping does not generate. An update of the ESP32 or the MCU shows `updating` for as
-long as it holds the maintenance lease, as the stock module does (the stock MCU then draws its
-"Updating" screen); the state the network reports meanwhile is kept and sent again when the lease
-is released. A successful ESP32 update restarts with `updating` still shown, and the new image
-sends its own state: the first MCU poll after a start gets the state, `unprov` included. Changes are delivered on
-subsequent MCU polling. During an update and in the start after it, `updating` carries a step
-0..100 (`down MIIO_net_change updating 37`, MIIO only): [UPDATE_PROGRESS.md](UPDATE_PROGRESS.md).
+On purifiers the display state is `unprov` without saved Wi-Fi, `offline`
+when configured but disconnected, `local` when connected without a fabric and
+`cloud` when connected with a fabric. Here `cloud` is a display state. It says
+nothing about Xiaomi account login. A maintenance operation can override the
+state with `updating` and a [progress value](UPDATE_PROGRESS.md) from 0 to 100.
+After release the ESP32 reports the current connectivity state again.
 
 ## Lifecycle and remaining boundaries
 
-Bare `restore` is a factory reset of this firmware: the stock MCU sends it for both
-two-button gestures (five and fifteen seconds), so with a stock MCU either gesture erases
-fabrics, Wi-Fi and the owner's Xiaomi binding and keeps the unit's identity
-([LIFECYCLE_RECOVERY.md](LIFECYCLE_RECOVERY.md)). It is admitted like `reboot`, replies `ok`, and
-the reset runs on the Matter task 4000 ms later with RPC/heartbeat paused.
-Bare `reboot` requires idle transport and no competing maintenance action, replies `ok`, then
-restarts the ESP after 4000 ms with RPC/heartbeat paused. Failed ACK transmission cancels the
-reservation; duplicate admission is suppressed for 30 seconds. An ACK confirms admission,
-not successful execution of the later SDK operation.
+On the stock 3H MCU both two-button gestures (5 s and 15 s) send `restore`.
+This **factory resets the ESP32**, removing fabrics, Wi-Fi and the owner's
+Xiaomi binding while preserving device identity. A bare `reboot` restarts
+the ESP32. For either operation the ESP32 checks admission, sends `ok` and
+schedules execution 4 s later. A failed acknowledgement cancels admission.
+The acknowledgement alone cannot establish that the reset completed.
 
-`factory` (stock manufacturing setup), `update_me`, `echo`, legacy `props`/`event` and unknown
-commands return `error`. Authenticated Matter factory reset is a separate administration
-operation, described in [LIFECYCLE_RECOVERY.md](LIFECYCLE_RECOVERY.md). MCU updates and filter
-reset remain unavailable. Physical panel gestures and every stock boot/UI interaction still
-require qualification on the actual purifier.
+The stock manufacturing command `factory`, unsolicited `update_me` and legacy
+`props` and `event` commands are unsupported. The ESP32 initiates a
+[3H MCU update](MCU_UPDATE.md) separately with `down update_fw`. The other
+purifier builds and MJSTG1 have no MCU update sender.
 
 ## Thread ownership
 
-The pure-C engine uses caller-owned fixed storage and requires serialized calls.
-The ESP-IDF wrapper owns its singleton and mutex. A UART event task reads and feeds the parser under the same mutex used for peer-session
-reset, handles FIFO/frame/parity/break errors and ticks deadlines. Data loss selects the
-idle-readback or ambiguous-quarantine recovery path according to outstanding RPC state. The application task may enqueue requests or copy cached values
-through the locking wrapper. Driver initialization, callbacks and startup are ordered
-before the first RX task can run; time synchronization never delays UART startup.
-
-Current testing/build evidence: [VALIDATION.md](VALIDATION.md). Earlier transport milestones:
-[TRANSPORT_IMPLEMENTATION.md](TRANSPORT_IMPLEMENTATION.md).
+The UART task feeds the parser and ticks deadlines under the wrapper mutex.
+Application tasks enqueue work or copy cached values through the same wrapper.
+Callbacks run synchronously. Copy any values needed later and avoid re-entering
+the transport from a callback. See [validation](VALIDATION.md) for the host and
+emulator checks.
