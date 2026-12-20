@@ -13,8 +13,11 @@ A visible BLE advertisement alone does not mean provisioning is available.
 
 If no network was imported, neither Matter commissioning nor Xiaomi BLE
 can supply Wi-Fi during that trial. After three starts of 60 seconds each,
-the 3H returns to the original application. Check the original network
-configuration there before trying the installation again.
+the 3H returns to the original application. The first boot saves a
+[Wi-Fi journal](WIFI_BROKER.md#boot-migration-ota-and-reset) even if no
+network was imported. If that journal survives the return to Xiaomi,
+reinstalling Matter uses it again. Changing Wi-Fi in the Xiaomi application
+alone cannot trigger a new import while the journal exists.
 
 The unconfigured paths below apply after a confirmed installation, for
 example after a factory reset, or when there is no bootable fallback
