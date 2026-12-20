@@ -12,7 +12,13 @@ charge of the robot. The default developer build omits the update service.
 | First installation from compatible Xiaomi firmware | `robot_rvc_matter-xiaomi.bin` | Xiaomi's existing updater checks its download format and CRC |
 | Upgrade an earlier compatible Matter release | `robot_rvc_matter-ota.bin` | Matter OTA Provider and Requestor, or the authenticated miIO LAN updater |
 | Back up the device once, then return to Matter | `xdumper-matter-ota.bin` | [Authenticated LAN maintenance](../../docs/OTA.md#one-boot-matter-backup) |
-| Return to Xiaomi firmware and keep running it | Owner's signed restore package | [Authenticated LAN restore](#replacing-or-restoring-the-oem-application) |
+| Return to Xiaomi firmware and keep running it | Exact 2.0.8 application signed for the installed build | [Authenticated LAN restore](#replacing-or-restoring-the-oem-application) |
+
+**Before reusing the original slot**, check your recovery options. The
+public release provides the verification key. It includes neither the OEM
+image nor a signature for that image. A personal backup alone cannot
+supply the signed package required by the LAN restore operation. If
+you depend on switching back to the original slot, preserve that slot.
 
 The signed application `robot_rvc_matter.bin` is the payload inside the
 two installation packages. Keep an original backup before installing or

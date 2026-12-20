@@ -6,6 +6,13 @@ and one advertising set. Matter takes priority. The Xiaomi service handles
 registration, login and initial Wi-Fi setup for Xiaomi Home. It does not
 carry normal Matter controls, serve miIO LAN requests or transfer backups.
 
+**Advertising depends on the MCU.** The [coordinator](../main/ble_coordinator.c)
+uses the product number from `ble_config set` or the configured fallback
+`CONFIG_XIAOMI_BLE_PRODUCT_ID`. A value of zero suppresses FE95 advertising.
+The [Smartmi simulator](../sim/purifiers/peer.py) sends no product number
+for `za1`, and the default fallback is zero. Matter commissioning remains
+available. Xiaomi Home BLE setup is unverified on physical Smartmi units.
+
 For MJSTG1 FULL, see [Xiaomi Home hotspot setup](../robot/docs/SOFTAP.md).
 For the user-facing setup sequence see [joining an existing network](XIAOMI_BLE_WIFI_PLAN.md).
 The [service lifecycle](SERVICE_LIFECYCLE.md) determines whether BLE is active.

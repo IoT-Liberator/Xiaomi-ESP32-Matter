@@ -52,15 +52,18 @@ provider to start again. The device keeps its Matter setup code, region and
 Xiaomi records. The MCU receives no update or reset request.
 
 The [LAN token marker](../../docs/STORAGE_MAP.md#mjstg1-lan-token-after-reset)
-distinguishes a locally generated replacement from a provisioned credential.
+distinguishes a new device-generated token from one already in use.
+It applies after a reset and when the Matter administrator requests LAN
+access on a device with no saved token. Even a power loss between saving
+the token and sending the reply leaves a way back into setup.
 An unmarked legacy token stays usable. An upgrade cannot infer a removal that
 already happened. If power fails after fabric removal but before the empty
 journal is saved, the pending action is lost. For an already stranded board
 use the ordinary factory reset to start setup again.
 
 Removing the robot from Xiaomi Home is a separate operation. A local
-factory reset also clears saved Wi-Fi and Matter fabrics. A LAN token
-renewed by factory reset counts as independent access once the device
+factory reset also clears saved Wi-Fi and Matter fabrics. A locally generated token
+counts as independent access once the device
 has answered an authenticated LAN client.
 
 ## FULL session handling

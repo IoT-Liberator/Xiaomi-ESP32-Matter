@@ -9,10 +9,15 @@ working network when adding the other service.
 | Starting state | Setup | Result |
 | --- | --- | --- |
 | Unconfigured appliance, Matter only | Use the [onboarding payload](FACTORY_DATA.md#the-onboarding-payload) with a Matter controller while commissioning is open. The controller supplies Wi-Fi if required. | Matter fabric and Wi-Fi. Xiaomi Cloud remains unconfigured. |
-| Unconfigured purifier, Xiaomi Home first | Use [Xiaomi BLE provisioning](XIAOMI_BLE.md#wi-fi-provisioning) on a build with FE95. | The phone supplies Wi-Fi and Xiaomi enrollment details. The device joins Wi-Fi and can contact the regional Cloud service. |
+| Unconfigured purifier, Xiaomi Home first | Use [Xiaomi BLE provisioning](XIAOMI_BLE.md#wi-fi-provisioning) when FE95 is advertised. This requires a nonzero Xiaomi BLE product number. | The phone supplies Wi-Fi and Xiaomi enrollment details. The device joins Wi-Fi and can contact the regional Cloud service. |
 | Unconfigured MJSTG1 FULL, Xiaomi Home first | Use the robot's [setup hotspot](../robot/docs/SOFTAP.md). | The same Wi-Fi broker receives the setup from the phone over the AP transport. |
 | Xiaomi Home already online | Commission Matter on the existing network while the window is open. For an additional fabric, open a window from the current Matter administrator. | The appliance keeps the committed Xiaomi enrollment. |
 | Matter already online, local miIO control wanted | Use a client supporting the [Matter administrator extension](MIIO_LAN_TOKEN_MATTER.md). | Access to local miIO without adding a fabric or enrolling in Xiaomi Cloud. |
+
+**Smartmi (za1).** The current simulator supplies no Xiaomi BLE product
+number and the release has no nonzero fallback. It advertises Matter during
+commissioning. Xiaomi Home setup over FE95 depends on a compatible MCU
+providing a product number and remains unverified on this model.
 
 Xiaomi Home's initial Wi-Fi setup requires an unconfigured station. Obtaining
 a LAN credential through Matter does not start that setup or bind an account.

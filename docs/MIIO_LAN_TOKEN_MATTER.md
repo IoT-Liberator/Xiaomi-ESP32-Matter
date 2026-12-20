@@ -29,7 +29,20 @@ ownership of a Xiaomi account.
 
 Invalid request shape receives `InvalidCommand`. A non-administrator receives
 `UnsupportedAccess`. A request without a timed interaction receives
-`NeedsTimedInteraction`. A storage or identity failure receives `Failure`.
+`NeedsTimedInteraction`. An identity error or recoverable storage failure returns `Failure`.
+
+If a journal write has an uncertain outcome, the firmware restarts. The CASE
+session can end without a reply, just as it can during a power cut. Reconnect
+and repeat the request. The device reuses the saved primary credential, even
+if only the device record reached storage before the restart. A missing
+response does not mean the device discarded its record.
+
+On MJSTG1 a newly generated credential alone does not establish independent
+access after the [last fabric is removed](../robot/docs/SOFTAP.md#removing-the-last-matter-fabric).
+The robot uses the same ownership marker as after a factory reset. An
+authenticated LAN exchange confirms independent access. This affects
+last-fabric cleanup only. It adds no step to the Matter command.
+
 This command's firmware code does not log token bytes. Controller tools may log
 responses. The application must keep its received token in its private
 credential store.

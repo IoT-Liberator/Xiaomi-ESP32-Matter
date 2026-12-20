@@ -280,7 +280,7 @@ bool read_stock(void *, uint32_t offset, void *data, size_t size) {
 // The enrollment record of an imported unit, from this chip's own identity: what LAN and the Cloud
 // need beside the journal, and what a start without a journal imports again. Written before the
 // journal, so that a cut in between imports the same state at the next start.
-bool write_record(const WB::Enrollment &e) {
+bool write_record(const WB::Enrollment &e, [[maybe_unused]] bool generated = false) {
   uint64_t did = 0;
   uint8_t mac[6];
   nvs_handle_t h;
@@ -288,12 +288,18 @@ bool write_record(const WB::Enrollment &e) {
       nvs_open_from_partition(storage_map_nvs_label(STORAGE_XIAOMI), "xiaomi", NVS_READWRITE, &h) !=
           ESP_OK)
     return false;
-  bool ok = nvs_set_u64(h, "did", did) == ESP_OK && nvs_set_blob(h, "mac", mac, 6) == ESP_OK &&
-            nvs_set_blob(h, "lan_token", e.lan_token.data(), e.lan_token.size()) == ESP_OK &&
-            nvs_set_u64(h, "account_uid", e.account_uid) == ESP_OK &&
-            nvs_set_u8(h, "cloud_enabled", e.cloud_enabled) == ESP_OK &&
-            nvs_set_u16(h, "region", e.cloud_region[0] | e.cloud_region[1] << 8) == ESP_OK &&
-            nvs_commit(h) == ESP_OK;
+  bool ok = nvs_set_u64(h, "did", did) == ESP_OK && nvs_set_blob(h, "mac", mac, 6) == ESP_OK;
+#if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
+  // A new local credential may reach storage before the Matter response reaches the client.
+  // Mark it before writing it so recovery never mistakes a partial write for an imported token.
+  if (generated)
+    ok = ok && nvs_set_u8(h, "lan_private", 1) == ESP_OK;
+#endif
+  ok = ok && nvs_set_blob(h, "lan_token", e.lan_token.data(), e.lan_token.size()) == ESP_OK &&
+       nvs_set_u64(h, "account_uid", e.account_uid) == ESP_OK &&
+       nvs_set_u8(h, "cloud_enabled", e.cloud_enabled) == ESP_OK &&
+       nvs_set_u16(h, "region", e.cloud_region[0] | e.cloud_region[1] << 8) == ESP_OK &&
+       nvs_commit(h) == ESP_OK;
   nvs_close(h);
   return ok;
 }
@@ -555,6 +561,8 @@ class Driver final : public NC::WiFiDriver {
     return staged.wifi.ssid_size != 0 && ssid.size() == staged.wifi.ssid_size &&
            memcmp(ssid.data(), staged.wifi.ssid.data(), ssid.size()) == 0;
   }
+
+public:
   void Publish() {
     const auto *state = broker.CommittedState();
     if (!state || !xiaomi_enrollment().Publish(state->enrollment))
@@ -574,6 +582,8 @@ class Driver final : public NC::WiFiDriver {
       rvc_softap::owner::Clear();
 #endif
   }
+
+private:
   void StartApplied() {
     if (!apply(staged))
       uncertain();
@@ -1434,8 +1444,9 @@ extern "C" bool wifi_broker_get_or_provision_lan_token(uint8_t out[16]) {
     if (update_record) {
       std::array<uint8_t, 16> readback{};
       bool present = false, complete = false;
-      ok = write_record(next) && read_record_token(readback, present, complete) && present &&
-           complete && readback == token;
+      const bool generated = !record_present && !enrollment.lan_token_present;
+      ok = write_record(next, generated) && read_record_token(readback, present, complete) &&
+           present && complete && readback == token;
       WB::Wipe(readback.data(), readback.size());
     }
     if (ok && update_journal) {
@@ -1446,8 +1457,8 @@ extern "C" bool wifi_broker_get_or_provision_lan_token(uint8_t out[16]) {
     }
     if (ok)
       staged.enrollment = broker.CommittedState()->enrollment;
-    if (!xiaomi_enrollment().Publish(ok ? staged.enrollment : enrollment))
-      uncertain();
+    // Apply the same last-fabric policy here as on the next boot.
+    driver.Publish();
     WB::Wipe(&next, sizeof(next));
     if (!ok) {
       WB::Wipe(token.data(), token.size());

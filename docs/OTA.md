@@ -7,6 +7,11 @@ by the firmware that is running *now*. The six ESP32 projects share the developm
 VID/PID `FFF2/8001`. Serve one product at a time to the intended node. Keep the
 original firmware backup before replacing a slot.
 
+**MJSTG1 recovery.** The [persistent LAN restore](../robot/docs/RVC_OTA.md#replacing-or-restoring-the-oem-application)
+requires the exact OEM 2.0.8 application and a matching trusted signature.
+The public release supplies neither. A full backup alone cannot replace that
+signature. Preserve the original slot if you rely on it for a return to Xiaomi.
+
 | Device | From compatible Xiaomi firmware | From an earlier compatible Matter build |
 | --- | --- | --- |
 | 3H · mb3 | `airpurifier_3h_matter-xiaomi.bin` | `airpurifier_3h_matter-ota.bin` |

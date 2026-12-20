@@ -26,6 +26,10 @@ The Identify panel effect requires service 91 capability 64.
 The robot has no Matter room selection, Service Area, map, cleaning history,
 countdown or operational phases. There is no Amicro firmware updater.
 
+**Xiaomi Home setup.** [FE95 advertising](XIAOMI_BLE.md) requires a nonzero
+Xiaomi BLE product number. The current Smartmi simulator supplies none.
+MJSTG1 uses its own setup hotspot.
+
 **Test coverage.** The additional purifier profiles have simulator coverage
 only. A successful simulated boot and a miIO readback do not establish phone
 commissioning or physical compatibility. The [robot guide](../robot/README.md#assembled-robot)

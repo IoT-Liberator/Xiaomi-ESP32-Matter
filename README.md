@@ -34,7 +34,7 @@ All six applications support signed Matter updates. **New in 0.9.2**, a Matter a
 
 ### One-boot Matter backup
 
-An authenticated [XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup) uses the companion from the same release. **It overwrites the inactive slot**, including any original Xiaomi application there. Preserve a factory backup first. XDUMPER restores the running Matter application into that slot before backing up the complete SPI flash and readable eFuse registers. The device returns to Matter on restart.
+An authenticated [XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup) uses the companion from the same release. **It overwrites the inactive slot**, including any original Xiaomi application there. Preserve a factory backup first. On MJSTG1, [restoring OEM over LAN](robot/docs/RVC_OTA.md#replacing-or-restoring-the-oem-application) also requires a trusted signature for the exact OEM executable. XDUMPER restores the running Matter application into that slot before backing up the complete SPI flash and readable eFuse registers. The device returns to Matter on restart.
 
 ## Before installing
 
