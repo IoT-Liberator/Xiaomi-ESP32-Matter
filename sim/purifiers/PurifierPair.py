@@ -1,5 +1,6 @@
-"""Robot library for ESP32 + the actual Embassy app-purifier ELF in Renode."""
+"""Robot library for ESP32 + the actual Embassy app-purifier firmware in Renode."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,8 +14,30 @@ sys.path.insert(0, str(ROOT))
 
 from sim.e2e.E2eEmu import E2eEmu, MCU_ROOT  # noqa: E402
 from sim.e2e.emu import runtime, unit  # noqa: E402
-from sim.purifiers.peer import PRODUCTS, startup  # noqa: E402
+from sim.purifiers.peer import PRODUCTS, application_name, startup  # noqa: E402
 from MiioHost import MiioHost  # noqa: E402
+from tools.release_policy import app_descriptor  # noqa: E402
+
+
+def verified_controller(profile, transfer, work):
+    """Reuse the MCU repository's verifier and load only the bytes it returned."""
+    sys.path.insert(0, str(MCU_ROOT / "tools"))
+    try:
+        import product_transfer
+    finally:
+        sys.path.pop(0)
+    path = Path(transfer) / f"{profile}.sim.bin"
+    image = product_transfer.receive(
+        profile,
+        [path.read_bytes()],
+        path.with_suffix(".json").read_bytes(),
+        path.with_suffix(".sig"),
+        Path(os.environ["MCU_SIGNING_PUBKEY"]),
+    )
+    logger.console(f"Verified MCU transfer sha256={hashlib.sha256(image).hexdigest()}")
+    binary = work / "controller.bin"
+    binary.write_bytes(product_transfer.payload(profile, image))
+    return binary
 
 
 class PurifierPair(E2eEmu):
@@ -31,7 +54,15 @@ class PurifierPair(E2eEmu):
         flash = work / "flash.bin"
         efuse = work / "unit.efuse"
         inputs = {k: build / name for k, name in unit.BUILD_FILES.items()}
-        inputs["app"] = build / f"airpurifier_{profile}_sim.bin"
+        project = application_name(profile, os.getenv("PURIFIER_VARIANT", "sim"))
+        inputs["app"] = build / f"{project}.bin"
+        _, self.firmware_version = app_descriptor(inputs["app"].read_bytes())
+        transfer = os.getenv("MCU_TRANSFER_ROOT")
+        controller = (
+            verified_controller(profile, transfer, work) if transfer else Path(mcu_elf)
+        )
+        for label, path in (("ESP32", inputs["app"]), ("MCU", controller)):
+            logger.console(f"{label} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}")
         unit.make_flash(
             **inputs, flash=flash, efuse=efuse, model=PRODUCTS[profile].model
         )
@@ -55,8 +86,12 @@ class PurifierPair(E2eEmu):
             quiet=True,
         )
         self._renode("emulation SetAdvanceImmediately true")
-        self._renode(f"sysbus LoadELF @{self.monitor_path(mcu_elf)}", quiet=True)
         vectors = "0x08002000" if profile == "za1" else "0x08008000"
+        image = self.monitor_path(controller)
+        if transfer:
+            self._renode(f"sysbus LoadBinary @{image} {vectors}", quiet=True)
+        else:
+            self._renode(f"sysbus LoadELF @{image}", quiet=True)
         self._renode(f"cpu VectorTableOffset {vectors}")
         bus = "i2c2" if profile == "vb4" else "i2c1"
         nv = f"sysbus.{bus}.nv"
@@ -97,6 +132,9 @@ class PurifierPair(E2eEmu):
         info = self.miio_call("miIO.info")
         if info["model"] != product.model or info.get("mcu_fw_ver") != versions[0]:
             raise AssertionError("wrong miIO model or controller version")
+        if info.get("fw_ver") != self.firmware_version:
+            raise AssertionError("running ESP32 version differs from application descriptor")
+        logger.console(f"miIO.info ESP32 {self.firmware_version}, MCU {versions[0]}")
         mode = (2, 5) if self.profile == "za1" else (2, 4)
         settings = {(2, 1): True, product.favorite: product.levels - 1, mode: 2}
         writes = [{"siid": s, "piid": p, "value": v} for (s, p), v in settings.items()]

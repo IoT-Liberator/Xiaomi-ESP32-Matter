@@ -22,15 +22,17 @@ The root application builds one purifier profile at a time. The shared
 [product adapter](../products/zhimi.airpurifier.mb3/application.c) uses
 [model constants](../main/purifier_profile.h) and a [UART mapping](../main/purifier_wire.h).
 Each simulator build has a distinct `airpurifier_<selector>_sim` application name.
+Set `PURIFIER_VARIANT=candidate` to build `airpurifier_<selector>_matter`
+for the four additional profiles. The candidate uses the same UART mapping.
 The ESP32 reads back the controller's state after writes.
 
 | Selector | Model | Favorite maximum | Manual | Scope |
 | --- | --- | ---: | --- | --- |
 | `mb3` | `zhimi.airpurifier.mb3` | 15 | Yes | Default 3H image |
-| `meb1` | `zhimi.airp.meb1` | 15 | Yes | Emulator only |
-| `mb5` | `zhimi.airp.mb5` | 12 | Yes | Emulator only |
-| `vb4` | `zhimi.airp.vb4` | 12 | Yes | Emulator only |
-| `za1` | `zhimi.airpurifier.za1` | 15 | No | Emulator only |
+| `meb1` | `zhimi.airp.meb1` | 15 | Yes | Simulation and untested hardware candidate |
+| `mb5` | `zhimi.airp.mb5` | 12 | Yes | Simulation and untested hardware candidate |
+| `vb4` | `zhimi.airp.vb4` | 12 | Yes | Simulation and untested hardware candidate |
+| `za1` | `zhimi.airpurifier.za1` | 15 | No | Simulation and untested hardware candidate |
 
 Only the 3H build includes AutoCurve and the STM32 update sender.
 The [simulator tests](../sim/purifiers/README.md) combine the ESP32 application

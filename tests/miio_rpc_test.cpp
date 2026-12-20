@@ -2,6 +2,7 @@
 #include "miio_wire.h"
 #include "stm32_update.h"
 #include "support/miio_platform.h"
+#include "xdumper_ota.h"
 #include "xiaomi_rpc.h"
 #include <cJSON.h>
 #include <cassert>
@@ -49,6 +50,14 @@ static unsigned ota_calls;
 extern "C" bool xiaomi_ota_start(const char *, const char *) {
   ++ota_calls;
   return true;
+}
+static unsigned backup_calls;
+static bool backup_refused;
+extern "C" bool xiaomi_xdumper_start(const char *url, const char *md5) {
+  ++backup_calls;
+  assert(!strcmp(url, "http://192.168.1.10:8000/synthetic.bin"));
+  assert(!strcmp(md5, "0123456789abcdef0123456789abcdef"));
+  return !backup_refused;
 }
 static const char *app_ota_state = "idle";
 extern "C" const char *xiaomi_ota_state() { return app_ota_state; }
@@ -103,6 +112,80 @@ extern "C" bool matter_factory_renew() {
   return !renew_fails;
 }
 extern "C" bool miio_test_dispatch_cloud(const char *, char *, size_t);
+// The shared LAN downloader checks the companion separately from normal upgrades.
+static void backup_identity() {
+  const char companion[32] = "xdumper-matter";
+  const char stock_dumper[32] = "ble-dumper";
+  const char version[32] = "0.9.1";
+  char unterminated[32];
+  memset(unterminated, 'x', sizeof(unterminated));
+  assert(xdumper::version_ok(true, 9001, 9001));
+  assert(!xdumper::version_ok(true, 9000, 9001));
+  assert(!xdumper::version_ok(true, 9002, 9001));
+  assert(!xdumper::version_ok(true, 0, 0));
+  assert(xdumper::version_ok(false, 9002, 9001));
+  assert(!xdumper::version_ok(false, 9001, 9001));
+  assert(!xdumper::version_ok(false, 9000, 9001));
+  const char projects[][32] = {"airpurifier_3h_matter", "robot_rvc_matter"};
+  for (const auto &running : projects) {
+    assert(xdumper::descriptor_ok(true, companion, version, running, version));
+    assert(!xdumper::descriptor_ok(true, stock_dumper, version, running, version));
+    assert(!xdumper::descriptor_ok(true, running, version, running, version));
+    assert(!xdumper::descriptor_ok(true, companion, version, running, "0.9.2"));
+    assert(!xdumper::descriptor_ok(true, unterminated, version, running, version));
+    assert(!xdumper::descriptor_ok(true, companion, unterminated, running, version));
+    assert(!xdumper::descriptor_ok(false, companion, version, running, version));
+    assert(xdumper::descriptor_ok(false, running, version, running, version));
+  }
+  assert(!xdumper::descriptor_ok(false, projects[0], version, projects[1], version));
+  // After ESP-IDF verification, the downloader rechecks the signed descriptor against
+  // the running version without writing a normal OTA identity record.
+  assert(xdumper::descriptor_ok(true, companion, version, nullptr, version));
+  puts("PASS XDUMPER companion identity and same-version maintenance, newer normal upgrades only");
+}
+
+static void backup_rpc() {
+  const unsigned previous_ota = ota_calls;
+  const unsigned previous_mcu = mcu.calls;
+  char output[MIIO_JSON_MAX + 1];
+  auto start = [&](const char *extra, const char *peer = "192.168.1.10") {
+    const std::string request = R"({"id":81,"method":"miIO.xdumper","params":{"install":1,)"
+                                R"("file_md5":"0123456789abcdef0123456789abcdef",)"
+                                R"("app_url":"http://192.168.1.10:8000/synthetic.bin")" +
+                                std::string(extra) + "}}";
+    assert(!xiaomi_rpc_request_reads_only(request.c_str()));
+    assert(xiaomi_rpc_dispatch(1, request.c_str(), output, sizeof(output), peer));
+    return std::string(output);
+  };
+  test_other = BOOT_HEALTH_OTHER_PREVIOUS;
+  assert(start("", nullptr).find("-32601") != std::string::npos);
+  assert(start("", "192.168.1.11").find("-32602") != std::string::npos);
+  assert(start(R"(,"mcu_url":"not-used")").find("-32602") != std::string::npos);
+  assert(start(R"(,"restore_stock":true)").find("-32602") != std::string::npos);
+  const char *accepted = R"({"result":["ok"],"id":81})";
+  test_other = BOOT_HEALTH_OTHER_UNKNOWN;
+  assert(start("") == accepted);
+  test_other = BOOT_HEALTH_OTHER_STOCK;
+  assert(start("") == accepted);
+  assert(start(R"(,"replace_stock":false)") == accepted);
+  assert(backup_calls == 3);
+  test_pending = true;
+  assert(start("").find("on trial") != std::string::npos);
+  assert(start(R"(,"replace_stock":true)").find("on trial") != std::string::npos);
+  assert(backup_calls == 3);
+  test_pending = false;
+  assert(start(R"(,"replace_stock":true)") == accepted);
+  test_other = BOOT_HEALTH_OTHER_PREVIOUS;
+  assert(start("") == accepted);
+  test_other = BOOT_HEALTH_OTHER_NONE;
+  assert(start("") == accepted);
+  backup_refused = true;
+  assert(start("").find("-32000") != std::string::npos);
+  backup_refused = false;
+  assert(backup_calls == 7 && ota_calls == previous_ota && mcu.calls == previous_mcu);
+  puts("PASS 3H XDUMPER owner LAN admission, Stock slot replacement and maintenance request");
+}
+
 // MCU images: `miIO.ota` with `mcu_url`, `mcu.install` and `mcu.get_update`, for an authenticated
 // LAN caller that hosts the image itself, and for nobody else.
 static void mcu_images() {
@@ -120,7 +203,7 @@ static void mcu_images() {
   assert(xiaomi_rpc_dispatch(1, good.c_str(), output, sizeof(output), "192.168.1.11"));
   assert(strstr(output, "error") && !mcu.calls);
   assert(xiaomi_rpc_dispatch(1, good.c_str(), output, sizeof(output), "192.168.1.10"));
-  assert(!strcmp(output, "{\"result\":[\"ok\"],\"id\":40}") && mcu.calls == 1 && ota_calls == 2);
+  assert(!strcmp(output, "{\"result\":[\"ok\"],\"id\":40}") && mcu.calls == 1 && ota_calls == 4);
   assert(mcu.url == "http://192.168.1.10:8000/mcu.bin" && mcu.sha == digest);
   assert(mcu.kind == STM32_UPDATE_APP && mcu.install && !mcu.replace && !mcu.without_backup);
   // The kinds, and the two switches.
@@ -699,26 +782,32 @@ int main() {
   assert(strstr(output, "error") && ota_calls == 0); // Cloud cannot send a LAN GET.
   assert(xiaomi_rpc_dispatch(1, ota, output, sizeof(output), "192.168.1.11"));
   assert(strstr(output, "error") && ota_calls == 0); // No third-party LAN target.
-  // The other slot holds the stock firmware: an update would overwrite the only way back to it.
+  // The authenticated owner request may overwrite an inactive Stock slot.
   test_other = BOOT_HEALTH_OTHER_STOCK;
   assert(xiaomi_rpc_dispatch(1, ota, output, sizeof(output), "192.168.1.10"));
-  assert(strstr(output, "replace_stock") && ota_calls == 0);
+  assert(!strstr(output, "error") && ota_calls == 1);
   const char *replacing =
       "{\"id\":19,\"method\":\"miIO.ota\",\"params\":{\"install\":1,"
       "\"file_md5\":\"0123456789abcdef0123456789abcdef\",\"replace_stock\":true,"
       "\"app_url\":\"http://192.168.1.10:8000/image.bin\"}}";
-  assert(xiaomi_rpc_dispatch(1, replacing, output, sizeof(output), "192.168.1.10"));
-  assert(!strstr(output, "error") && ota_calls == 1);
-  // An image of this project, or nothing, over there: the update goes ahead without it.
-  test_other = BOOT_HEALTH_OTHER_UNKNOWN; // nor over another project's image
+  test_pending = true;
   assert(xiaomi_rpc_dispatch(1, ota, output, sizeof(output), "192.168.1.10"));
-  assert(strstr(output, "replace_stock") && ota_calls == 1);
+  assert(strstr(output, "on trial") && ota_calls == 1);
+  assert(xiaomi_rpc_dispatch(1, replacing, output, sizeof(output), "192.168.1.10"));
+  assert(strstr(output, "on trial") && ota_calls == 1);
+  test_pending = false;
+  assert(xiaomi_rpc_dispatch(1, replacing, output, sizeof(output), "192.168.1.10"));
+  assert(!strstr(output, "error") && ota_calls == 2);
+  // An unknown image may also be replaced by an authenticated owner update.
+  test_other = BOOT_HEALTH_OTHER_UNKNOWN;
+  assert(xiaomi_rpc_dispatch(1, ota, output, sizeof(output), "192.168.1.10"));
+  assert(!strstr(output, "error") && ota_calls == 3);
   test_other = BOOT_HEALTH_OTHER_PREVIOUS;
   const char *again = "{\"id\":20,\"method\":\"miIO.ota\",\"params\":{\"install\":1,"
                       "\"file_md5\":\"0123456789abcdef0123456789abcdef\","
                       "\"app_url\":\"http://192.168.1.10:8000/image.bin\"}}";
   assert(xiaomi_rpc_dispatch(1, again, output, sizeof(output), "192.168.1.10"));
-  assert(!strstr(output, "error") && ota_calls == 2);
+  assert(!strstr(output, "error") && ota_calls == 4);
   test_other = BOOT_HEALTH_OTHER_STOCK;
   // Without a caller label the reply carries the 64-bit device identifier, spelled in full.
   const char *unlabelled = "{\"id\":18,\"method\":\"get_properties\",\"params\":[{\"siid\":2,"
@@ -730,6 +819,8 @@ int main() {
   assert(strstr(output, "{\"did\":\"4294967297\",\"siid\":2,"));
   assert(xiaomi_rpc_dispatch(0, unlabelled, output, sizeof(output), nullptr));
   assert(strstr(output, "{\"did\":\"0\",\"siid\":2,"));
+  backup_identity();
+  backup_rpc();
   mcu_images();
   onboarding_method();
   reset_onboarding_method();

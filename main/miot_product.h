@@ -17,7 +17,7 @@
 #define MIOT_REQUEST_MCU_VERSION 1
 #define MIOT_TASK_NAME "xiaomi"
 #define MIOT_ASCII_STACK_BYTES 12288
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
 #define MIOT_PRODUCT_NAME "Mi Air Purifier 3H"
 #define MIOT_HARDWARE_NAME "MB3 prototype"
 #endif

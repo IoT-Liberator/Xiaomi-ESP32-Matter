@@ -156,7 +156,8 @@ extern "C" void xiaomi_cloud_rvc_event(uint16_t s, uint16_t e) {
 
 #if CONFIG_ENABLE_OTA_REQUESTOR
 static bool busy, kept;
-static unsigned starts, restores;
+static unsigned starts, restores, backups;
+static bool backup_refused;
 static boot_health_other_t other = BOOT_HEALTH_OTHER_STOCK;
 extern "C" bool rvc_ota_busy() { return busy; }
 extern "C" bool boot_health_kept() { return kept; }
@@ -165,6 +166,12 @@ extern "C" boot_health_other_t boot_health_other(char *) { return other; }
 extern "C" bool xiaomi_ota_start(const char *, const char *) {
   ++starts;
   return true;
+}
+extern "C" bool xiaomi_xdumper_start(const char *url, const char *md5) {
+  ++backups;
+  assert(!strcmp(url, "http://192.168.10.5/synthetic"));
+  assert(!strcmp(md5, "00000000000000000000000000000000"));
+  return !backup_refused;
 }
 extern "C" bool rvc_restore_stock(const char *, const char *) {
   ++restores;
@@ -185,23 +192,23 @@ static void ota() {
   assert(failure(invoke("miIO.ota", external, "192.0.2.1")) == -32602);
   assert(failure(invoke("miIO.ota", replace.substr(0, replace.size() - 1) +
                                         R"(,"mcu_url":"not-used"})")) == -32602);
-  assert(failure(invoke("miIO.ota", params)) == -32602);
+  assert(cJSON_IsArray(result(invoke("miIO.ota", params))));
   other = BOOT_HEALTH_OTHER_UNKNOWN;
-  assert(failure(invoke("miIO.ota", params)) == -32602);
+  assert(cJSON_IsArray(result(invoke("miIO.ota", params))));
   other = BOOT_HEALTH_OTHER_TRIAL;
   assert(failure(invoke("miIO.ota", params)) == -32000);
   assert(failure(invoke("miIO.ota", replace)) == -32000);
   other = BOOT_HEALTH_OTHER_STOCK;
   busy = true;
   assert(failure(invoke("miIO.ota", replace)) == -32000);
-  assert(!starts);
+  assert(starts == 2);
   busy = false;
   assert(cJSON_IsArray(result(invoke("miIO.ota", replace))));
   other = BOOT_HEALTH_OTHER_PREVIOUS;
   assert(cJSON_IsArray(result(invoke("miIO.ota", params))));
   other = BOOT_HEALTH_OTHER_NONE;
   assert(cJSON_IsArray(result(invoke("miIO.ota", params))));
-  assert(starts == 3);
+  assert(starts == 5);
   const auto restore = params.substr(0, params.size() - 1) + R"(,"restore_stock":true})";
   assert(failure(invoke("miIO.ota", restore, nullptr)) == -32601);
   assert(failure(invoke("miIO.ota", restore, "192.168.10.6")) == -32602);
@@ -217,7 +224,7 @@ static void ota() {
   busy = false;
   assert(!restores);
   assert(cJSON_IsArray(result(invoke("miIO.ota", restore))));
-  assert(restores == 1 && starts == 3);
+  assert(restores == 1 && starts == 5);
   other = BOOT_HEALTH_OTHER_UNKNOWN; // retry after an interrupted transfer
   assert(cJSON_IsArray(result(invoke("miIO.ota", restore))));
   other = BOOT_HEALTH_OTHER_TRIAL;
@@ -226,8 +233,32 @@ static void ota() {
   assert(failure(invoke("miIO.ota", restore, nullptr)) == -32601);
   assert(cJSON_IsArray(result(invoke("miIO.ota", restore))));
   kept = false;
-  assert(restores == 3 && starts == 3);
-  puts("PASS explicit stock restoration on owner LAN only, separate from replacement and update");
+  assert(restores == 3 && starts == 5);
+  puts("PASS explicit stock restoration on owner LAN only, separate from the signed update");
+  assert(failure(invoke("miIO.xdumper", replace, nullptr)) == -32601);
+  assert(failure(invoke("miIO.xdumper", params, "192.168.10.6")) == -32602);
+  assert(failure(invoke("miIO.xdumper", restore)) == -32602);
+  assert(failure(invoke("miIO.xdumper", params.substr(0, params.size() - 1) +
+                                            R"(,"mcu_url":"not-used"})")) == -32602);
+  assert(failure(invoke("miIO.xdumper", replace)) == -32000); // Still on trial.
+  other = BOOT_HEALTH_OTHER_UNKNOWN;
+  assert(cJSON_IsArray(result(invoke("miIO.xdumper", params))));
+  other = BOOT_HEALTH_OTHER_STOCK;
+  assert(cJSON_IsArray(result(invoke("miIO.xdumper", params))));
+  busy = true;
+  assert(failure(invoke("miIO.xdumper", replace)) == -32000);
+  busy = false;
+  assert(backups == 2);
+  assert(cJSON_IsArray(result(invoke("miIO.xdumper", replace))));
+  other = BOOT_HEALTH_OTHER_PREVIOUS;
+  assert(cJSON_IsArray(result(invoke("miIO.xdumper", params))));
+  other = BOOT_HEALTH_OTHER_NONE;
+  assert(cJSON_IsArray(result(invoke("miIO.xdumper", params))));
+  backup_refused = true;
+  assert(failure(invoke("miIO.xdumper", params)) == -32000);
+  backup_refused = false;
+  assert(backups == 6 && restores == 3 && starts == 5);
+  puts("PASS MJSTG1 XDUMPER owner LAN admission, Stock slot replacement and separate backup");
   assert(failure(invoke("miIO.get_ota_progress", "[]", nullptr)) == -32601);
   assert(failure(invoke("miIO.get_ota_state", "[]", nullptr)) == -32601);
   assert(cJSON_IsArray(result(invoke("miIO.get_ota_state"))));
@@ -499,6 +530,16 @@ static void cloud() {
   assert(link.last_type == 7 && link.last_id == 106 && link.body == refusal);
   assert(link.rpc_count == before_rpc + 1 && starts == before_ota);
   puts("PASS synthetic Cloud OTS miIO.ota refused -32601, two replies, one RPC, zero OTA starts");
+  const auto before_backup = backups;
+  const std::string backup =
+      R"({"id":47,"method":"miIO.xdumper","params":{"app_url":"http://192.168.10.5/synthetic",)"
+      R"("file_md5":"00000000000000000000000000000000","install":1,"replace_stock":true}})";
+  link.receive(109, 6, backup, 110);
+  assert(link.session.tick(111) && link.last_type == 7 && link.last_id == 109);
+  reply.reset(cJSON_Parse(link.body.c_str()));
+  assert(failure(reply) == -32601 && link.rpc_count == before_rpc + 2);
+  assert(backups == before_backup && starts == before_ota);
+  puts("PASS synthetic Cloud OTS miIO.xdumper refused without starting a backup");
 #endif
   const auto notices = link.rpc_count;
   const auto before_polls = polls;
@@ -618,6 +659,7 @@ int main() {
   ota();
 #else
   assert(failure(invoke("miIO.ota")) == -32601);
+  assert(failure(invoke("miIO.xdumper")) == -32601);
 #endif
 #if RVC_XIAOMI_CLOUD
   cloud();

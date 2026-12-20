@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+from xiaomi_ota import package
 from release_policy import check_artifacts, check_published_tags, source_version, version_number
 
 
@@ -68,6 +69,30 @@ class ArtifactTests(unittest.TestCase):
 
     def test_expected_identity(self):
         self.assertEqual(self.check()['version_number'], 4001)
+
+    def test_xiaomi_crc32_of_esp_application(self):
+        crc = 0
+        for byte in self.app:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc >> 1) ^ (0xEDB88320 if (crc & 1) else 0)
+        self.assertEqual(package(self.app), self.app + struct.pack('<I', crc))
+        with self.assertRaises(ValueError):
+            package(self.ota)
+
+    def test_purifier_candidate_project_names(self):
+        for profile in ('meb1', 'mb5', 'vb4', 'za1'):
+            project = f'airpurifier_{profile}_matter'
+            app = self.app.copy()
+            app[80:112] = project.encode().ljust(32, b'\0')
+            header = {**self.header, 9: hashlib.sha256(app).digest()}
+            ota = self.wrap(app)
+            with self.subTest(project=project):
+                self.assertEqual(check_artifacts(app, ota, header, '0.4.1', 4001,
+                                                 expected_project=project)['version_number'], 4001)
+                with self.assertRaisesRegex(ValueError, 'Wrong ESP application project'):
+                    check_artifacts(app, ota, header, '0.4.1', 4001,
+                                    expected_project=f'airpurifier_{profile}_sim')
 
     def test_robot_and_purifier_cannot_substitute_for_one_another(self):
         # The two applications use the same test VID/PID and release number.

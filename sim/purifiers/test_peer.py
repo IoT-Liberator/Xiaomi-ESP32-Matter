@@ -4,10 +4,19 @@ import struct
 import unittest
 
 from sim.e2e.emu import discovery
-from sim.purifiers.peer import Peer, PRODUCTS, startup
+from sim.purifiers.peer import Peer, PRODUCTS, application_name, startup
 
 
 class PurifierPeerTests(unittest.TestCase):
+    def test_candidate_projects(self):
+        self.assertEqual(application_name("mb3", "sim"), "airpurifier_3h_matter")
+        for selector in ("meb1", "mb5", "vb4", "za1"):
+            with self.subTest(selector=selector):
+                self.assertEqual(
+                    application_name(selector, "candidate"), f"airpurifier_{selector}_matter"
+                )
+                self.assertEqual(application_name(selector, "sim"), f"airpurifier_{selector}_sim")
+
     def test_startup_order(self):
         for profile in PRODUCTS:
             peer = Peer(profile)

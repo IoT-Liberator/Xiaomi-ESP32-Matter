@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 · Unreleased
+
+- Build Xiaomi CRC and Matter OTA packages from each signed ESP32 application.
+- Add distinct candidates for Elite, 4, 4 Pro and Smartmi and exercise the paired controllers in simulation. Physical MCU updates on these boards remain unsupported.
+- Support an explicit, authenticated LAN backup request for the signed XDUMPER companion. It exports the complete post-restoration SPI flash and readable eFuse registers, then returns to Matter.
+- Remove the extra `replace_stock` condition from authenticated owner OTA requests. An accepted update may write the inactive Xiaomi Stock slot; image signature, identity, version and trial-boot checks remain in force.
+
 ## 0.9.0
 
 - Add emulator profiles for Elite, 4, 4 Pro and Smartmi. Each selects its own product identity, accepted MIoT properties, modes and fan limits. The MCU updater and 3H AutoCurve remain specific to the 3H.

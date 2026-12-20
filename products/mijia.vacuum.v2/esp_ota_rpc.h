@@ -17,7 +17,7 @@ inline cJSON *ota_reply(cJSON *scalar) {
 
 // Only the authenticated LAN caller can serve a signed ESP32 application.
 // The shared update backend owns the image check and the write lease.
-inline cJSON *start_ota(const cJSON *params, const char *peer) {
+inline cJSON *start_ota(const cJSON *params, const char *peer, bool backup = false) {
   using namespace xiaomi_rpc;
   const auto *url = field(params, "app_url"), *md5 = field(params, "file_md5");
   const auto *replace = field(params, "replace_stock");
@@ -25,7 +25,8 @@ inline cJSON *start_ota(const cJSON *params, const char *peer) {
   uint32_t install;
   if (!peer || !cJSON_IsObject(params) || !cJSON_IsString(url) || !cJSON_IsString(md5) ||
       !integer(field(params, "install"), 1, install) || install != 1 ||
-      (replace && !cJSON_IsBool(replace)) || (restore && (!cJSON_IsTrue(restore) || replace)))
+      (replace && !cJSON_IsBool(replace)) ||
+      (restore && (backup || !cJSON_IsTrue(restore) || replace)))
     return error(-32602, "Require app_url, file_md5 and install=1");
   for (const auto *arg = params->child; arg; arg = arg->next)
     if (strcmp(arg->string, "app_url") && strcmp(arg->string, "file_md5") &&
@@ -44,11 +45,11 @@ inline cJSON *start_ota(const cJSON *params, const char *peer) {
   if (other == BOOT_HEALTH_OTHER_TRIAL &&
       !(restore && boot_health_kept() && !strcmp(boot_health_report(), "kept-local")))
     return error(-32000, "Trial or kept image");
-  if (other != BOOT_HEALTH_OTHER_NONE && other != BOOT_HEALTH_OTHER_PREVIOUS &&
-      !cJSON_IsTrue(replace) && !restore)
-    return error(-32602, "Stock slot preserved");
+  // An authenticated owner OTA request may replace the inactive Stock slot.
+  // `replace_stock` remains accepted for clients of earlier firmware.
   bool accepted = restore ? rvc_restore_stock(url->valuestring, md5->valuestring)
-                          : xiaomi_ota_start(url->valuestring, md5->valuestring);
+                          : (backup ? xiaomi_xdumper_start : xiaomi_ota_start)(url->valuestring,
+                                                                               md5->valuestring);
   return accepted ? ota_reply(cJSON_CreateString("ok")) : error(-32000, "OTA unavailable");
 }
 } // namespace rvc_rpc

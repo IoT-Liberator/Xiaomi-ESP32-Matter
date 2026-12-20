@@ -27,6 +27,14 @@ PRODUCTS = {
 }
 
 
+def application_name(profile, variant):
+    """Select the supplied ESP firmware. Candidate runs use the actual OTA application."""
+    if profile == "mb3":
+        return "airpurifier_3h_matter"
+    suffix = {"sim": "sim", "candidate": "matter"}[variant]
+    return f"airpurifier_{profile}_{suffix}"
+
+
 def startup(profile, digits="0900"):
     product = PRODUCTS[profile]
     model = f"model {product.model}"

@@ -23,7 +23,7 @@
 /* A power or mode command of the user ends a context switch or a start of the curve that has not
  * been sent (docs/AUTO_CURVE.md). */
 static bool intent(bool queued) {
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
   if (queued) {
     mcu_port_lock();
     autocurve_link_intent();
@@ -38,7 +38,7 @@ bool mcu_link_init(void) { return miot_map_init(); }
 bool mcu_link_start(void) { return miot_uart_start(); }
 #endif
 void mcu_link_start_heartbeat(void) {
-#if !PURIFIER_SIMULATED
+#if !PURIFIER_COMPANION
   /* The 13:9 keep-alive is only defined by the v17 dialect. */
   miot_uart_start_heartbeat();
 #endif
@@ -185,7 +185,7 @@ void mcu_link_snapshot(purifier_snapshot_t *out) {
     out->door_open = door.valid && door.value != 0;
   }
   if (out->fault.valid) {
-#if PURIFIER_SIMULATED
+#if PURIFIER_COMPANION
     if (out->fault.value == (PURIFIER_MODERN ? 1 : 3))
       out->pm25.valid = false;
     if (out->fault.value == (PURIFIER_MODERN ? 2 : 4)) {

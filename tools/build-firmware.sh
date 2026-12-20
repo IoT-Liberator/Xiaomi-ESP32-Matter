@@ -12,10 +12,16 @@ if [[ -z "$profile" ]]; then
     *) profile=mb3 ;;
   esac
 fi
+variant=${PURIFIER_VARIANT:-sim}
+case "$variant" in
+  sim) suffix=sim ;;
+  candidate) suffix=matter ;;
+  *) echo "Unknown PURIFIER_VARIANT: $variant" >&2; exit 2 ;;
+esac
 case "$profile" in
   mb3) model=zhimi.airpurifier.mb3; project=airpurifier_3h_matter ;;
-  meb1|mb5|vb4) model=zhimi.airp.$profile; project=airpurifier_${profile}_sim ;;
-  za1) model=zhimi.airpurifier.za1; project=airpurifier_za1_sim ;;
+  meb1|mb5|vb4) model=zhimi.airp.$profile; project=airpurifier_${profile}_${suffix} ;;
+  za1) model=zhimi.airpurifier.za1; project=airpurifier_za1_${suffix} ;;
   *) echo "Unknown PURIFIER_PROFILE: $profile" >&2; exit 2 ;;
 esac
 if [[ -n ${MCU_MODEL:-} && $MCU_MODEL != "$model" ]]; then
@@ -23,7 +29,11 @@ if [[ -n ${MCU_MODEL:-} && $MCU_MODEL != "$model" ]]; then
   exit 2
 fi
 out=${MATTER_BUILD_OUT:-$repo/build-matter}
-if [[ $profile != mb3 ]]; then out=${MATTER_BUILD_OUT:-$repo/build-$profile}; fi
+if [[ $profile != mb3 ]]; then
+  root="$repo/build-$profile"
+  if [[ $variant == candidate ]]; then root="$root-candidate"; fi
+  out=${MATTER_BUILD_OUT:-$root}
+fi
 key=${OTA_SIGNING_KEY:-$repo/ota-signing-key.pem}
 key=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$key")
 [[ -f "$key" ]] || { echo "Missing OTA_SIGNING_KEY; generate a private ECDSA key with espsecure.py generate_signing_key --version 1." >&2; exit 1; }
@@ -60,7 +70,7 @@ if [[ ! -f .3h-sdk-pair || "$(cat .3h-sdk-pair)" != "$sdk_pair" ]]; then
   printf '%s' "$sdk_pair" > .3h-sdk-pair
 fi
 cp sdkconfig.defaults sdkconfig
-# Only 3H uses the MCU updater. Simulator profiles keep the common UART and service 91.
+# Only 3H uses the MCU updater. The other profiles keep the common UART and service 91.
 python3 "$repo/tools/product_catalog.py" kconfig "$model" >> sdkconfig
 if [[ $profile != mb3 ]]; then
   # Complete BLE names and DNS-SD DN are model-specific in matter_runtime.cpp.
@@ -73,7 +83,7 @@ if [[ -n "${SDKCONFIG_EXTRA:-}" ]]; then
 fi
 read -r source_version source_number < <(python3 "$repo/tools/release-version.py" --defaults)
 # Caller version overrides are allowed. The selected model owns the project and output names.
-idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" -DPURIFIER_PROFILE="$profile" build
+idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" -DPURIFIER_PROFILE="$profile" -DPURIFIER_VARIANT="$variant" build
 python3 "$repo/tools/check-sdk.py"
 mkdir -p "$out"
 # Size and build-flag evidence for tools/verify-firmware.py and docs/SIZE_BUDGET.md.
