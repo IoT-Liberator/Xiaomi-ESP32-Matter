@@ -7,6 +7,8 @@ Control a **Mi Air Purifier 3H** or a **Mi Robot Vacuum-Mop Essential** from a M
 
 ## Choose your device
 
+[Download v0.9.1](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.1) · [Choose an OTA package by model and installed firmware](docs/OTA.md#091-downloads)
+
 | Device | ESP32 application | Hardware controller |
 | --- | --- | --- |
 | [Mi Air Purifier 3H](docs/BUILDING.md) · `zhimi.airpurifier.mb3` | `airpurifier_3h_matter` in the repository root | Original STM32 firmware or [Xiaomi STM32 Embassy](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) |
@@ -17,9 +19,10 @@ Match both the model and the processor before installing an image. The two ESP32
 ### One-boot Matter backup
 
 On 0.9.1, the owner can request a [signed XDUMPER maintenance boot](docs/OTA.md#one-boot-matter-backup)
-over the authenticated local network. The backup covers the complete post-restoration SPI flash and readable eFuse registers.
-The device selects Matter for the next boot. **Starting this job consumes the other
-application slot**, including any original Xiaomi firmware still in it.
+over the authenticated local network. **The installation overwrites the inactive
+slot**, including any original Xiaomi firmware still in it. The companion copies
+the previous Matter application into that slot before backing up the complete SPI
+flash and readable eFuse registers. The device returns to Matter on restart.
 
 ### Air Purifier 3H
 
@@ -30,10 +33,10 @@ Set fan speed and mode, follow PM2.5, air quality, temperature, humidity and fil
 ### Purifier candidates for 0.9.1
 
 Each of the four additional purifiers has a separate ESP32 application. Use the
-[Xiaomi or Matter package](docs/OTA.md#091-candidates) for the exact model.
-Their UART peers run in [Renode](sim/purifiers/README.md). These are candidates
-for testing. Hardware compatibility remains unconfirmed and the ESP32 images
-leave the attached controller firmware in place.
+[Xiaomi or Matter package](docs/OTA.md#091-downloads) for the exact model.
+Hardware compatibility remains unconfirmed for these four ESP32 builds.
+They leave the attached controller firmware in place. The matching STM32/GD32
+images in `mcu-simulator-0.9.1.zip` are for [Renode](sim/purifiers/README.md) only.
 
 | Purifier | Model | Build selector |
 | --- | --- | --- |
