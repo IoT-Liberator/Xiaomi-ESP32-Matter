@@ -25,7 +25,9 @@ With `CONFIG_MCU_MIIO_EXT`, the ESP32 probes at startup and after accepting
 a new `model` line. It requests `down get_properties 91 1`. The project MCU
 answers `result 91 1 0 1`.
 The [ESP32 adapter](../main/miot_ext.c) accepts a successful version of at
-least 1. A cancelled probe can be queued again. A negative result or timeout
+least 1. A cancelled probe can be queued again, as is one that expired before
+the MCU polled for it: the bootloader is silent for several seconds while it
+copies an update. A negative result, or no answer to a probe that was sent,
 leaves ordinary MIIO active until the next identity sequence. A bare `error`
 during a transaction follows the [transport fault rules](MIOT_PROTOCOL.md#timeouts-and-link-recovery).
 

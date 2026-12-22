@@ -95,6 +95,32 @@ static void stock_mcu(void) {
   assert(!miot_uart_desynchronized());
 }
 
+/* After an update the bootloader erases and copies for longer than a request waits, and says
+ * nothing: the probe expires in the queue. That is no answer to it. */
+static void silent_then_our_mcu(void) {
+  start();
+  for (int i = 0; i < 100; ++i) {
+    tick(100);
+    assert(miot_uart_ext_state(NULL) != MIOT_EXT_ABSENT);
+  }
+  expect("");
+  /* The image starts and is asked, without a word before its first poll. */
+  poll_expect("down get_properties 91 1\r");
+  mcu("result 91 1 0 1\r");
+  expect("ok\r");
+  assert(miot_uart_ext_state(NULL) == MIOT_EXT_ARMED);
+}
+
+/* An MCU that was asked and does not answer is one without service 91. */
+static void asked_without_an_answer(void) {
+  start();
+  poll_expect("down get_properties 91 1\r");
+  tick(3900);
+  assert(miot_uart_ext_state(NULL) == MIOT_EXT_PROBING);
+  tick(200);
+  assert(miot_uart_ext_state(NULL) == MIOT_EXT_ABSENT);
+}
+
 static void our_mcu(void) {
   miot_ext_info_t info;
   miot_ext_result_t result;
@@ -326,6 +352,8 @@ static void parse(void) {
 
 int main(void) {
   stock_mcu();
+  silent_then_our_mcu();
+  asked_without_an_answer();
   our_mcu();
   identify();
   parse();

@@ -504,6 +504,7 @@ static bool poll(miot_protocol_t *p, uint32_t now) {
       fault(p);
       return false;
     }
+    p->pending.sent = true;
     p->sent_any = true;
     p->last_send_ms = now;
     return true;
