@@ -64,6 +64,7 @@ class PurifierPair(EspSide):
         for label, path in (('ESP32', inputs['app']), ('MCU', controller)):
             print(f'{label} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}', flush=True)
         self.open_mcu(profile, [binary(controller, vectors) if transfer else elf(controller)], start=vectors, link_uart=link)
+        self.mcu.set('pm_period_ms', 0)   # the board's own particle sensor: this test sends the frames
         self.mcu.eeprom_blank()
         if profile in ('mb5', 'vb4'):
             self.mcu.eeprom_write(32, EEPROM_MARKER)
