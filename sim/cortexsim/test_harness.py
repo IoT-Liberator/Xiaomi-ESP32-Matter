@@ -104,27 +104,56 @@ class Particles(unittest.TestCase):
 
 
 class Lan(unittest.TestCase):
-    def test_the_late_answer_to_a_repeated_hello_is_not_the_answer_to_the_call(self):
-        token, device = bytes(16), 7
-        hello = struct.pack('>HHQI', 0x2131, 32, device, 1) + bytes(16)
+    token, device = bytes(16), 7
+
+    def ask(self, others, answered=True, timeout=5):
+        """One call to a unit that sends `others` (made from the request's id) before its answer. Returns the
+        result and the number of requests the unit got."""
+        hello = struct.pack('>HHQI', 0x2131, 32, self.device, 1) + bytes(16)
+        requests = []
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
             server.bind(('127.0.0.1', 0))
             server.settimeout(5)
 
             def answer():
                 _, client = server.recvfrom(4096)
-                server.sendto(hello, client)
-                server.sendto(hello, client)   # the answer to a hello the host had given up
-                request = json.loads(miio_lan.decode(token, device, server.recvfrom(4096)[0]))
-                server.sendto(miio_lan.encode(token, device, 2, json.dumps({'id': request['id'], 'result': 'ok'})), client)
+                for datagram in (hello, hello, hello):   # the last two: to hellos the host had given up
+                    server.sendto(datagram, client)
+                requests.append(json.loads(miio_lan.decode(self.token, self.device, server.recvfrom(4096)[0])))
+                number = requests[0]['id']
+                for datagram in others(number):
+                    server.sendto(datagram, client)
+                if answered:
+                    server.sendto(self.packet({'id': number, 'result': 'ok'}), client)
 
             thread = threading.Thread(target=answer, daemon=True)
             thread.start()
-            unit = LanUnit('127.0.0.1', token, port=server.getsockname()[1], timeout=5)
+            unit = LanUnit('127.0.0.1', self.token, port=server.getsockname()[1], timeout=timeout)
             self.addCleanup(unit.close)
             unit.hello()
-            self.assertEqual(unit.call('miIO.info'), 'ok')
-            thread.join()
+            try:
+                return unit.call('miIO.info'), requests
+            finally:
+                thread.join()
+                server.settimeout(0.05)
+                with self.assertRaises(TimeoutError, msg='the request was sent again'):
+                    server.recvfrom(4096)
+
+    def packet(self, content):
+        return miio_lan.encode(self.token, self.device, 2, json.dumps(content))
+
+    def test_late_answers_to_repeated_hellos_are_not_the_answer_to_the_call(self):
+        result, requests = self.ask(lambda number: [])
+        self.assertEqual((result, len(requests)), ('ok', 1))
+
+    def test_only_the_datagram_with_the_id_of_the_request_is_its_answer(self):
+        result, _ = self.ask(lambda number: [b'!1', self.packet({'id': number - 1, 'result': 'old'}),
+                                             self.packet([]), bytes(64)])
+        self.assertEqual(result, 'ok')
+
+    def test_a_call_without_an_answer_fails_and_names_what_came_instead(self):
+        with self.assertRaisesRegex(miio_lan.MiioError, 'No answer to request .*32 bytes 2131.*"old"'):
+            self.ask(lambda number: [self.packet({'id': number - 1, 'result': 'old'})], answered=False, timeout=0.3)
 
 
 if __name__ == '__main__':

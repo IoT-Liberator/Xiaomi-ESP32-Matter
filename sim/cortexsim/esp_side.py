@@ -11,10 +11,12 @@
 import functools
 import hashlib
 import http.server
+import json
 from pathlib import Path
 import socket
 import sys
 import threading
+import time
 
 from sim.cortexsim.lockstep import Lockstep, QUANTUM_MS, REPO
 
@@ -29,17 +31,34 @@ POLL_MS = 5000
 
 
 class LanUnit(miio_lan.Unit):
-    """Hellos are repeated on the host's clock, so on a slow host the unit answers one that was given up. That
-    late answer (a header alone) is not the answer to the call that follows."""
+    """Takes only the datagram that decrypts to the id of the request for its answer. Hellos are repeated on the
+    host's clock, so on a slow host the unit answers them late too, any number of them. The request is sent once.
+    What was not taken is named when no answer comes."""
 
-    def exchange(self, packet):
-        answer = super().exchange(packet)
-        while packet != miio_lan.HELLO and len(answer) == len(miio_lan.HELLO):
-            try:
-                answer, _ = self.socket.recvfrom(4096)
-            except TimeoutError:
-                raise miio_lan.MiioError('No answer') from None
-        return answer
+    def exchange_text(self, packet):
+        limit = self.socket.gettimeout()
+        end = time.monotonic() + limit
+        others = []
+        self.socket.sendto(packet, self.peer)
+        try:
+            while (left := end - time.monotonic()) > 0:
+                self.socket.settimeout(left)
+                try:
+                    answer, sender = self.socket.recvfrom(4096)
+                except TimeoutError:
+                    break
+                if sender[0] != self.peer[0]:
+                    continue
+                try:
+                    text = miio_lan.decode(self.token, self.device_id, answer)
+                    if json.loads(text)['id'] == self.request_id:
+                        return text
+                    others.append(text)
+                except (miio_lan.MiioError, ValueError, KeyError, TypeError) as error:
+                    others.append('%d bytes %s (%s)' % (len(answer), answer[:32].hex(), error))
+        finally:
+            self.socket.settimeout(limit)
+        raise miio_lan.MiioError('No answer to request %d; other datagrams: %s' % (self.request_id, others))
 
 
 class EspSide(Lockstep):
