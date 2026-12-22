@@ -363,8 +363,10 @@ bool miot_ext_complete(const miot_request_t *r, miot_outcome_t outcome, const in
       ext.probe_inflight = false;
       if (ext.state != MIOT_EXT_PROBING)
         break; /* a restart came first: asked again */
-      if (outcome == MIOT_CANCELLED) {
-        ext.state = MIOT_EXT_UNKNOWN; /* never answered: asked again */
+      if (outcome == MIOT_CANCELLED || (outcome == MIOT_EXPIRED && !r->sent)) {
+        /* Never answered, or never asked: an MCU that does not poll (the bootloader while it copies
+         * an update, for longer than MIOT_RPC_MS) has said nothing about itself. Asked again. */
+        ext.state = MIOT_EXT_UNKNOWN;
       } else if (outcome == MIOT_DONE && code_at(status, 0) == 0 &&
                  ext.probed_version >= MIOT_EXT_VERSION) {
         ext.state = MIOT_EXT_ARMED;

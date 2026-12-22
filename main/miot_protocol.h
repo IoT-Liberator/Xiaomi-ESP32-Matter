@@ -49,6 +49,9 @@ typedef struct {
   miot_property_t properties[MIOT_BATCH_MAX];
   uint32_t created_ms;
   uint32_t completion_id; /* Local observer only; never serialized onto UART. */
+  /* Set by the engine for the completion callback: the request went onto the wire. An expired
+   * request without it is one the MCU never saw. */
+  bool sent;
 } miot_request_t;
 
 typedef enum {
