@@ -147,6 +147,7 @@ stand-in. Use that checkout for paths beginning with
 |---|---|---|
 | [e2e-sim](../.github/workflows/e2e-sim.yml) | [Pinned source](../mcu-revision.txt) | Host build of the 3H sender with Renode |
 | [e2e-emu](../.github/workflows/e2e-emu.yml) | Same commit | Diagnostic 3H image and four additional purifier profiles in esp-emu with Renode |
+| [cortexsim-e2e](../.github/workflows/cortexsim-e2e.yml), [cortexsim-emu](../.github/workflows/cortexsim-emu.yml) | Same commit | The firmware of the two rows above with the controller in [CortexSim](../sim/cortexsim/README.md), pinned by [cortexsim-revision.txt](../cortexsim-revision.txt) |
 | [rvc-emu](../.github/workflows/rvc-emu.yml) | None | MJSTG1 images with the Python Amicro model or an isolated peer |
 
 The ESP32 build uses the public MCU verification key for the 3H sender.

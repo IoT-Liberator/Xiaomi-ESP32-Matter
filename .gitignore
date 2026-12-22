@@ -30,3 +30,6 @@ sim/**/*.log
 
 # External controller checkout used only by integration CI
 /.mcu/
+
+# Pinned CortexSim checkout used by the simulations
+/.cortexsim/
