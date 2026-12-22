@@ -59,8 +59,8 @@ The six profiles share [one application entry point](main/app_main.c). The [prod
 
 | Simulation | What runs | Controller sources |
 | --- | --- | --- |
-| [3H](sim/e2e/README.md) | ESP32 firmware in esp-emu and STM32 firmware in Renode | [Pinned STM32 commit](mcu-revision.txt) |
-| [Four additional purifiers](sim/purifiers/README.md) | ESP32 in esp-emu with a Python peer and with the matching controller in Renode | [Pinned STM32 commit](mcu-revision.txt) |
+| [3H](sim/cortexsim/README.md) | ESP32 firmware in esp-emu and STM32 firmware in CortexSim | [Pinned STM32 commit](mcu-revision.txt) |
+| [Four additional purifiers](sim/purifiers/README.md) | ESP32 in esp-emu with a Python peer and with the matching controller in CortexSim | [Pinned STM32 commit](mcu-revision.txt) |
 | [Robot](sim/rvc/README.md) | ESP32 firmware in esp-emu and a Python model of the Amicro serial peer | Included here |
 
 For the purifier simulation, clone the repositories side by side and select the tested controller revision.

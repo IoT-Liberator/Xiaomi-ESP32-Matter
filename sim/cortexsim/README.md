@@ -1,20 +1,21 @@
 # End-to-end simulation on CortexSim
 
-The same scenarios as the [3H suites](../e2e/README.md) and the [purifier
-pairs](../purifiers/README.md), with the controller in
-[CortexSim](https://github.com/IoT-Liberator/CortexSim) instead of Renode and
-plain Python instead of Robot Framework. Both run side by side until their
-results agree. The ESP32's side is unchanged: the [host process](../e2e/update_host.c)
-or the firmware image in [esp-emu](../e2e/emu/runtime.py).
+The ESP32's side of a purifier joined over the UART to the controller firmware,
+which runs in [CortexSim](https://github.com/IoT-Liberator/CortexSim). The
+ESP32's side is a [host process](../e2e/update_host.c) with the firmware's own
+update code, or the firmware image in [esp-emu](../e2e/emu/runtime.py). The
+scenarios are Python tests. They do not exercise a Matter controller's OTA
+Provider or commission a physical device. The design and the limits are in
+[END_TO_END_SIMULATION.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/END_TO_END_SIMULATION.md).
 
 | File | Purpose |
 |---|---|
 | [lockstep.py](lockstep.py) | The wire and the clock between a board of `cortexsim-cosim` and the ESP32's side |
 | [unit_3h.py](unit_3h.py) | The 3H's flash: stand-in bootloader and stock application, slots, how long a copy takes |
-| [host_side.py](host_side.py), [test_update.py](test_update.py) | The ESP32's sender as a host process: the seven scenarios of `e2e_update.robot` |
-| [esp_side.py](esp_side.py), [test_emu.py](test_emu.py) | The ESP32 image in esp-emu, with MIIO LAN: the seven scenarios of [e2e_emu.robot](../e2e/e2e_emu.robot) |
-| [test_paired.py](test_paired.py) | Elite, 4, 4 Pro and Smartmi with their own controller firmware: the test of [paired.robot](../purifiers/paired.robot) |
-| [test_harness.py](test_harness.py) | The harness itself, and that no scenario of the Robot suites is missing |
+| [host_side.py](host_side.py), [test_update.py](test_update.py) | The ESP32's sender as a host process: seven update scenarios |
+| [esp_side.py](esp_side.py), [test_emu.py](test_emu.py) | The ESP32 image in esp-emu, with MIIO LAN: seven scenarios of boot, UART and update |
+| [test_paired.py](test_paired.py) | Elite, 4, 4 Pro and Smartmi with their own [controller firmware](../purifiers/README.md) |
+| [test_harness.py](test_harness.py) | The harness itself, and that no scenario is missing |
 
 ## Pins
 
@@ -39,8 +40,8 @@ sim/cortexsim/run.sh                                    # the host process, seve
 sim/cortexsim/run.sh -k downgrade                       # some of them
 ```
 
-With the emulator environment and the diagnostic image of the [3H
-suite](../e2e/README.md#3h-with-both-processors) (`ESP_EMU`, `ESP_EMU_COSIM`,
+With the [emulator environment](../e2e/README.md#real-esp32-firmware-with-an-external-mcu)
+and the [diagnostic image](#diagnostic-3h-image) (`ESP_EMU`, `ESP_EMU_COSIM`,
 `ESP_BUILD`, `E2E_KEYS`):
 
 ```sh
@@ -56,17 +57,32 @@ The [first workflow](../../.github/workflows/cortexsim-e2e.yml) runs the host
 process scenarios on every pull request. The [second](../../.github/workflows/cortexsim-emu.yml)
 runs the esp-emu ones by hand or with the `final-validation` label.
 
-## Differences from Renode
+## Diagnostic 3H image
+
+Build it with `tools/build-firmware.sh` and
+`SDKCONFIG_EXTRA=$PWD/tools/e2e-test-image.kconfig`. Use the same test key
+pair for the build's `MCU_SIGNING_PUBKEY` and the launcher's
+`E2E_KEYS/mcu.pub.pem` and `E2E_KEYS/mcu.pem`. This image has one large slot
+for verbose diagnostics. Keep it out of release artifacts. The
+[workflow](../../.github/workflows/cortexsim-emu.yml) records the exact tool
+versions and how the temporary keys are made.
+
+The test forwards local miIO traffic and enables HTTP downloads. On macOS the
+download path is restricted to loopback. On Linux use an isolated runner or
+network namespace. The synthetic flash and eFuse fixtures stay local.
+
+## Time and interrupts
 
 - **Flash takes time.** After a transfer the bootloader erases three sectors
   (3.6 s) and programs the image a byte at a time (16 us each), silent on the
-  UART. Renode does both in no time. In `test_update.py` a limit that spans such
-  a copy is longer by exactly that: 3.7 s for the stock stand-in, about 6.5 s for this
-  firmware, 3.6 s for the moment in the middle of the copy. Every other limit is
-  the Robot suite's, and those of `test_emu.py` are all unchanged.
-- **The copy is stopped by the simulator's own trap** at the same address as with
-  `WriteTrap.cs`.
-- **USART1 of the 3H queues received bytes**, as in Renode. The stand-ins read it
-  once per tick and depend on it. The real part has one receive register.
+  UART. In `test_update.py` a limit that spans such a copy is longer by exactly
+  that: 3.7 s for the stock stand-in, about 6.5 s for this firmware, 3.6 s for the
+  moment in the middle of the copy.
+- **The copy is stopped by a trap of the simulator** at a chosen address.
+- **USART1 of the 3H queues received bytes.** The stand-ins read it once per
+  tick and depend on it. The real part has one receive register.
 - **Every scenario of `test_emu.py` starts from a fresh copy** of the ESP32's
   flash and eFuse, so their order does not matter.
+
+The scenarios were ported from Robot Framework suites on Renode, with their
+names, checks and limits. Before those were removed, both ran on the same commits.

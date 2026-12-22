@@ -2,7 +2,7 @@
 the simulated MCU over its UART, through the application's update entry and a bootloader, to the new image
 running. The bootloader and the stock application are STAND-INS (sim/standin of the MCU repository).
 
-The scenarios of e2e_update.robot of the MCU repository, with their names, checks and limits. A limit that
+A limit that
 spans the bootloader's copy is longer by the copy (unit_3h.py). sim/cortexsim/run.sh builds the inputs.
 """
 import unittest

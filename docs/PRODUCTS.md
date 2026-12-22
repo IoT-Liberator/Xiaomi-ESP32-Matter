@@ -60,7 +60,7 @@ Manual on the MCU) and Auto external (4). Smartmi skips Preset and retains
 the value 4 for Auto external. That mode needs a bound external PM2.5 source.
 Only 3H with `CONFIG_MCU_MIIO_EXT` includes AutoCurve and the STM32 update
 sender. The [paired simulations](../sim/purifiers/README.md) for the other
-four profiles load the companion image directly into Renode.
+four profiles load the companion image directly into CortexSim.
 
 ## Robot profile
 
@@ -139,18 +139,18 @@ and existing enrollment fixtures cannot establish phone onboarding after a facto
 ## External controller
 
 The `IoT-Liberator/Xiaomi-STM32-Embassy` checkout contains the complete controller
-workspace, Renode models and suites, the stock bootloader model and the
+workspace, its simulation scenarios, the stock bootloader model and the
 stand-in. Use that checkout for paths beginning with
-`mcu/`, `sim/renode/`, `sim/stock-bootloader/` and `sim/standin/`.
+`mcu/`, `sim/stock-bootloader/` and `sim/standin/`.
 
 | Workflow in the ESP repository | MCU checkout | Firmware exercised |
 |---|---|---|
-| [e2e-sim](../.github/workflows/e2e-sim.yml) | [Pinned source](../mcu-revision.txt) | Host build of the 3H sender with Renode |
-| [e2e-emu](../.github/workflows/e2e-emu.yml) | Same commit | Diagnostic 3H image and four additional purifier profiles in esp-emu with Renode |
-| [cortexsim-e2e](../.github/workflows/cortexsim-e2e.yml), [cortexsim-emu](../.github/workflows/cortexsim-emu.yml) | Same commit | The firmware of the two rows above with the controller in [CortexSim](../sim/cortexsim/README.md), pinned by [cortexsim-revision.txt](../cortexsim-revision.txt) |
+| [cortexsim-e2e](../.github/workflows/cortexsim-e2e.yml) | [Pinned source](../mcu-revision.txt) | Host build of the 3H sender with the controller in CortexSim |
+| [cortexsim-emu](../.github/workflows/cortexsim-emu.yml) | Same commit | Diagnostic 3H image and four additional purifier profiles in esp-emu with the controller in CortexSim |
 | [rvc-emu](../.github/workflows/rvc-emu.yml) | None | MJSTG1 images with the Python Amicro model or an isolated peer |
 
 The ESP32 build uses the public MCU verification key for the 3H sender.
+[CortexSim](../sim/cortexsim/README.md) is pinned by [cortexsim-revision.txt](../cortexsim-revision.txt).
 Neither the MJSTG1 build nor its simulation downloads a companion MCU image.
 
 ### Local setup
@@ -158,8 +158,7 @@ Neither the MJSTG1 build nor its simulation downloads a companion MCU image.
 Keep the repositories side by side or set `MCU_ROOT` to an independent checkout.
 Use the revision in [mcu-revision.txt](../mcu-revision.txt). A firmware binary on
 its own is insufficient. The stand-in tests also read
-`mcu/boards/board-3h/src/boot_attempt.rs`, and the ESP32 adapter imports
-`sim/renode/tests/E2eUpdate.py`. See [the launchers](../sim/e2e/README.md).
+`mcu/boards/board-3h/src/boot_attempt.rs`. See [the launchers](../sim/cortexsim/README.md).
 
 ### Actions setup
 
@@ -167,7 +166,7 @@ The workflows use GitHub-hosted Ubuntu runners. Both purifier jobs check out
 the public [STM32 sources](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy)
 under `.mcu` at the commit in [mcu-revision.txt](../mcu-revision.txt).
 Publish the controller change first, then update that pin in the ESP32 repository.
-The STM32 repository also runs its own Rust and Renode workflows.
+The STM32 repository also runs its own Rust and CortexSim workflows.
 
 Use manual dispatch or the `final-validation` label on a matching pull
 request for the esp-emu jobs. The robot simulator needs only this repository.

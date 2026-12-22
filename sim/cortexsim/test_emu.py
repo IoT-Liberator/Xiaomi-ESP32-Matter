@@ -3,7 +3,7 @@ with their own firmware and no host stand-in for either side of the UART. The MC
 application are STAND-INS (sim/standin of the MCU repository); the ESP32's identity and network are synthetic
 (sim/e2e/emu/identity.py), with a loopback MIIO forward.
 
-The scenarios of sim/e2e/e2e_emu.robot, with their names, checks and limits. sim/cortexsim/run-emu.sh builds
+sim/cortexsim/run-emu.sh builds
 the inputs.
 """
 import collections

@@ -40,7 +40,7 @@ The four additional profiles run against simulated controllers. This table descr
 | Purifiers | Numeric regulatory AQI, automatic region selection through Home Location | Six PM2.5 categories. The vendor AirPolicy setting selects European or US bands. |
 | Purifiers | Filter reset through Matter, direct motor RPM target | Read filter life, change fan steps and read actual RPM. Motor interlocks remain with the MCU. |
 | Purifiers | Measured electrical or acoustic telemetry | Estimated watts, session energy and relative noise index. Changing coefficients cannot add measuring hardware. |
-| Additional purifiers | 3H AutoCurve selectors, PM1/PM10 clusters and physical MCU updater | The ESP32 firmware uses each model's UART mapping. Controller downloads for these four models are for Renode only. |
+| Additional purifiers | 3H AutoCurve selectors, PM1/PM10 clusters and physical MCU updater | The ESP32 firmware uses each model's UART mapping. Controller downloads for these four models are for the simulator only. |
 | MJSTG1 | Service Area, rooms, maps, cleaning zones, task countdown and phase list | Auto, Edge and Spot routes, Idle, return to charger and task completion events. |
 | MJSTG1 | Water level, consumables, statistics, DND, volume, language and manual steering in Matter | The [MIoT RPC interface](../robot/docs/MIOT_RPC.md) covers these settings and readings. The firmware does not export maps or cleaning history. |
 

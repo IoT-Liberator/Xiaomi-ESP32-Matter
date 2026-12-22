@@ -3,8 +3,8 @@
  * It implements the behavior needed by the sender tests using synthetic flash.
  * The application can enter the bootloader, refuse or ignore an offer, or stop
  * polling. These modes let the tests distinguish handoff from block transfer.
- * See docs/MCU_UPDATE.md for the sender contract and sim/e2e/README.md for the
- * separate Renode simulation. */
+ * See docs/MCU_UPDATE.md for the sender contract and sim/cortexsim/README.md for the
+ * separate simulation. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

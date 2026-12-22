@@ -1,9 +1,8 @@
 """Checks of the harness that need no simulator run: python3 -m unittest sim.cortexsim.test_harness
 
-They need the two checkouts (MCU_ROOT, CORTEXSIM_ROOT). The comparison with the Robot suites goes away with them.
+They need the two checkouts (MCU_ROOT, CORTEXSIM_ROOT).
 """
 import json
-import re
 import socket
 import struct
 import threading
@@ -11,27 +10,42 @@ import unittest
 
 from sim.cortexsim import test_emu, test_update
 from sim.cortexsim.esp_side import LanUnit, miio_lan
-from sim.cortexsim.lockstep import Lockstep, MCU_ROOT, REPO
+from sim.cortexsim.lockstep import Lockstep
 from sim.cortexsim.test_paired import BOARDS, particle_sample
 from sim.cortexsim.unit_3h import Unit3H
 from sim.purifiers.peer import PRODUCTS
 
 
-def robot_names(path):
-    cases = path.read_text().split('*** Test Cases ***')[1]
-    names = re.findall(r'^(\S.*)$', cases, re.MULTILINE)
-    return {'test_' + re.sub(r'\W+', '_', name).lower() for name in names}
+# Written out, so that a scenario that is renamed, skipped by its name or lost fails here.
+UPDATE = {
+    'test_upgrade_from_the_stock_application_to_this_firmware',
+    'test_downgrade_from_this_firmware_to_the_stock_application',
+    'test_round_trip_without_a_power_cycle',
+    'test_an_image_signed_with_another_key_is_refused_before_anything_is_erased',
+    'test_mcu_power_cut_during_the_transfer_keeps_the_old_firmware_and_a_repeat_succeeds',
+    'test_mcu_power_cut_during_the_copy_still_ends_with_the_new_firmware',
+    'test_esp32_restart_during_the_transfer_keeps_the_old_firmware_and_a_repeat_succeeds',
+}
+EMULATION = {
+    'test_the_image_boots_and_both_processors_talk_over_the_uart',
+    'test_upgrade_from_the_stock_application_to_this_firmware',
+    'test_downgrade_from_this_firmware_to_the_stock_application',
+    'test_round_trip_without_a_power_cycle',
+    'test_an_image_signed_with_another_key_is_refused_before_anything_is_erased',
+    'test_mcu_power_cut_during_the_transfer_keeps_the_old_firmware_and_a_repeat_succeeds',
+    'test_esp32_restart_during_the_transfer_keeps_the_old_firmware_and_a_repeat_succeeds',
+}
 
 
 class Scenarios(unittest.TestCase):
-    def check(self, suite, case):
-        self.assertEqual({name for name in dir(case) if name.startswith('test_')}, robot_names(suite))
+    def check(self, expected, case):
+        self.assertEqual({name for name in dir(case) if name.startswith('test_')}, expected)
 
-    def test_update_has_every_scenario_of_the_robot_suite(self):
-        self.check(MCU_ROOT / 'sim/renode/tests/e2e_update.robot', test_update.EndToEndUpdate)
+    def test_update_has_every_scenario(self):
+        self.check(UPDATE, test_update.EndToEndUpdate)
 
-    def test_emulation_has_every_scenario_of_the_robot_suite(self):
-        self.check(REPO / 'sim/e2e/e2e_emu.robot', test_emu.EndToEndEmulation)
+    def test_emulation_has_every_scenario(self):
+        self.check(EMULATION, test_emu.EndToEndEmulation)
 
     def test_every_product_but_the_3h_is_paired(self):
         self.assertEqual(set(BOARDS), set(PRODUCTS) - {'mb3'})

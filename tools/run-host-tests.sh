@@ -157,7 +157,7 @@ LLVM_PROFILE_FILE="$out/miio.profraw" "$out/miio_wire_test"
 LLVM_PROFILE_FILE="$out/xiaomi.profraw" "$out/xiaomi_policy_test"
 # Test the 3H MCU image store with simulated NOR flash and power cuts. Exercise
 # the sender and boot status against a model of the controller bootloader.
-# See docs/MCU_UPDATE.md for the protocol and sim/e2e/README.md for Renode tests.
+# See docs/MCU_UPDATE.md for the protocol and sim/cortexsim/README.md for the simulated MCU.
 "$host_cc" "${flags[@]}" -Itests -c tests/support/stm32_update/flash_model.c -o "$out/flash_model.o" $(pkg-config --cflags openssl)
 "$host_cc" "${flags[@]}" -c main/stm32_update_store.c -o "$out/stm32_update_store.o" $(pkg-config --cflags openssl)
 "$host_cc" "${flags[@]}" -Itests -o "$out/stm32_update_store_test" tests/stm32_update_store_test.c \

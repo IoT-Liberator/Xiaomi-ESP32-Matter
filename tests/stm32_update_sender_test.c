@@ -1,7 +1,7 @@
 /* Exercise the 3H sender against the host bootloader model in tests/support/stm32_update.
  * Cases include UART faults, loss of the ESP32 sender and MCU power interruption.
  * The final tests follow an image from the store to the modeled boot decision.
- * See docs/MCU_UPDATE.md for the protocol and sim/e2e/README.md for the separate
+ * See docs/MCU_UPDATE.md for the protocol and sim/cortexsim/README.md for the separate
  * end-to-end simulation. */
 #include "stm32_update_sender.h"
 #include "stm32_update_store.h"

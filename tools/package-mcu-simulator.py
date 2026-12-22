@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the four Renode controller transfers with the ESP32 release identity."""
+"""Package the four simulator controller transfers with the ESP32 release identity."""
 import argparse
 import hashlib
 import json
@@ -41,6 +41,7 @@ def main(args):
             shutil.copyfile(file, output / file.name)
         run([sys.executable, "-B", str(source / "tools/product_transfer.py"),
              "verify", board, str(output), "--public-key", str(args.public_key.resolve())])
+        # The name dates from the first simulator and stays, like the format inside.
         matter = output / f"{board}.renode-mcu.ota"
         run([sys.executable, "-B", str(source / "tools/product_matter.py"),
              "pack", board, str(matter), "--native", str(output),
@@ -52,7 +53,7 @@ def main(args):
                           for file in (output / transfer.name, output / manifest.name, signature, matter)}
     shutil.copyfile(args.public_key, output / "esp32-signing-public.pem")
     (output / "README.md").write_text(
-        "# Controller 0.9.1 transfers for Renode only\n\n"
+        "# Controller 0.9.1 transfers for the simulator only\n\n"
         "The native Xiaomi transfer files and the Matter OTA envelopes contain "
         "controller images for Elite, 4, 4 Pro and Smartmi. Their manifests are "
         "signed with the ESP32 OTA key identified by 730649fe5b36. The Matter "
@@ -63,7 +64,7 @@ def main(args):
         "product_matter.py tools from the pinned Xiaomi-STM32-Embassy source.\n"
     )
     (output / "verification.json").write_text(json.dumps({
-        "version": version, "scope": "Renode only", "key_id": key_id,
+        "version": version, "scope": "simulator only", "key_id": key_id,
         "hardware_ota_supported": False, "boards": records}, indent=2) + "\n")
     files = sorted(p for p in output.iterdir() if p.is_file() and p.suffix != ".zip")
     sums = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files)

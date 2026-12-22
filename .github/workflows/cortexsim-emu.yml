@@ -1,5 +1,6 @@
 name: End-to-end simulation with the real ESP32 image on CortexSim
-# sim/cortexsim/README.md. Runs beside e2e-emu.yml, which has the same scenarios on Renode, with the same triggers.
+# sim/cortexsim/README.md. Run it by hand or on a matching pull request with
+# the label `final-validation`.
 # Espressif's esp-emu runs the firmware image of this repository, CortexSim the MCU firmware and the stand-in bootloader.
 on:
   pull_request:
