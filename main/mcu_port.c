@@ -25,7 +25,8 @@
  * nobody else but the update sender while an MCU update has the UART (stm32_update_link.h).
  *
  * ESP-IDF calls: uart_param_config, uart_set_pin, uart_driver_install, uart_driver_delete,
- * uart_write_bytes, uart_wait_tx_done, uart_read_bytes, uart_flush_input, xQueueReceive,
+ * uart_write_bytes, uart_wait_tx_done, uart_read_bytes, uart_get_buffered_data_len,
+ * uart_flush_input, xQueueReceive, uxQueueMessagesWaiting,
  * xQueueReset, xTaskCreate, xSemaphoreCreateRecursiveMutex, xSemaphoreTakeRecursive,
  * xSemaphoreGiveRecursive, vSemaphoreDelete, heap_caps_aligned_calloc, heap_caps_free,
  * esp_timer_get_time, ESP_LOGE.
@@ -230,6 +231,10 @@ static void service(void *unused) {
     if (xQueueReceive(events, &event, pdMS_TO_TICKS(20)) == pdTRUE) {
       if (event.type == UART_DATA) {
         size_t remaining = event.size;
+        /* The driver drops an event when the queue is full, and its bytes stay in the buffer.
+         * They go out with the last event, once no error event can be waiting before them. */
+        if (uxQueueMessagesWaiting(events) == 0)
+          (void)uart_get_buffered_data_len(UART_NUM_1, &remaining);
         while (remaining) {
           int n = uart_read_bytes(UART_NUM_1, rx, remaining < sizeof rx ? remaining : sizeof rx, 0);
           if (n <= 0)
