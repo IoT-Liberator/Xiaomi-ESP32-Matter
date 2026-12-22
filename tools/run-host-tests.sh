@@ -177,6 +177,9 @@ LLVM_PROFILE_FILE="$out/stm32_sender.profraw" "$out/stm32_update_sender_test"
   tests/stm32_update_link_test.c tests/support/stm32_update/bootloader_model.c main/stm32_update_link.c \
   main/stm32_update_sender.c "$out/flash_model.o" "$out/stm32_update_store.o" "${crypto_flags[@]}" -lm
 LLVM_PROFILE_FILE="$out/stm32_link.profraw" "$out/stm32_update_link_test"
+# The task that owns the UART, on a model of the driver's buffer and event queue.
+"$host_cc" "${flags[@]}" -Itests/support/mcu_port -o "$out/mcu_port_test" tests/mcu_port_test.c
+LLVM_PROFILE_FILE="$out/mcu_port.profraw" "$out/mcu_port_test"
 cpp_flags=(${flags[@]/-std=c11/-std=c++17})
 # The download into the store: the firmware's HTTP reader against a server on the loopback address.
 "${CXX:-c++}" "${cpp_flags[@]}" -Itests -pthread -o "$out/stm32_update_fetch_test" tests/stm32_update_fetch_test.cpp \
