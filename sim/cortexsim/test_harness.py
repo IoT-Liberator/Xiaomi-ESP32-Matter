@@ -2,10 +2,15 @@
 
 They need the two checkouts (MCU_ROOT, CORTEXSIM_ROOT). The comparison with the Robot suites goes away with them.
 """
+import json
 import re
+import socket
+import struct
+import threading
 import unittest
 
 from sim.cortexsim import test_emu, test_update
+from sim.cortexsim.esp_side import LanUnit, miio_lan
 from sim.cortexsim.lockstep import Lockstep, MCU_ROOT, REPO
 from sim.cortexsim.test_paired import BOARDS, particle_sample
 from sim.cortexsim.unit_3h import Unit3H
@@ -96,6 +101,30 @@ class Particles(unittest.TestCase):
         frame = particle_sample(index=39)
         self.assertEqual((len(frame), frame[:4], frame[7], frame[9], frame[11]), (32, b'DM\0\x1c', 20, 80, 39))
         self.assertEqual(int.from_bytes(frame[30:], 'big'), sum(frame[:30]))
+
+
+class Lan(unittest.TestCase):
+    def test_the_late_answer_to_a_repeated_hello_is_not_the_answer_to_the_call(self):
+        token, device = bytes(16), 7
+        hello = struct.pack('>HHQI', 0x2131, 32, device, 1) + bytes(16)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+            server.bind(('127.0.0.1', 0))
+            server.settimeout(5)
+
+            def answer():
+                _, client = server.recvfrom(4096)
+                server.sendto(hello, client)
+                server.sendto(hello, client)   # the answer to a hello the host had given up
+                request = json.loads(miio_lan.decode(token, device, server.recvfrom(4096)[0]))
+                server.sendto(miio_lan.encode(token, device, 2, json.dumps({'id': request['id'], 'result': 'ok'})), client)
+
+            thread = threading.Thread(target=answer, daemon=True)
+            thread.start()
+            unit = LanUnit('127.0.0.1', token, port=server.getsockname()[1], timeout=5)
+            self.addCleanup(unit.close)
+            unit.hello()
+            self.assertEqual(unit.call('miIO.info'), 'ok')
+            thread.join()
 
 
 if __name__ == '__main__':

@@ -28,6 +28,20 @@ import miio_lan  # noqa: E402
 POLL_MS = 5000
 
 
+class LanUnit(miio_lan.Unit):
+    """Hellos are repeated on the host's clock, so on a slow host the unit answers one that was given up. That
+    late answer (a header alone) is not the answer to the call that follows."""
+
+    def exchange(self, packet):
+        answer = super().exchange(packet)
+        while packet != miio_lan.HELLO and len(answer) == len(miio_lan.HELLO):
+            try:
+                answer, _ = self.socket.recvfrom(4096)
+            except TimeoutError:
+                raise miio_lan.MiioError('No answer') from None
+        return answer
+
+
 class EspSide(Lockstep):
     def __init__(self):
         super().__init__()
@@ -121,8 +135,8 @@ class EspSide(Lockstep):
         def ask():
             unit = None
             try:
-                unit = miio_lan.Unit('127.0.0.1', bytes.fromhex(identity.SYNTHETIC_TOKEN),
-                                     port=self.miio_port, timeout=1.5)
+                unit = LanUnit('127.0.0.1', bytes.fromhex(identity.SYNTHETIC_TOKEN),
+                               port=self.miio_port, timeout=1.5)
                 while not stop.is_set():
                     try:
                         unit.hello()
