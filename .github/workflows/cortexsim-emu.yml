@@ -237,7 +237,7 @@ jobs:
                 --chip-tool "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip/src/app/ota_image_tool.py"
             )
             # The actual candidate BIN and ELF against both controller peers.
-            python3 -B -m sim.purifiers.run --profile "$profile" --build "$out" --packaged \
+            PURIFIER_VARIANT=candidate python3 -B -m sim.purifiers.run --profile "$profile" --build "$out" --packaged \
               | tee "build/cortexsim/results-paired/peer-$profile-candidate.log"
             PURIFIER_VARIANT=candidate MCU_TRANSFER_ROOT="$transfers" MCU_SIGNING_PUBKEY="$public_key" \
               ./sim/cortexsim/run-paired.sh "$profile" "$out"
