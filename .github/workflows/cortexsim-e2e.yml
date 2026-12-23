@@ -1,0 +1,94 @@
+name: End-to-end update simulation on CortexSim
+# sim/cortexsim/README.md. Runs beside e2e-sim.yml, which has the same scenarios on Renode.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cortexsim-e2e-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  MCU_ROOT: ${{ github.workspace }}/.mcu
+  CORTEXSIM_ROOT: ${{ github.workspace }}/.cortexsim
+  # The Rust version CortexSim's own CI uses.
+  CORTEXSIM_TOOLCHAIN: '1.99.1'
+  XTASK_LOCKED: '1'
+jobs:
+  mcu-update:
+    name: MCU update end to end (the firmware's sender, MCU in CortexSim, stand-in bootloader)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
+          sudo apt-get install -y --no-install-recommends libssl-dev pkg-config
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned revisions
+        id: pins
+        run: |
+          echo "mcu=$(cat mcu-revision.txt)" >> "$GITHUB_OUTPUT"
+          echo "cortexsim=$(cat cortexsim-revision.txt)" >> "$GITHUB_OUTPUT"
+      - name: Check out the MCU workspace and the stand-ins
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.MCU_REPOSITORY || 'IoT-Liberator/Xiaomi-STM32-Embassy' }}
+          ref: ${{ steps.pins.outputs.mcu }}
+          path: .mcu
+          persist-credentials: false
+      # The launchers check the commit again (sim/cortexsim/common.sh) before they build it.
+      - name: Check out CortexSim
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: IoT-Liberator/CortexSim
+          ref: ${{ steps.pins.outputs.cortexsim }}
+          path: .cortexsim
+          persist-credentials: false
+      - name: Select the toolchains (the simulator has its own; the stand-ins use the MCU workspace's)
+        run: |
+          rustup toolchain install "$CORTEXSIM_TOOLCHAIN" --profile minimal
+          (cd "$MCU_ROOT/mcu" && (rustup show active-toolchain || rustup toolchain install))
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$MCU_ROOT/mcu/rust-toolchain.toml")
+          test -n "$channel"
+          echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .mcu/mcu
+            .mcu/sim/standin
+            .cortexsim -> ../build/cortexsim/target
+          key: cortexsim-e2e
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: flip-link@0.1.12
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      # The harness itself needs the standard library only.
+      - name: Harness, and every scenario of the Robot suites present
+        run: python3 -B -m unittest -v sim.cortexsim.test_harness
+      # The stand-in is only worth anything if it behaves like the bootloader it stands in for: the test bodies that
+      # pin the stock bootloader down, run on the stand-in. The comparison with the stock bootloader itself needs the
+      # private capture and skips here.
+      - name: Stand-in bootloader against the stock bootloader's tests
+        working-directory: .mcu/sim/stock-bootloader
+        run: |
+          python3 -m pip install --require-hashes --no-deps -r requirements.txt
+          (cd ../standin && cargo build --release --locked)
+          python3 -m pytest -q -rs tests/test_standin.py
+        env:
+          AP3H_EVIDENCE_SEARCH: '0'
+          AP3H_STANDIN_DIR: ${{ env.MCU_ROOT }}/sim/standin/target/thumbv7em-none-eabihf/release
+      - name: Update in both directions, with power cuts
+        run: CC=clang ./sim/cortexsim/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: cortexsim-e2e-results
+          path: build/cortexsim/results/

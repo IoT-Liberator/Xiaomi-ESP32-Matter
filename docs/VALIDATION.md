@@ -13,11 +13,12 @@ build configuration and set of artifacts.
 | [Host tests](../tools/run-host-tests.sh) | UART parsing and recovery, property mapping, automation, storage, onboarding, Wi-Fi broker, OTA decisions and image tooling | Actual UART timing, radio coexistence and controller UI |
 | [ESP32 build](../.github/workflows/build.yml) | Pinned SDK, NVS integration, linked components, size, configuration and artifact verification | Startup on the target board, retained data and recovery after a real interruption |
 | [3H sender and Renode](../.github/workflows/e2e-sim.yml) | Host-side sender, MCU firmware, bootloader model and transfer behavior | ESP32 scheduling, board wiring and electrical resets |
+| [3H sender](../.github/workflows/cortexsim-e2e.yml) and [purifier firmware](../.github/workflows/cortexsim-emu.yml) on CortexSim | The scenarios of the 3H sender row above and of the paired tests below, with the controller in [CortexSim](../sim/cortexsim/README.md) | As for the Renode runs |
 | [Purifier firmware emulation](../.github/workflows/e2e-emu.yml) | ESP32 image in esp-emu with Renode for 3H, plus scripted and paired controller tests for Elite, 4, 4 Pro and Smartmi | Physical controller compatibility, motor response, display and sensor accuracy |
 | [Robot firmware emulation](../.github/workflows/rvc-emu.yml) | MJSTG1 builds, Amicro simulation, MIoT, SoftAP, UART and BLE scenarios | Real movement, docking, phone onboarding and radio performance |
 | [Release workflow](../.github/workflows/release.yml) | Version-tagged builds, signing, packaging and verification | Installation and post-update behavior of the exact downloaded files |
 
-The two esp-emu workflows run on manual dispatch or for qualifying pull
+The esp-emu workflows run on manual dispatch or for qualifying pull
 requests with the `final-validation` label. The [3H end-to-end harness](../sim/e2e/README.md)
 uses the MCU revision in [mcu-revision.txt](../mcu-revision.txt). Its verbose
 single-slot image differs from the normal OTA build. The [four additional
