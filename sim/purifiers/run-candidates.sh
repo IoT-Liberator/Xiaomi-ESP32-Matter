@@ -17,8 +17,5 @@ for profile; do
   mkdir -p "$logs/$profile"
   python3 -B -m sim.purifiers.run --profile "$profile" --build "$build" --packaged \
     | tee "$logs/$profile/peer.log"
-  (
-    cd "$logs/$profile"
-    bash "$root/sim/purifiers/run-paired.sh" "$profile" "$build" | tee pair.log
-  )
+  E2E_RESULTS="$logs/$profile" bash "$root/sim/cortexsim/run-paired.sh" "$profile" "$build"
 done

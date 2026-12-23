@@ -32,7 +32,7 @@ package check does not demonstrate acceptance by a specific OEM version.
 The last four profiles have separate simulator and candidate project names.
 A `_sim` application cannot establish a supported upgrade path to a `_matter`
 candidate. Hardware tests of these candidates are pending. The controller transfer
-files in `mcu-simulator-0.9.1.zip` are for [Renode only](MCU_UPDATE.md).
+files in `mcu-simulator-0.9.1.zip` are for [the simulator only](MCU_UPDATE.md).
 These ESP32 builds leave the attached controller firmware in place.
 
 ## One-boot Matter backup

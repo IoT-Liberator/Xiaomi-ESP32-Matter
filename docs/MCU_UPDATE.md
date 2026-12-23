@@ -17,7 +17,7 @@ The 3H ESP32 build includes the updater when `PURIFIER_PROFILE=mb3` and
 `CONFIG_MCU_MIIO_EXT=y`. The Elite (`meb1`), 4 (`mb5`), 4 Pro (`vb4`) and Smartmi
 (`za1`) ESP32 candidates support the UART peer in simulation and omit the physical
 MCU updater. The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
-in `mcu-simulator-0.9.1.zip` are for Renode only, including the Matter OTA
+in `mcu-simulator-0.9.1.zip` are for the simulator only, including the Matter OTA
 containers. MJSTG1 uses an Amicro controller and has no MCU update path
 in this project.
 
@@ -205,7 +205,7 @@ The ESP32 cannot guarantee recovery after interrupted writes to MCU flash.
 
 The [store](../tests/stm32_update_store_test.c), [download](../tests/stm32_update_fetch_test.cpp),
 [sender](../tests/stm32_update_sender_test.c) and [handoff](../tests/stm32_update_link_test.c)
-have host tests. The [end-to-end harness](../sim/e2e/README.md) connects
+have host tests. The [end-to-end harness](../sim/cortexsim/README.md) connects
 the sender to a simulated controller and bootloader. A physical 3H completed
 an STM32 update and return to stock before release 0.9.0. That result
 predates the ESP32 0.9.2 and STM32 0.9.1 pair. See [validation](VALIDATION.md)

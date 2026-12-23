@@ -1,8 +1,7 @@
 """ESP32 firmware in esp-emu and the matching controller firmware on its board in CortexSim: Elite (meb1),
 4 (mb5), 4 Pro (vb4) and Smartmi (za1). Only the two firmware images exchange MIIO frames.
 
-The test of sim/purifiers/paired.robot, once per product, with its checks. A board the pinned simulator does not
-have yet is a failure, not a skip. sim/cortexsim/run-paired.sh selects a product and gives the inputs.
+One test per product. A board the pinned simulator does not have is a failure, not a skip. sim/cortexsim/run-paired.sh selects a product and gives the inputs.
 """
 import hashlib
 import json

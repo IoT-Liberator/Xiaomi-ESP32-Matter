@@ -38,8 +38,8 @@ exercise persistence across simulated restarts. Onboarding RPC tests cover
 authenticated LAN dispatch. Testing the [administrator command](MIIO_LAN_TOKEN_MATTER.md)
 through a real controller requires a commissioned Matter fabric.
 
-For integration, the [3H suite](../sim/e2e/README.md) connects the ESP32
-sender to a controller in Renode. The [other purifier suites](../sim/purifiers/README.md)
+For integration, the [3H suite](../sim/cortexsim/README.md) connects the ESP32
+sender to a controller in CortexSim. The [other purifier suites](../sim/purifiers/README.md)
 exercise candidate images with a simulated peer and an Embassy controller.
 The [robot suite](../sim/rvc/README.md) uses a simulated Amicro controller.
 Record which profile, build and interface a result covers. A host test cannot

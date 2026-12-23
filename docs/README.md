@@ -24,10 +24,10 @@
 
 - [Developer guide](DEVELOPER_GUIDE.md) · [SDK integration](SDK_INTEGRATION.md) · [Project decisions](DECISIONS.md)
 - [Flash layout](STORAGE_MAP.md) · [Memory budget](SIZE_BUDGET.md) · [BLE footprint](BLE_SIZE_STUDY.md)
-- [Test coverage](VALIDATION.md) · [Hardware testing](HIL_TESTING.md) · [3H simulation](../sim/e2e/README.md) · [Additional purifiers](../sim/purifiers/README.md) · [Robot simulation](../sim/rvc/README.md)
+- [Test coverage](VALIDATION.md) · [Hardware testing](HIL_TESTING.md) · [3H simulation](../sim/cortexsim/README.md) · [Additional purifiers](../sim/purifiers/README.md) · [Robot simulation](../sim/rvc/README.md)
 
 ## Where the two processors meet
 
 The ESP32 handles Wi-Fi, Matter and OTA. The separate controller operates the appliance. The [UART protocol](MIOT_PROTOCOL.md), [transport modules](TRANSPORT_IMPLEMENTATION.md) and [service 91 extensions](MIIO_EXTENSIONS.md) describe their interface. See the [stock UART contract](STOCK_UART_CONTRACT.md), [compatibility limits](STOCK_UART_GAPS.md) and [external references](EXTERNAL_UART_RESEARCH.md) for the original 3H controller.
 
-The [3H update guide](MCU_UPDATE.md) describes the ESP32 side of sending a signed controller image. For controller firmware, drivers, board layouts and Renode, use the [Xiaomi STM32 Embassy documentation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/README.md).
+The [3H update guide](MCU_UPDATE.md) describes the ESP32 side of sending a signed controller image. For controller firmware, drivers, board layouts and the simulator scenarios, use the [Xiaomi STM32 Embassy documentation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/README.md).

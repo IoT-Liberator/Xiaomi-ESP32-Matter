@@ -1,5 +1,5 @@
 name: End-to-end update simulation on CortexSim
-# sim/cortexsim/README.md. Runs beside e2e-sim.yml, which has the same scenarios on Renode.
+# sim/cortexsim/README.md.
 on:
   pull_request:
   push:
@@ -64,14 +64,14 @@ jobs:
             .mcu/sim/standin
             .cortexsim -> ../build/cortexsim/target
           key: cortexsim-e2e
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: flip-link@0.1.12
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
       # The harness itself needs the standard library only.
-      - name: Harness, and every scenario of the Robot suites present
+      - name: Harness, and every scenario present
         run: python3 -B -m unittest -v sim.cortexsim.test_harness
       # The stand-in is only worth anything if it behaves like the bootloader it stands in for: the test bodies that
       # pin the stock bootloader down, run on the stand-in. The comparison with the stock bootloader itself needs the

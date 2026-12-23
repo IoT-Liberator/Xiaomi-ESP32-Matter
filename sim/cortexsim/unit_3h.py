@@ -21,7 +21,7 @@ COPY_MIDDLE = 0x08015C00
 ROOM = {'primary': (image.PRIMARY, 0x34000), 'staging': (image.SECONDARY, 0x40000)}
 
 # After the transfer the bootloader erases the primary slot's three sectors and programs the image a byte at
-# a time, with nothing on the UART. Renode's flash takes no time; CortexSim's takes the datasheet's typical
+# a time, with nothing on the UART. CortexSim's flash takes the datasheet's typical
 # one (its docs/COSIM.md, "How long an update is silent"). A limit that spans a copy grows by exactly this.
 ERASES_MS = 3 * 1200
 PROGRAM_US_PER_BYTE = 16
@@ -53,7 +53,7 @@ class Unit3H:
         project's firmware), started from its reset vector: the bootloader verifies the slot and hands off."""
         flash = Path(self.scratch.name) / 'flash.bin'
         flash.write_bytes(image.build_flash(self.images['boot'], 0, self.images[primary], b''))
-        # The stand-ins read the UART once per tick and count on a receiver that queues, as Renode's does.
+        # The stand-ins read the UART once per tick and count on a receiver that queues.
         self.open_mcu('3h', [binary(flash, image.FLASH_BASE)], link_uart=1, rx_fifo=[1])
 
     def copy_ms(self, name):

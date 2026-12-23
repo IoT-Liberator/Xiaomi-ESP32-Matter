@@ -1,4 +1,4 @@
-"""Contract of the external MCU interface. No ESP-IDF build or Renode installation needed."""
+"""Contract of the external MCU interface. No ESP-IDF build or MCU simulator needed."""
 import socket
 import unittest
 from unittest.mock import Mock, patch

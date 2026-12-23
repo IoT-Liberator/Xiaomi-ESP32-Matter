@@ -5,7 +5,7 @@ an OTA candidate. Both use the same controller map. Each candidate has a
 distinct project name that stays stable across firmware versions. The ESP32
 update handler compares that name with the running application.
 
-| Selector | Model | Simulator project | Candidate project | Renode UART |
+| Selector | Model | Simulator project | Candidate project | Controller UART |
 |---|---|---|---|---|
 | `meb1` | `zhimi.airp.meb1` | `airpurifier_meb1_sim` | `airpurifier_meb1_matter` | USART1 |
 | `mb5` | `zhimi.airp.mb5` | `airpurifier_mb5_sim` | `airpurifier_mb5_matter` | USART1 |
@@ -15,7 +15,7 @@ update handler compares that name with the running application.
 The ESP32 0.9.2 tests use the [pinned controller source](../../mcu-revision.txt)
 for the [STM32/GD32 0.9.1](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) simulations.
 The firmware exchanges UART frames with a Python peer or a controller in
-Renode. Each guest uses a synthetic identity and station settings on a
+[CortexSim](../cortexsim/README.md). Each guest uses a synthetic identity and station settings on a
 restricted virtual network. These tests cover boot, discovery, UART and
 miIO. They do not invoke the Matter commands in the [product table](../../docs/PRODUCTS.md)
 through a commissioned controller. Physical compatibility remains unverified
@@ -50,7 +50,7 @@ payloads byte for byte with that application. It stages the shared bytes as
 a new image in `ota_1` and checks that the bootloader selected `0x170000`.
 After UART and LAN traffic it reads back the ESP32's boot confirmation via
 `miIO.info`. It also checks that `miIO.xdumper` rejects a malformed LAN request
-without starting a transfer. Discovery and Renode boot the same application
+without starting a transfer. Discovery and the paired test boot the same application
 from `ota_0`.
 
 This simulates the first boot after delivery on the reference 4 MiB layout.
@@ -64,23 +64,23 @@ the controller's `*.sim.bin`, `*.sim.json` and `*.sim.sig` files. Set
 `MCU_SIGNING_PUBKEY` to the absolute path of the trusted public key. Use
 an MCU checkout with `tools/product_transfer.py` and Python 3.11 or later.
 The host verifies the manifest, selector and transfer, then passes the
-verified payload to Renode at the board's vector address. This path does
+verified payload to CortexSim at the board's vector address. This path does
 not write controller flash over UART.
 
 ## Test coverage in CI
 
-The [ESP32 emulation workflow](../../.github/workflows/e2e-emu.yml) runs
+The [ESP32 emulation workflow](../../.github/workflows/cortexsim-emu.yml) runs
 both variants of each profile. The simulator build uses the Python peer and
 the controller ELF. The candidate build exercises the two ESP32 OTA packages
-and the signed controller transfer for Renode. Both the ESP32 application and
+and the signed controller transfer. Both the ESP32 application and
 the controller manifest use the same temporary P-256 test key.
 
 The workflow also puts each controller transfer and its signed manifest in
-the MCU repository's Renode-specific Matter container. The pinned CHIP tool
+the MCU repository's simulator-only Matter container. The pinned CHIP tool
 extracts the payload. The host checks it against the native files before
-Renode runs the verified controller bytes. These containers are for simulator
-tests only. The `e2e-emu-results` artifact includes the candidate peer and
-pair logs and the Robot Framework XML report for each profile.
+CortexSim runs the verified controller bytes. These containers are for simulator
+tests only. The `cortexsim-emu-results-products` artifact includes the peer and pair logs
+of each profile.
 
 ## esp-emu with the Python peer
 
@@ -111,26 +111,20 @@ commissioning discriminator and device type. The two boots keep the miIO and
 DNS-SD forwards separate. `--profile mb3 --build build-matter` runs the 3H
 regression using the same two probes.
 
-## esp-emu with the Embassy ELF in Renode
+## esp-emu with the Embassy ELF in CortexSim
 
-Use the [two-repository setup](../../docs/PRODUCTS.md#local-setup), the
-[MCU revision](../../mcu-revision.txt), and the Renode test environment from
-the [3H workflow](../../.github/workflows/e2e-emu.yml). Set `MCU_ROOT` to
-the absolute path of the STM32 checkout. `RENODE_TEST` selects the runner
-when it is outside `/opt/renode`. Run each simulation from its own output
-directory to keep Robot Framework logs separate.
+Use the [two-repository setup](../../docs/PRODUCTS.md#local-setup) with the
+[MCU revision](../../mcu-revision.txt) and the [CortexSim checkout](../cortexsim/README.md#pins).
+Set `MCU_ROOT` to the absolute path of the STM32 checkout.
 
 ```sh
-root="$PWD"
 profile=meb1
 (cd "$MCU_ROOT/mcu" && cargo xtask build --release --board "$profile")
-mkdir -p "build/pair-$profile"
-cd "build/pair-$profile"
-"$root/sim/purifiers/run-paired.sh" "$profile" "$root/build-$profile"
+sim/cortexsim/run-paired.sh "$profile" "$PWD/build-$profile"
 ```
 
-[PurifierPair.py](PurifierPair.py) loads the selected ELF at the controller's
-vector address using its Renode platform, initializes a simulated EEPROM and
+[test_paired.py](../cortexsim/test_paired.py) loads the selected ELF at the
+controller's vector address on its board, initializes a simulated EEPROM and
 connects the board UART to ESP32 UART1. After an initial five virtual seconds
 for ESP32 startup, the two processors advance together. The test checks the
 startup sequence, service 91, model identity, and a LAN write and readback
@@ -139,7 +133,7 @@ the sensor UART, reads PM2.5 through the ESP32 and checks the coarse index
 and band on Elite and 4 Pro. On Elite, 4 and 4 Pro, a LAN action advances
 Favorite to Auto. Only the two firmware images exchange MIIO frames.
 `MCU_ELF` can select an existing ELF from a separate build directory.
-For 3H with Renode, use [the existing suite](../e2e/README.md).
+For the 3H, use [its own scenarios](../cortexsim/README.md).
 
 These tests leave real sensor calibration, electrical behavior, pairing with
 a phone, Cloud operation, and installation on physical hardware unverified.

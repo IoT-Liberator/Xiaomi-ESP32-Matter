@@ -1,7 +1,7 @@
 """One esp-emu process, with a passive BLE controller, a clock and a byte stream on UART1.
 
-The caller supplies the MCU and decides when to advance the ESP32. No Robot Framework,
-Renode, MIIO or MCU image is required here. See sim/e2e/README.md for an example.
+The caller supplies the MCU and decides when to advance the ESP32. No MCU simulator,
+MIIO or MCU image is required here. See sim/e2e/README.md for an example.
 """
 import importlib.util
 import os

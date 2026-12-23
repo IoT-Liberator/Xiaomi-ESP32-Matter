@@ -1,34 +1,15 @@
-# End-to-end update simulation
+# ESP32 side of the end-to-end simulation
 
-The 3H integration uses the [external MCU checkout](../../docs/PRODUCTS.md#external-controller).
-Paths below starting with `mcu/`, `sim/renode/`, `sim/standin/` and
-`sim/stock-bootloader/` are relative to that checkout.
-
-This suite exercises the **3H controller update** over UART. On the host
-the ESP32 sender runs as a native process. The [paired emulator](#3h-with-both-processors)
-boots the ESP32 application alongside a controller in Renode. For other
-models see the [four purifier profiles](../purifiers/README.md) and
-[MJSTG1](../rvc/README.md). These suites do not exercise a Matter controller's
-OTA Provider or commission a physical device.
-
-The design, the scenario list and the limits are in
-[docs/END_TO_END_SIMULATION.md](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/END_TO_END_SIMULATION.md).
+This directory has the two ESP32 sides of the [simulation with a
+controller](../cortexsim/README.md): the 3H sender as a host process, and the
+firmware image in esp-emu. The [purifier profiles](../purifiers/README.md) and
+[MJSTG1](../rvc/README.md) use the esp-emu side too.
 
 | File | Purpose |
 |---|---|
 | `update_host.c` | The ESP32's side as a host process: the firmware's own image store, MIIO engine with service 91, and sender, stepped with the simulation's time. Its header lists what is the firmware's code and what stands in for code that is not built for the host |
 | `build-host.sh` | Builds it into `build/e2e/update-host` (C compiler, OpenSSL) |
-| `run.sh` | Builds the simulation firmware and its slot image, the stand-in images (`sim/standin`) and the host process, then runs `sim/renode/tests/e2e_update.robot` |
-
-The controller runs on `sim/renode/platforms/ac-m6-b01-e2e.repl` in Renode.
-`sim/renode/tests/E2eUpdate.py` is the wire and the clock between the two.
-
-```sh
-sim/e2e/run.sh                              # everything
-sim/e2e/run.sh --fixture 'Downgrade*'       # one test
-```
-
-Reports are written to `build/e2e/results/`.
+| [`emu/`](emu/runtime.py) | The firmware image in esp-emu, with a synthetic identity and flash |
 
 The host process exchanges one line per step on standard input and output.
 
@@ -60,7 +41,7 @@ export ESP_EMU=/path/to/esp-emu
 export ESP_EMU_COSIM=/path/to/esp-emulator/tools/cosim_tcp
 ```
 
-This example boots the 3H image and sends one MCU poll over UART1. It uses no Renode,
+This example boots the 3H image and sends one MCU poll over UART1. It uses no controller simulator,
 STM32 image, signing key or MIIO LAN service.
 
 ```python
@@ -133,43 +114,3 @@ between two 12-bit discriminators is possible.
 
 This test uses virtual radios. The iPhone pairing screens and the accessory
 list in Settings require separate observations.
-
-## 3H with both processors
-
-The [3H launcher](run-emu.sh) runs the ESP32 binary with the Rust application
-or a stock stand-in in Renode. The [Robot suite](e2e_emu.robot) and
-[ESP adapter](E2eEmu.py) live here. The board and bootloader fixtures and
-`E2eUpdate.py` come from the [pinned MCU tree](../../docs/PRODUCTS.md#external-controller).
-
-Use Python 3.11 for the simulation. Install the two MCU requirements files
-alongside the emulator requirements above in that environment. Keep the ESP-IDF
-and Pigweed environments scoped to the build. The
-[workflow](../../.github/workflows/e2e-emu.yml) records the exact tool versions
-and the procedure for generating temporary test signing keys.
-
-```sh
-MCU_ROOT="$(cd "${MCU_ROOT:-../Xiaomi-STM32-Embassy}" && pwd)"
-export MCU_ROOT
-python3 -m pip install --require-hashes --no-deps \
-  -r "$MCU_ROOT/sim/renode/requirements.txt" \
-  -r "$MCU_ROOT/sim/stock-bootloader/requirements.txt" \
-  -r sim/e2e/emu/requirements.txt
-export RENODE_TEST=/path/to/renode-test
-export E2E_KEYS=/path/to/temporary-test-keys
-export ESP_BUILD=/path/to/diagnostic-output
-./sim/e2e/run-emu.sh -f 'The Image Boots And Both Processors Talk Over The UART'
-./sim/e2e/run-emu.sh
-```
-
-Build the diagnostic image with `tools/build-firmware.sh` and
-`SDKCONFIG_EXTRA=$PWD/tools/e2e-test-image.kconfig`. Use the same test key
-pair for the build's `MCU_SIGNING_PUBKEY` and the launcher's
-`E2E_KEYS/mcu.pub.pem` and `E2E_KEYS/mcu.pem`. This image has one large slot
-for verbose diagnostics. Keep it out of release artifacts.
-
-The seven scenarios cover boot and UART, upgrade, downgrade, a round trip,
-a refused signature and loss of power on either side of the transfer.
-The 3H update adapter forwards local miIO traffic and enables HTTP downloads.
-On macOS the download path is restricted to loopback. On Linux use an
-isolated runner or network namespace. The job publishes only reports from
-`build/e2e-emu/results/`. The synthetic flash and eFuse fixtures stay local.
