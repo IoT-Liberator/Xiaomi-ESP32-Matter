@@ -51,6 +51,8 @@ def verify(profile, build, key):
     ):
         if f"CONFIG_{setting}=y\n" not in config:
             raise ValueError(f"Missing firmware configuration: {setting}")
+    if "CONFIG_PARTITION_TABLE_MD5=y\n" in config:
+        raise ValueError("The application would refuse a partition table without an MD5 entry")
     if model.encode() + b"\0" not in signed:
         raise ValueError("Missing selected model identity")
     if (profile.upper() + " candidate").encode() + b"\0" not in signed:

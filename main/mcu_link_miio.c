@@ -188,7 +188,9 @@ void mcu_link_snapshot(purifier_snapshot_t *out) {
 #if PURIFIER_COMPANION
     if (out->fault.value == (PURIFIER_MODERN ? 1 : 3))
       out->pm25.valid = false;
-    if (out->fault.value == (PURIFIER_MODERN ? 2 : 4)) {
+    /* The original 4 and 4 Pro firmware reports humidity as 3. One sensor supplies both. */
+    if (out->fault.value == (PURIFIER_MODERN ? 2 : 4) ||
+        (PURIFIER_FILTER_TAG && out->fault.value == 3)) {
       out->temperature.valid = false;
       out->humidity.valid = false;
     }

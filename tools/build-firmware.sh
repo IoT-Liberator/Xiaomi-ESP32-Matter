@@ -75,6 +75,9 @@ python3 "$repo/tools/product_catalog.py" kconfig "$model" >> sdkconfig
 if [[ $profile != mb3 ]]; then
   # Complete BLE names and DNS-SD DN are model-specific in matter_runtime.cpp.
   printf 'CONFIG_BLE_DEVICE_NAME_PREFIX="Mi AP-"\n' >> sdkconfig
+  # The original partition table of a 4 Pro has no MD5 entry. With the check on, ESP-IDF
+  # refuses the whole table and the application finds neither NVS nor its OTA slots.
+  printf '# CONFIG_PARTITION_TABLE_MD5 is not set\n' >> sdkconfig
 fi
 # SDKCONFIG_EXTRA names a Kconfig fragment appended last: for A/B measurements or the 3H simulator
 # (docs/SIZE_BUDGET.md). An image built with it is not a deliverable of this repository.

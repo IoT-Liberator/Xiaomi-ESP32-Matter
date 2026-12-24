@@ -183,6 +183,8 @@ WB::Wifi driver_kept(WB::Wifi w) {
   // (no network, every setting at its default) reads back so.
   if (w.listen_interval == 0)
     w.listen_interval = 3;
+  // Deprecated in ESP-IDF 6 and always read back as set. The original 4 Pro firmware stores 0.
+  w.pmf_capable = true;
   return w;
 }
 bool apply(const WB::State &state) {

@@ -63,6 +63,8 @@ static void identify(void) {
 #endif
   uint16_t ble, version;
   miot_uart_ble_config(&ble, &version);
+  /* The original Elite, 4 and 4 Pro firmware waits for ok before it polls. */
+  exchange("set_mcu_auto_ota on", PURIFIER_MODERN ? "ok" : "error");
   assert(ble == PURIFIER_BLE_PID && version == (ble ? 900 : 0));
   down("down MIIO_net_change unprov", NULL);
   mcu_link_start_heartbeat();
@@ -121,10 +123,10 @@ static void polling(void) {
 #elif PURIFIER_MEB1
   down("down get_properties 2 6 2 7 3 8 3 9", "result 2 6 0 true 2 7 0 false 3 8 0 99 3 9 0 4");
 #elif PURIFIER_MB5
-  down("down get_properties 2 6 9 9", "result 2 6 0 true 9 9 0 1");
+  down("down get_properties 2 6 9 9 4 1 4 3", "result 2 6 0 true 9 9 0 1 4 1 0 79 4 3 0 1517");
 #else
-  down("down get_properties 2 6 3 8 3 9 9 9 15 1",
-       "result 2 6 0 true 3 8 0 99 3 9 0 4 9 9 0 1 15 1 0 11");
+  down("down get_properties 2 6 3 8 3 9 9 9 4 1 4 3 15 1",
+       "result 2 6 0 true 3 8 0 99 3 9 0 4 9 9 0 1 4 1 0 79 4 3 0 1517 15 1 0 11");
 #endif
   purifier_snapshot_t s;
   mcu_link_snapshot(&s);
@@ -136,7 +138,12 @@ static void polling(void) {
   assert(s.favorite.valid && s.favorite.value == PURIFIER_LEVELS - 1);
   assert(s.brightness.valid && s.brightness.value == 0 && s.child_lock.value == 1);
   assert(s.rpm.valid && s.rpm.value == 1100 && s.door_open == (PURIFIER_LEVELS == 12));
+#if PURIFIER_FILTER_TAG
+  assert(s.filter_life.valid && s.filter_life.value == 79);
+  assert(s.filter_hours.valid && s.filter_hours.value == 1517);
+#else
   assert(!s.filter_life.valid && !s.filter_hours.valid);
+#endif
   miot_mb3_value_t value;
 #if PURIFIER_MODERN
   assert(mcu_link_get(13, 2, &value) && value.number == 2);
@@ -263,6 +270,19 @@ int main(void) {
   exchange(PURIFIER_MODERN ? "properties_changed 2 2 1" : "properties_changed 2 2 3", "ok");
   mcu_link_snapshot(&s);
   assert(s.temperature.valid && s.humidity.valid && !s.pm25.valid);
+#if PURIFIER_FILTER_TAG
+  /* Humidity fault of the original firmware, then a missing filter tag. */
+  exchange("properties_changed 2 2 3 4 4 228", "ok");
+  mcu_link_snapshot(&s);
+  assert(!s.temperature.valid && !s.humidity.valid && s.pm25.valid);
+  exchange("properties_changed 2 2 4 4 1 0", "ok");
+  mcu_link_snapshot(&s);
+  assert(s.fault.valid && s.fault.value == 4 && s.filter_life.value == 0);
+  assert(s.temperature.valid && s.humidity.valid && s.pm25.valid);
+  miot_mb3_value_t days;
+  assert(mcu_link_get(4, 4, &days) && days.number == 228);
+  assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){4, 4, "1"}) == -4002);
+#endif
   miot_uart_test_rx_loss(now);
   exchange("partial line", "error"); // discard through the next CR
   assert(mcu_link_desynchronized() && !mcu_link_readback_healthy());
