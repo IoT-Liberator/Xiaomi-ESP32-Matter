@@ -240,7 +240,8 @@ in 91:5. It reports no image in 91:4.
 that breaks leaves the controller without one, and the panel and fan stay off
 until a transfer completes. The ESP32 therefore records the update before the
 offer and repeats it, up to 20 times. After a restart it takes the update up
-again, unless the controller answers as a running application. If the state
+again, unless the controller answers as a running application. In that case it
+sends nothing, and reports the result from the version that runs. If the state
 stays `installing` for more than ten minutes, unplug the appliance for ten
 seconds. The ESP32 offers the image again within the first seconds.
 

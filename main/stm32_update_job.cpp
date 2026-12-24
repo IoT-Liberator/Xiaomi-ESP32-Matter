@@ -114,13 +114,23 @@ void watch_boot(Job *job) {
 }
 
 #if PURIFIER_VB4
+/* The start of the new application can restart this chip too, right after the last block. What
+ * runs now decides how the update ended. Nothing is sent. */
+stm32_update_result_t settle(Job *job) {
+  if (!stm32_update_link_describe(&job->link, job->kind, true, &job->link.begin))
+    return STM32_UPDATE_E_NOTHING;
+  job->link.sender.phase = STM32_UPDATE_SENT;
+  boot.store(STM32_UPDATE_BOOT_WAITING);
+  watch_boot(job);
+  return boot.load() == STM32_UPDATE_BOOT_MISMATCH ? STM32_UPDATE_E_NOT_STARTED : STM32_UPDATE_DONE;
+}
 /* The bootloader writes over the application, so a transfer that started is repeated until one is
  * complete. The record is dropped when the MCU has an application: after a complete transfer, or
  * when the first offer was never taken and the MCU answers as before. */
 constexpr unsigned kAttempts = 20;
 stm32_update_result_t install_until_complete(Job *job) {
   stm32_update_result_t result = STM32_UPDATE_E_BUSY;
-  bool started = job->resumed;
+  bool started = job->resumed, transferred = false;
   for (unsigned attempt = 0; attempt < kAttempts; ++attempt) {
     // Every other attempt comes at once: a bootloader that starts over takes it, and one that
     // does not has nothing left to lose. The one after it waits until the old session is over.
@@ -131,7 +141,7 @@ stm32_update_result_t install_until_complete(Job *job) {
     result = install(job);
     if (result == STM32_UPDATE_DONE) {
       // The end of the transfer says nothing of what runs. Only an application that answers does.
-      started = true;
+      started = transferred = true;
       mcu_link_maintenance_blocked(false);
       watch_boot(job);
       if (boot.load() != STM32_UPDATE_BOOT_NOT_SEEN) {
@@ -145,6 +155,23 @@ stm32_update_result_t install_until_complete(Job *job) {
     }
     if (result == STM32_UPDATE_E_NOTHING || result == STM32_UPDATE_E_STORE)
       break;
+    // An application that announced itself, to the sender or between two attempts, runs. It gets no
+    // second transfer. A version known from before the update says nothing, hence `transferred`.
+    char version[5];
+    if (result == STM32_UPDATE_E_NOT_STARTED &&
+        (job->link.sender.peer_restarted ||
+         (job->resumed && !transferred && mcu_link_mcu_version(version)))) {
+      mcu_link_maintenance_blocked(false);
+      result = settle(job);
+      if (boot.load() != STM32_UPDATE_BOOT_NOT_SEEN) {
+        (void)stm32_update_store_pending_clear();
+        return result;
+      }
+      while (!mcu_link_begin_maintenance())
+        vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
+    transferred |= result == STM32_UPDATE_E_TRANSFER || result == STM32_UPDATE_E_UNCONFIRMED;
     started |= result == STM32_UPDATE_E_TRANSFER || result == STM32_UPDATE_E_UNCONFIRMED;
     if (!started) {
       (void)stm32_update_store_pending_clear();
@@ -155,18 +182,21 @@ stm32_update_result_t install_until_complete(Job *job) {
   }
   return result;
 }
-/* An application answers a readback, the bootloader only polls. After a power cut the bootloader
- * may poll for no more than 20 s, so this decides early and asks by itself: the start of Matter
- * may still be going on. */
+/* An application answers a readback or says its version, the bootloader only polls. After a power
+ * cut the bootloader may poll for no more than 20 s, so this decides early and asks by itself: the
+ * start of Matter may still be going on. */
 bool application_runs() {
-  for (unsigned waited = 0; waited < 80; ++waited) {
+  char version[5];
+  bool known = false;
+  for (unsigned waited = 0; waited < (known ? 400u : 80u); ++waited) {
     if (waited % 10 == 0 && !mcu_link_requests_pending())
       (void)mcu_link_poll();
     if (mcu_link_readback_healthy())
       return true;
+    known = known || mcu_link_mcu_version(version);
     vTaskDelay(pdMS_TO_TICKS(100));
   }
-  return false;
+  return known;
 }
 #endif
 
@@ -180,11 +210,15 @@ void run(void *opaque) {
 #if PURIFIER_VB4
   if (job->resumed) {
     // Without the lease, which stops the readbacks this looks for.
+    const bool runs = application_runs();
     // The image is checked here, on this task's stack. Without it there is nothing to go on with.
-    if (application_runs() || !stm32_update_store_pending(&job->kind)) {
+    if (runs || !stm32_update_store_pending(&job->kind)) {
+      if (runs && stm32_update_store_pending(&job->kind))
+        result = settle(job);
       (void)stm32_update_store_pending_clear();
       delete job;
-      state.store(Idle);
+      last.store(result);
+      state.store(result == STM32_UPDATE_DONE ? Idle : Failed);
       vTaskDelete(nullptr);
       return;
     }
