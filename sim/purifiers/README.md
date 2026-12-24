@@ -119,7 +119,7 @@ Set `MCU_ROOT` to the absolute path of the STM32 checkout.
 
 ```sh
 profile=meb1
-(cd "$MCU_ROOT/mcu" && cargo xtask build --release --board "$profile")
+(cd "$MCU_ROOT/mcu" && cargo xtask build --board "$profile")
 sim/cortexsim/run-paired.sh "$profile" "$PWD/build-$profile"
 ```
 

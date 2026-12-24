@@ -13,7 +13,7 @@ esac
 E2E_ESP_BUILD="$(cd "${2:?Pass the ESP build directory}" && pwd)"
 # shellcheck source=sim/cortexsim/common.sh
 source "$(dirname "$0")/common.sh"
-E2E_MCU_ELF="${MCU_ELF:-$MCU_ROOT/mcu/target/sim-$profile/thumbv7em-none-eabihf/release/app-purifier}"
+E2E_MCU_ELF="${MCU_ELF:-$MCU_ROOT/mcu/target/$profile/thumbv7em-none-eabihf/release/app-purifier}"
 export E2E_ESP_BUILD E2E_MCU_ELF
 if [[ -n ${MCU_TRANSFER_ROOT:-} ]]; then
   : "${MCU_SIGNING_PUBKEY:?Pass the public key for the signed controller transfer}"
