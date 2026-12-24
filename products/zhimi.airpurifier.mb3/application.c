@@ -18,7 +18,7 @@
 #include "matter_lifecycle.h"
 #include "mcu_link.h"
 #include "service_manager.h"
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_VB4
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_RAW_LOADER
 #include "stm32_update.h"
 #endif
 #if PURIFIER_UNIFIED
@@ -199,9 +199,9 @@ bool product_start(void) {
     return true;
   }
 #endif
-#if !defined(MIOT_HOST_TEST) && CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_VB4
+#if !defined(MIOT_HOST_TEST) && CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_RAW_LOADER
   /* First of all: the bootloader may listen for only a few seconds after a power cut. */
-  if (PURIFIER_VB4 && !pending_verify)
+  if (PURIFIER_RAW_LOADER && !pending_verify)
     stm32_update_resume();
 #endif
   /* The first step goes out as soon as the UART runs, before anything that can fail later. */

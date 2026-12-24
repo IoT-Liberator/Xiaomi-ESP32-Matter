@@ -260,10 +260,8 @@ models whose original bootloader protocol is known.
 | Model | MCU update |
 |---|---|
 | 3H | Yes, see [the 3H controller](MCU_UPDATE.md) |
-| 4 Pro | Yes, see [the 4 Pro controller](MCU_UPDATE.md#the-4-pro-controller) |
+| 4, 4 Pro, Smartmi | Yes, see [their controllers](MCU_UPDATE.md#the-4-4-pro-and-smartmi-controllers). Not run on a real unit yet |
 | Elite | No, `-32000`. Its original application receives the image itself, over another path. |
-| 4 | No, `-32000`. The hand-over is not implemented in its controller firmware. |
-| Smartmi | No, `-32000`. The way into its bootloader is not known. |
 | MJSTG1 | No method. It keeps its original Amicro firmware. |
 
 The caller must be authenticated locally and serve the image itself. The

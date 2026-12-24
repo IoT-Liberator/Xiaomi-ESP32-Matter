@@ -34,8 +34,8 @@ static const char *reply(stm32_update_sender_t *s) {
     s->peer_restarted = true;
     return "ok\r";
   }
-  /* The original 4 Pro application waits for it. */
-  if (PURIFIER_VB4 && starts(s, "set_mcu_auto_ota ", false))
+  /* The original application of 4 and 4 Pro waits for it. */
+  if (PURIFIER_RAW_LOADER && starts(s, "set_mcu_auto_ota ", false))
     return "ok\r";
   if (starts(s, "properties_changed ", false) || starts(s, "event_occured ", false))
     return "ok\r";
@@ -95,7 +95,7 @@ static size_t send_block(stm32_update_sender_t *sender, uint32_t now, uint8_t *t
   memset(tx + 3, PAD, STM32_UPDATE_BLOCK);
   if (!sender->source(sender->context, sender->offset, tx + 3, part))
     return stop(sender, STM32_UPDATE_SOURCE, tx);
-  if (PURIFIER_VB4 && part < STM32_UPDATE_BLOCK - 1u) /* one end mark, then erased flash */
+  if (PURIFIER_RAW_LOADER && part < STM32_UPDATE_BLOCK - 1u) /* one end mark, then erased flash */
     memset(tx + 4 + part, 0xFF, STM32_UPDATE_BLOCK - part - 1u);
   for (size_t i = 0; i < STM32_UPDATE_BLOCK; ++i) {
     crc ^= (uint16_t)(tx[3 + i] << 8);
@@ -103,7 +103,7 @@ static size_t send_block(stm32_update_sender_t *sender, uint32_t now, uint8_t *t
       crc = (uint16_t)((crc & 0x8000u) ? (crc << 1) ^ 0x1021u : crc << 1);
   }
   sender->deadline = now + STM32_UPDATE_REPLY_MS;
-  if (PURIFIER_VB4 && sender->checksum) {
+  if (PURIFIER_RAW_LOADER && sender->checksum) {
     uint8_t sum = 0;
     for (size_t i = 0; i < STM32_UPDATE_BLOCK; ++i)
       sum = (uint8_t)(sum + tx[3 + i]);
@@ -137,14 +137,15 @@ static size_t again(stm32_update_sender_t *sender, uint32_t now, uint8_t *tx) {
  * (reply()), or a restarted application never polls (it restarted after the hand-over). */
 static size_t text(stm32_update_sender_t *sender, uint8_t byte, uint32_t now, uint8_t *tx) {
   bool is_result = sender->line_length >= RESULT_HEAD && !memcmp(sender->head, result, RESULT_HEAD);
-  if (PURIFIER_VB4 && byte == NAK && sender->phase == STM32_UPDATE_OFFERED && sender->result_seen) {
+  if (PURIFIER_RAW_LOADER && byte == NAK && sender->phase == STM32_UPDATE_OFFERED &&
+      sender->result_seen) {
     sender->checksum = true;
     sender->phase = STM32_UPDATE_BLOCKS;
     return send_block(sender, now, tx);
   }
   if (byte == CRC_REQUEST && sender->phase == STM32_UPDATE_OFFERED &&
       (sender->result_seen ||
-       (!PURIFIER_VB4 && is_result && sender->line_length >= RESULT_BYTES))) {
+       (!PURIFIER_RAW_LOADER && is_result && sender->line_length >= RESULT_BYTES))) {
     sender->phase = STM32_UPDATE_BLOCKS;
     return send_block(sender, now, tx);
   }
@@ -168,15 +169,15 @@ static size_t text(stm32_update_sender_t *sender, uint8_t byte, uint32_t now, ui
     return strlen(answer);
   }
   if (!polled) {
-    /* 4 Pro: only `ready` starts a transfer, and it is answered. `busy` leaves the offer to run
-     * out. */
-    if (PURIFIER_VB4 && is_result && sender->phase == STM32_UPDATE_OFFERED &&
+    /* 4, 4 Pro and Smartmi: only `ready` starts a transfer, and it is answered. `busy` leaves the
+     * offer to run out. */
+    if (PURIFIER_RAW_LOADER && is_result && sender->phase == STM32_UPDATE_OFFERED &&
         !memcmp(sender->head, "result \"ready\"", 14)) {
       sender->result_seen = true;
       memcpy(tx, "ok\r", 3);
       return 3;
     }
-    if (!PURIFIER_VB4 && is_result && sender->phase == STM32_UPDATE_OFFERED)
+    if (!PURIFIER_RAW_LOADER && is_result && sender->phase == STM32_UPDATE_OFFERED)
       sender->result_seen = true;
     return 0;
   }

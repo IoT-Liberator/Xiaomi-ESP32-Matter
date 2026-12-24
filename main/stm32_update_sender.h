@@ -21,14 +21,15 @@ extern "C" {
 #define STM32_UPDATE_TX_MAX (STM32_UPDATE_BLOCK + 5u)
 
 #define STM32_UPDATE_POLL_MS 5000u /* a poll must arrive: the window polls every 0.2 s */
-/* The 4 Pro's bootloader is offered an image as its original ESP32 firmware does it: `ok` to its
- * `result "ready"`, up to 32 s for the first request, and 25 tries of a second for one block. */
+/* The bootloader of 4, 4 Pro and Smartmi is offered an image as its original ESP32 firmware does
+ * it: `ok` to its `result "ready"`, up to 32 s for the first request, and 25 tries of a second for
+ * one block. */
 /* Offer to first block request: on the 3H three sector erases. */
-#define STM32_UPDATE_START_MS (PURIFIER_VB4 ? 35000u : 15000u)
+#define STM32_UPDATE_START_MS (PURIFIER_RAW_LOADER ? 35000u : 15000u)
 /* A block or the end of transmission to its answer. */
-#define STM32_UPDATE_REPLY_MS (PURIFIER_VB4 ? 1000u : 3000u)
-#define STM32_UPDATE_TOTAL_MS (PURIFIER_VB4 ? 300000u : 180000u) /* the whole transfer */
-#define STM32_UPDATE_RETRIES (PURIFIER_VB4 ? 25u : 8u)           /* of one block, and of the end */
+#define STM32_UPDATE_REPLY_MS (PURIFIER_RAW_LOADER ? 1000u : 3000u)
+#define STM32_UPDATE_TOTAL_MS (PURIFIER_RAW_LOADER ? 300000u : 180000u) /* the whole transfer */
+#define STM32_UPDATE_RETRIES (PURIFIER_RAW_LOADER ? 25u : 8u) /* of one block, and of the end */
 #define STM32_UPDATE_OFFERS 3u /* the application, then the bootloader, and one spare */
 /* A poll sooner than this after an offer was on its way before the offer: polls queued while
  * the image was being checked, read in one go. Only a later poll answers the offer. */
@@ -63,7 +64,7 @@ typedef struct {
   uint32_t length, offset, deadline, end, offered_at;
   uint8_t phase, error, offers, retries;
   bool result_seen;
-  bool checksum; /* 4 Pro: the receiver asked for an 8-bit sum instead of the CRC */
+  bool checksum; /* the receiver asked for an 8-bit sum instead of the CRC */
   /* The MCU's application announced itself (`model`, `mcu_version`): it has restarted. */
   bool peer_restarted;
   uint8_t line_length;    /* saturates */

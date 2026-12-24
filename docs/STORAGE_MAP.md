@@ -27,7 +27,7 @@ for the exact checks applied to this layout.
 | `0x010000` | `0x160000` | `miio_fw1` | Application slot `ota_0`. |
 | `0x170000` | `0x160000` | `miio_fw2` | Application slot `ota_1`. |
 | `0x2D0000` | `0x013000` | `test` | Unused by this firmware. |
-| `0x2E3000` | `0x100000` | `mimcu` | [3H MCU image store](#mcu-image-store) for the separate STM32 updater. |
+| `0x2E3000` | `0x100000` | `mimcu` | [MCU image store](#mcu-image-store) for the separate STM32 updater. |
 | `0x3E3000` | `0x010000` | `coredump` | Matter operational data. Flash crash dumps are disabled in these builds. |
 | `0x3F3000` | `0x005000` | `devrec` | Device records. Registered at runtime in the gap between table entries. |
 | `0x3F8000` | `0x004000` | `minvs` | Original Xiaomi settings. Read here. One write exists, see [below](#what-minvs-holds). |
@@ -149,7 +149,7 @@ Booting with zero fabrics alone does not trigger this operation.
 
 ## MCU image store
 
-Only the **3H** ESP32 profile links the [STM32 updater](MCU_UPDATE.md).
+Every purifier profile but the Elite links the [MCU updater](MCU_UPDATE.md).
 The 0.9.2 ESP32 application and 0.9.1 controller image are installed
 separately. Updating the ESP32 alone leaves controller firmware in place.
 
@@ -164,6 +164,13 @@ location and size before access. Each slot has a 4 KiB header sector.
 | `0x01000` | `0x35000` | `app`, signed project controller image up to `0x34000` bytes. |
 | `0x36000` | `0x35000` | `stock`, original controller application backup in slot format. |
 | `0x6B000` | `0x03000` | `eeprom`, optional 8,192-byte EEPROM backup for storage only. |
+
+These are the figures of the 3H. The files of the other models are larger:
+
+| Model | `stock` | `eeprom` | Record of an update under way |
+| --- | --- | --- | --- |
+| 4 and 4 Pro | `0x3A000` | `0x73000` | `0x76000` |
+| Smartmi | `0x3C000` | `0x77000` | `0x7A000` |
 
 A slot write invalidates the old header before writing content, verifies
 the content and writes the commit marker last. The 52-byte `MCUI` header

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The image for all five purifiers (docs/UNIFIED_IMAGE.md): how it finds its model, and the 3H and
-# 4 Pro suites on code that chooses the model at the start. The other dialects are in
+# The image for all five purifiers (docs/UNIFIED_IMAGE.md): how it finds its model, and the 3H, 4,
+# 4 Pro and Smartmi suites on code that chooses the model at the start. The other dialects are in
 # tools/run-purifier-wire-tests.sh. $1: the images made by tests/mcu_signature_test.py.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,12 +18,12 @@ update=(tests/support/stm32_update/flash_model.c main/stm32_update_store.c)
 run() { # name, model, sources and flags
   local name=$1 id=$2
   shift 2
-  "${CC:-cc}" "${flags[@]}" "-DTEST_ID=PURIFIER_ID_$id" -o "$out/$name" "tests/$name.c" \
+  "${CC:-cc}" "${flags[@]}" "-DTEST_ID=PURIFIER_ID_$id" -o "$out/$name.$id" "tests/$name.c" \
     tests/support/purifier_unified.c main/purifier_profile.c "$@" "${crypto[@]}" -lm
-  if [[ $name == stm32_update_vb4_test ]]; then
-    "$out/$name" "$images/signed.vb4.bin" "$(cat "$images/point.hex")"
+  if [[ $name == stm32_update_raw_test ]]; then
+    "$out/$name.$id" "$images/signed.$(tr '[:upper:]' '[:lower:]' <<<"$id").bin" "$(cat "$images/point.hex")"
   else
-    "$out/$name"
+    "$out/$name.$id"
   fi
 }
 jobs=()
@@ -36,9 +36,11 @@ start autocurve_link_test MB3 -DMIOT_EXT_HOST_TEST main/miot_ext.c "${curve[@]}"
 start stm32_update_store_test MB3 "${update[@]}"
 start stm32_update_sender_test MB3 "${update[@]}" $model main/stm32_update_sender.c
 start stm32_update_link_test MB3 "${update[@]}" $model main/stm32_update_sender.c main/stm32_update_link.c
-start stm32_update_vb4_test VB4 "${update[@]}" main/stm32_update_sender.c main/stm32_update_link.c
+for id in MB5 VB4 ZA1; do
+  start stm32_update_raw_test $id "${update[@]}" main/stm32_update_sender.c main/stm32_update_link.c
+done
 start purifier_select_test MB3 -Itests/support/purifier_select main/purifier_select.c
 failed=0
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
 (( !failed ))
-echo "PASS the unified image as 3H and 4 Pro"
+echo "PASS the unified image as 3H, 4, 4 Pro and Smartmi"

@@ -178,12 +178,16 @@ LLVM_PROFILE_FILE="$out/stm32_sender.profraw" "$out/stm32_update_sender_test"
   tests/stm32_update_link_test.c tests/support/stm32_update/bootloader_model.c main/stm32_update_link.c \
   main/stm32_update_sender.c "$out/flash_model.o" "$out/stm32_update_store.o" "${crypto_flags[@]}" -lm
 LLVM_PROFILE_FILE="$out/stm32_link.profraw" "$out/stm32_update_link_test"
-# The 4 Pro's own store, sender and bootloader model, and an image of the signing tool.
-"$host_cc" "${flags[@]}" -DPURIFIER_VB4=1 -Itests -o "$out/stm32_update_vb4_test" tests/stm32_update_vb4_test.c \
-  tests/support/stm32_update/flash_model.c main/stm32_update_store.c main/stm32_update_sender.c main/stm32_update_link.c \
-  $(pkg-config --cflags openssl) "${crypto_flags[@]}"
-LLVM_PROFILE_FILE="$out/stm32_vb4.profraw" "$out/stm32_update_vb4_test" \
-  "$out/mcu-signature/signed.vb4.bin" "$(cat "$out/mcu-signature/point.hex")"
+# Store, sender and bootloader model of 4, 4 Pro and Smartmi, and images of the signing tool.
+for profile in mb5 vb4 za1; do
+  define=$(tr '[:lower:]' '[:upper:]' <<<"$profile")
+  "$host_cc" "${flags[@]}" "-DPURIFIER_$define=1" "-DTEST_ID=PURIFIER_ID_$define" -Itests \
+    -o "$out/stm32_update_raw_$profile" tests/stm32_update_raw_test.c \
+    tests/support/stm32_update/flash_model.c main/stm32_update_store.c main/stm32_update_sender.c main/stm32_update_link.c \
+    $(pkg-config --cflags openssl) "${crypto_flags[@]}"
+  LLVM_PROFILE_FILE="$out/stm32_raw_$profile.profraw" "$out/stm32_update_raw_$profile" \
+    "$out/mcu-signature/signed.$profile.bin" "$(cat "$out/mcu-signature/point.hex")"
+done
 # The same on the image that chooses its model at the start.
 if (( sanitizers )); then
   bash tools/run-unified-tests.sh "$out/mcu-signature" --sanitize

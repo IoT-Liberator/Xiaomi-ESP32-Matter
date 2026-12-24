@@ -40,7 +40,7 @@ The four additional profiles run against simulated controllers. This table descr
 | Purifiers | Numeric regulatory AQI, automatic region selection through Home Location | Six PM2.5 categories. The vendor AirPolicy setting selects European or US bands. |
 | Purifiers | Filter reset through Matter, direct motor RPM target | Read filter life, change fan steps and read actual RPM. Motor interlocks remain with the MCU. |
 | Purifiers | Measured electrical or acoustic telemetry | Estimated watts, session energy and relative noise index. Changing coefficients cannot add measuring hardware. |
-| Elite, 4 and Smartmi | MCU updater | Their way into the bootloader is not known or not implemented. |
+| Elite | MCU updater | Its controller takes a file in another way, which is not implemented. |
 | MJSTG1 | Service Area, rooms, maps, cleaning zones, task countdown and phase list | Auto, Edge and Spot routes, Idle, return to charger and task completion events. |
 | MJSTG1 | Water level, consumables, statistics, DND, volume, language and manual steering in Matter | The [MIoT RPC interface](../robot/docs/MIOT_RPC.md) covers these settings and readings. The firmware does not export maps or cleaning history. |
 

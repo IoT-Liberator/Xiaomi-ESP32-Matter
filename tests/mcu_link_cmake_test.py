@@ -42,7 +42,7 @@ class McuLinkCmakeTest(unittest.TestCase):
             self.assertEqual(text.count(source), 1, source)
             self.assertIn(source, text[start:end], source)
         # The updater is where the way into the bootloader is known, the curves everywhere.
-        update_start = text.index('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|vb4|all)$")', curve_end)
+        update_start = text.index('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|mb5|vb4|za1|all)$")', curve_end)
         update_end = text.index("endif()", update_start)
         updater = ("stm32_update_store.c", "stm32_update_sender.c", "stm32_update_fetch.cpp",
                    "stm32_update_job.cpp", "stm32_update_link.c")
