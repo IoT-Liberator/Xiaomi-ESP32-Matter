@@ -48,7 +48,7 @@ class ControllerHangs(unittest.TestCase):
         pair.mark()
         pair.mcu_loses_power()
         pair.run_ms(15000)
-        self.assertEqual(self.read()[0], 0)
+        self.assertEqual(self.read(), (0, '0,0,0'), 'nothing is kept over a loss of power')
         self.assertEqual(set(pair.sets()), {0, 1})
 
     def test_mb3(self):
