@@ -142,12 +142,16 @@ static void our_mcu(void) {
       "91 6 0 \"0123456789abcdef01234567\" 91 10 0 7 91 11 -4004 91 13 0 "
       "\"00010002000300040005\"\r");
   expect("ok\r");
+  poll_expect("down get_properties 91 12 91 14\r");
+  mcu("result 91 12 0 645 91 14 0 \"H42\"\r");
+  expect("ok\r");
   miot_uart_ext_info(&info);
   assert(info.read && info.caps == 23 && info.has_faults && info.faults == 4);
   assert(info.has_image && info.image_len == 65536 && info.image_crc32 == 0x0a1b2c3du);
   assert(!strcmp(info.version, "0.2.0+0000beef") && !strcmp(info.serial, "00010002000300040005"));
   assert(!strcmp(info.uid, "0123456789abcdef01234567"));
   assert(info.has_pm1 && info.pm1 == 7 && !info.has_pm10);
+  assert(!strcmp(info.sensor, "H42") && info.sensor_fan == 645);
   {
     /* 91:3 drives the sensor readings: PmSensor (bit 2) hides PM2.5, then ThSensor (bit 3) hides
      * temperature and humidity, although 2:1 says nothing. */
@@ -230,6 +234,9 @@ static void our_mcu(void) {
   mcu("result 91 2 0 1 91 3 0 0 91 4 0 \"65536,0a1b2c3d\" 91 5 0 \"0.2.0+0000beef\" "
       "91 6 0 \"0123456789abcdef01234567\" 91 10 -4004 91 11 -4004 91 13 -4004\r");
   expect("ok\r");
+  poll_expect("down get_properties 91 12 91 14\r");
+  mcu("result 91 12 0 645 91 14 0 \"H42\"\r");
+  expect("ok\r");
   tick(600);
   mcu("get_down\r");
   assert(!strncmp(wire, "down set_properties 91 20 \"59", 29) &&
@@ -258,6 +265,9 @@ static void our_mcu(void) {
   mcu("result 91 2 0 33 91 3 0 0 91 4 0 \"65536,0a1b2c3d\" 91 5 0 \"0.2.0+0000beef\" "
       "91 6 0 \"0123456789abcdef01234567\" 91 10 -4004 91 11 -4004 91 13 -4004\r");
   expect("ok\r");
+  poll_expect("down get_properties 91 12 91 14\r");
+  mcu("result 91 12 0 645 91 14 0 \"H42\"\r");
+  expect("ok\r");
   miot_uart_ext_pairing(NULL, NULL, 900);
   poll_expect("down set_properties 91 20 \"900\"\r");
   mcu("result 91 20 0\r");
@@ -285,6 +295,9 @@ static void arm(const char *caps) {
            "91 6 0 \"0123456789abcdef01234567\" 91 10 -4004 91 11 -4004 91 13 -4004\r",
            caps);
   mcu(line);
+  expect("ok\r");
+  poll_expect("down get_properties 91 12 91 14\r");
+  mcu("result 91 12 0 645 91 14 0 \"H42\"\r");
   expect("ok\r");
 }
 

@@ -38,8 +38,8 @@ Identify state and starts a new identity sequence. The ESP32 can restore the
 remaining display and Identify timers when the peer reconnects.
 
 After arming, the ESP32 requests properties 2, 3, 4, 5, 6, 10, 11 and 13
-together. The nominal refresh interval is 60 s. A missing reading affects
-only that item. Property 12 is outside this periodic batch.
+together, then 12 and 14. The nominal refresh interval is 60 s. A missing reading affects
+only that item.
 
 ## 3. Service 91 properties
 
@@ -59,6 +59,7 @@ capability mask is 97 (1 + 32 + 64). Sensor availability can change the mask.
 | 91:11 | PM10 | R N | µg/m³ on a compatible 3H sensor |
 | 91:12 | Particle sensor fan | R | H42 sensor units, independent of the purifier motor RPM |
 | 91:13 | Particle sensor serial | R | Quoted H43 identifier when available |
+| 91:14 | Particle sensor kind | R | `"H42"`, `"H43"` or `"H44"`, `-4004` before the first valid frame |
 | 91:20 | Pairing display | W | §4 |
 | 91:21 | Identify | W | §4a |
 | 91:30 | Curve state | R N | §5 |

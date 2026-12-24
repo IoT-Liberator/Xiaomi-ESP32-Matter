@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Register PM1 and PM10 in Matter on every purifier. The values stay null until the sensor and the controller supply them.
+- Publish the particle sensor (serial, kind and fan), the MCU version, the target RPM, the filter days and the ionizer setting in the vendor cluster, attributes 44 to 50.
+
 ## 0.9.3
 
 - Update the 4 Pro controller over the LAN with the methods of the 3H. The original bootloader overwrites the application in place, so the update is recorded and taken up again after a restart or a power cut. The image needs the project's signature, made with `sign-mcu-image.py sign --product vb4`.

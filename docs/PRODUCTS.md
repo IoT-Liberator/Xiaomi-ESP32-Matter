@@ -20,8 +20,8 @@ administrator. Controllers need explicit support for this command and
 the other manufacturer features.
 
 **Implementation limits.** Purifiers expose filter condition without a
-Matter filter reset. Electrical values are estimates. Only 3H registers
-PM1 and PM10, and those values need a compatible particle sensor and MCU.
+Matter filter reset. Electrical values are estimates. PM1 and
+PM10 stay empty until the particle sensor and the MCU supply them.
 The Identify panel effect requires service 91 capability 64.
 The robot has no Matter room selection, Service Area, map, cleaning history,
 countdown or operational phases. There is no Amicro firmware updater.

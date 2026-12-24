@@ -56,3 +56,20 @@
 #define PURIFIER_UNITS 15, 12
 #endif
 #endif
+
+/* What only some controllers have. 0,0 is never polled and reads as absent. */
+#if PURIFIER_MB5 || PURIFIER_VB4
+#define PURIFIER_TARGET_RPM 9, 4
+#define PURIFIER_FILTER_DAYS 4, 4
+#elif PURIFIER_COMPANION
+#define PURIFIER_TARGET_RPM 0, 0
+#define PURIFIER_FILTER_DAYS 0, 0
+#else
+#define PURIFIER_TARGET_RPM 10, 9
+#define PURIFIER_FILTER_DAYS 0, 0
+#endif
+#if PURIFIER_MODERN
+#define PURIFIER_IONIZER 2, 6
+#else
+#define PURIFIER_IONIZER 0, 0
+#endif

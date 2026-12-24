@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* This module's own requests: MIOT_EXT_TAG | MIOT_EXT_OWN | kind. */
-enum { OWN_PROBE = 1, OWN_INFO = 2, OWN_PAIRING = 3, OWN_IDENTIFY = 4 };
+enum { OWN_PROBE = 1, OWN_INFO = 2, OWN_PAIRING = 3, OWN_IDENTIFY = 4, OWN_SENSOR = 5 };
 #define RESULTS 8
 #define PAIRING_MAX_S 900u
 #define IDENTIFY_MAX_S 600u
@@ -17,6 +17,7 @@ static struct {
   miot_ext_state_t state;
   uint32_t generation;
   bool probe_inflight, info_wanted, info_inflight;
+  bool sensor_wanted, sensor_inflight; /* what did not fit in the first read */
   uint32_t info_ms;
   int32_t probed_version; /* 91:1 of the probe in flight, -1 none */
   miot_ext_info_t info;
@@ -38,7 +39,7 @@ static struct {
 
 static void clear_info(void) {
   memset(&ext.info, 0, sizeof ext.info);
-  ext.info.pm1 = ext.info.pm10 = -1;
+  ext.info.pm1 = ext.info.pm10 = ext.info.sensor_fan = -1;
 }
 
 void miot_ext_init(void) {
@@ -51,7 +52,7 @@ void miot_ext_restart(void) {
   if (ext.state == MIOT_EXT_ARMED)
     ++ext.generation;
   ext.state = MIOT_EXT_UNKNOWN;
-  ext.info_wanted = false;
+  ext.info_wanted = ext.sensor_wanted = false;
   ext.pair_sent = false;
   ext.pair_hide = false;              /* the MCU wiped the code itself */
   ext.id_dirty = ext.id_seconds != 0; /* what is left of it, after the MCU stopped it */
@@ -105,6 +106,11 @@ void miot_ext_tick(uint32_t now, miot_ext_enqueue_t enqueue, void *ctx) {
     /* The pairing code does not wait for a repeated read. */
     if (!ext.info.read)
       return;
+  }
+  if (ext.sensor_wanted && !ext.sensor_inflight && !ext.info_inflight) {
+    const miot_property_t values[] = {{.siid = MIOT_EXT_SIID, .piid = 12},
+                                      {.siid = MIOT_EXT_SIID, .piid = 14}};
+    ext.sensor_inflight = own(enqueue, ctx, MIOT_GET, values, 2, OWN_SENSOR);
   }
   if (ext.info.read && ext.id_dirty && !ext.id_inflight) {
     uint32_t left = ext.id_seconds ? left_s(ext.id_deadline, now) : 0;
@@ -337,6 +343,14 @@ void miot_ext_property(const miot_property_t *p, uint32_t now) {
     }
     break;
   }
+  case 12:
+    ext.info.sensor_fan = number(p->value, 0, 65535, &v) ? (int32_t)v : -1;
+    break;
+  case 14:
+    if (!quoted(p->value, ext.info.sensor, sizeof ext.info.sensor, 3, 3, "H234") ||
+        strncmp(ext.info.sensor, "H4", 2))
+      ext.info.sensor[0] = 0;
+    break;
   case 13:
     if (!quoted(p->value, ext.info.serial, sizeof ext.info.serial, 20, 20, "0123456789abcdef"))
       ext.info.serial[0] = 0;
@@ -383,7 +397,18 @@ bool miot_ext_complete(const miot_request_t *r, miot_outcome_t outcome, const in
       /* A negative code for one of them is that one absent; a lost answer is asked again. */
       if (ext.state == MIOT_EXT_ARMED && (outcome == MIOT_DONE || outcome == MIOT_REJECTED)) {
         ext.info_wanted = false;
-        ext.info.read = true;
+        ext.info.read = ext.sensor_wanted = true;
+      }
+      break;
+    case OWN_SENSOR:
+      ext.sensor_inflight = false;
+      /* An MCU without them answers with negative codes, and is asked again with the next read. */
+      if (outcome == MIOT_DONE || outcome == MIOT_REJECTED) {
+        ext.sensor_wanted = false;
+        if (code_at(status, 0))
+          ext.info.sensor_fan = -1;
+        if (code_at(status, 1))
+          ext.info.sensor[0] = 0;
       }
       break;
     case OWN_PAIRING:

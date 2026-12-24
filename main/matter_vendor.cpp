@@ -65,6 +65,22 @@ bool matter_vendor_init(endpoint_t *ep, const purifier_settings::State &settings
        id <= vendor_contract::Attribute::DeniedLifecycle; ++id)
     if (!attribute::create(v, id, ATTRIBUTE_FLAG_NONE, esp_matter_uint32(0)))
       return false;
+  static char empty[] = "";
   return attribute::create(v, vendor_contract::Attribute::LifecycleResult, ATTRIBUTE_FLAG_NONE,
-                           esp_matter_uint8(0));
+                           esp_matter_uint8(0)) &&
+         attribute::create(v, vendor_contract::Attribute::SensorSerial, ATTRIBUTE_FLAG_NONE,
+                           esp_matter_char_str(empty, 0), 20) &&
+         attribute::create(v, vendor_contract::Attribute::McuVersion, ATTRIBUTE_FLAG_NONE,
+                           esp_matter_char_str(empty, 0), 23) &&
+         attribute::create(v, vendor_contract::Attribute::SensorType, ATTRIBUTE_FLAG_NONE,
+                           esp_matter_char_str(empty, 0), 3) &&
+         attribute::create(v, vendor_contract::Attribute::SensorFan, ATTRIBUTE_FLAG_NULLABLE,
+                           esp_matter_nullable_uint16(nullable<uint16_t>())) &&
+         attribute::create(v, vendor_contract::Attribute::TargetRPM, ATTRIBUTE_FLAG_NULLABLE,
+                           esp_matter_nullable_uint16(nullable<uint16_t>())) &&
+         attribute::create(v, vendor_contract::Attribute::FilterDays, ATTRIBUTE_FLAG_NULLABLE,
+                           esp_matter_nullable_uint16(nullable<uint16_t>())) &&
+         attribute::create(v, vendor_contract::Attribute::Ionizer,
+                           ATTRIBUTE_FLAG_WRITABLE | ATTRIBUTE_FLAG_NULLABLE,
+                           esp_matter_nullable_bool(nullable<bool>()));
 }
