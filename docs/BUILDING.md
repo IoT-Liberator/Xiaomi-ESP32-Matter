@@ -133,8 +133,7 @@ python3 -B tools/sign-mcu-image.py verify \
 Choose `meb1`, `mb5`, `vb4` or `za1`. Each profile has a distinct signed
 application descriptor. The verifier checks the model, layout, signature
 and Matter payload and writes the Xiaomi package and `verification.json`.
-All but the Elite also need `MCU_SIGNING_PUBKEY`, as the 3H does. The Elite
-profile has no MCU updater.
+They also need `MCU_SIGNING_PUBKEY`, as the 3H does.
 
 ```sh
 profile=meb1

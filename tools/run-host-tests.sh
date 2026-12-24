@@ -188,6 +188,12 @@ for profile in mb5 vb4 za1; do
   LLVM_PROFILE_FILE="$out/stm32_raw_$profile.profraw" "$out/stm32_update_raw_$profile" \
     "$out/mcu-signature/signed.$profile.bin" "$(cat "$out/mcu-signature/point.hex")"
 done
+# The Elite, whose application takes the file.
+"$host_cc" "${flags[@]}" -DPURIFIER_MEB1=1 -Itests -o "$out/stm32_update_elite_test" tests/stm32_update_elite_test.c \
+  tests/support/stm32_update/flash_model.c main/stm32_update_store.c main/stm32_update_sender.c main/stm32_update_link.c \
+  $(pkg-config --cflags openssl) "${crypto_flags[@]}"
+LLVM_PROFILE_FILE="$out/stm32_elite.profraw" "$out/stm32_update_elite_test" \
+  "$out/mcu-signature/signed.meb1.bin" "$(cat "$out/mcu-signature/point.hex")"
 # The same on the image that chooses its model at the start.
 if (( sanitizers )); then
   bash tools/run-unified-tests.sh "$out/mcu-signature" --sanitize

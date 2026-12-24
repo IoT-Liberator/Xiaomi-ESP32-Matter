@@ -18,9 +18,10 @@ SLOT_MIN, SLOT_MAX, SLOT_BASE = 0x1001, 0x34000, 0x0800C000
 VECTORS = 0x200
 OFFSET, BYTES, MESSAGE = 0x008, 0x80, 0x40
 MAGIC, FORMAT, KIND_APP, ECDSA_P256 = b'MSIG', 1, 1, 1
-# 4, 4 Pro and Smartmi: the complete transfer file behind the same header (main/stm32_update_store.h).
-# Product: kind, length of the file, load address, end of the RAM.
-RAW = {'mb5': (3, 227330, 0x08008000, 0x2000C000), 'vb4': (4, 227330, 0x08008000, 0x2000C000),
+# The others: the complete transfer file behind the same header (main/stm32_update_store.h).
+# Product: kind, length of the file, load address, end of the RAM. An Elite file has no fixed length, this is the most.
+RAW = {'meb1': (2, 229388, 0x08008000, 0x20040000),
+       'mb5': (3, 227330, 0x08008000, 0x2000C000), 'vb4': (4, 227330, 0x08008000, 0x2000C000),
        'za1': (5, 236695, 0x08002000, 0x20010000)}
 RAW_KINDS = {values[0]: product for product, values in RAW.items()}
 KEY_BYTES = 65
@@ -92,20 +93,26 @@ def key_id(point):
 
 
 def check_raw_file(product, data):
-    """A transfer file: vectors, its sum and XOR, the CRC over everything before it, and the board's name that this
-    project's images carry. 4 and 4 Pro files differ in nothing else."""
+    """A transfer file: vectors, its sum and XOR (Elite: length and CRC of the application), the CRC over everything
+    before it, and the board's name that this project's images carry. 4 and 4 Pro files differ in nothing else."""
     _, size, base, ram = RAW[product]
-    if len(data) != size:
-        raise SignatureError(f'{len(data)} bytes: a file for {product} has {size}')
-    stack, reset = struct.unpack_from('<II', data)
+    elite = product == 'meb1'
+    if len(data) != size if not elite else not SLOT_MIN < len(data) <= size:
+        raise SignatureError(f'{len(data)} bytes: a file for {product} has {"up to " if elite else ""}{size}')
+    body = data[8:-4] if elite else data[:-6]
+    stack, reset = struct.unpack_from('<II', body)
     if stack & 3 or not 0x20000000 < stack <= ram:
         raise SignatureError('the initial stack pointer is not in RAM')
-    if not reset & 1 or not base + 8 <= reset < base + size - 6:
+    if not reset & 1 or not base + 8 <= reset < base + len(body):
         raise SignatureError('the reset vector is not inside the application')
-    body, xor = data[:-6], 0
-    for byte in body:
-        xor ^= byte
-    if data[-6:-4] != bytes((sum(body) & 0xFF, xor)) or struct.unpack('<I', data[-4:])[0] != crc(data[:-4]):
+    if elite:
+        checks = struct.unpack_from('<II', data) == (crc(body), len(body))
+    else:
+        xor = 0
+        for byte in body:
+            xor ^= byte
+        checks = data[-6:-4] == bytes((sum(body) & 0xFF, xor))
+    if not checks or struct.unpack('<I', data[-4:])[0] != crc(data[:-4]):
         raise SignatureError('the checks inside the file are wrong')
     named = {match.decode() for match in re.findall(rb'(meb1|mb5|vb4|za1) stock-loader', body)}
     if named != {product}:

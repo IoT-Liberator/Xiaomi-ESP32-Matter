@@ -55,16 +55,20 @@ typedef enum {
 #define STM32_UPDATE_4PRO_STOCK_OFFSET 0x3A000u
 #define STM32_UPDATE_4PRO_EEPROM_OFFSET 0x73000u
 #define STM32_UPDATE_4PRO_STORE_END 0x76000u
-/* Smartmi */
+/* Elite. The file is the CRC and the length of the application, the application, and a CRC over all
+ * of that. Its length varies, and all of it is sent. */
+#define STM32_UPDATE_ELITE_FRAME 12u
+#define STM32_UPDATE_ELITE_MAX 229388u
+/* Smartmi and Elite */
 #define STM32_UPDATE_ZA1_IMAGE_MAX 0x3A000u
 #define STM32_UPDATE_ZA1_STOCK_OFFSET 0x3C000u
 #define STM32_UPDATE_ZA1_EEPROM_OFFSET 0x77000u
 #define STM32_UPDATE_ZA1_STORE_END 0x7A000u
 /* Of the unit at hand. */
 #define STM32_UPDATE_BY_MODEL(name)                                                                \
-  (PURIFIER_ZA1          ? STM32_UPDATE_ZA1_##name                                                 \
-   : PURIFIER_RAW_LOADER ? STM32_UPDATE_4PRO_##name                                                \
-                         : STM32_UPDATE_3H_##name)
+  (PURIFIER_ZA1 || PURIFIER_MEB1 ? STM32_UPDATE_ZA1_##name                                         \
+   : PURIFIER_RAW_LOADER         ? STM32_UPDATE_4PRO_##name                                        \
+                                 : STM32_UPDATE_3H_##name)
 #define STM32_UPDATE_IMAGE_MAX STM32_UPDATE_BY_MODEL(IMAGE_MAX)
 #define STM32_UPDATE_IMAGE_MIN                                                                     \
   (PURIFIER_RAW_LOADER ? STM32_UPDATE_RAW_BYTES : STM32_UPDATE_3H_IMAGE_MIN)
@@ -82,19 +86,19 @@ uint32_t stm32_update_crc(uint32_t crc, const uint8_t *data, size_t size);
 /* The first bytes of a slot image, before anything is stored: header length equal to `length`,
  * a CRC field that is not zero, a stack pointer in RAM and a reset vector inside the image.
  * `head` holds at least the first STM32_UPDATE_HEAD_BYTES bytes. */
-#define STM32_UPDATE_HEAD_BYTES 0x208u
+#define STM32_UPDATE_HEAD_BYTES 0x210u
 bool stm32_update_image_head(const uint8_t *head, uint32_t length);
 
 /* The signature of this project's MCU firmware (docs/MCU_UPDATE.md, "Who made the image"). It
  * lives in the reserved bytes of the slot header, which the stock bootloader's CRC covers and
  * nothing else reads: at 0x008 a block of 0x80 bytes, little-endian,
- *   0x00 magic "MSIG", 0x04 format (16 bits) 1, 0x06 kind 1 (3H), 3 (4), 4 (4 Pro) or 5 (Smartmi),
- * 0x07 algorithm 1, 0x08 version: major, minor, patch (16 bits each) and a zero half-word, 0x10
- * build (32 bits), 0x14 length of the slot image, 0x18 key id (the first 8 bytes of the SHA-256 of
- * the public key), 0x20 SHA-256 of the image from 0x200 to its end, 0x40 signature r, s; and from
- * 0x088 to 0x1FF nothing but 0xFF. Algorithm 1 is ECDSA over P-256 of the SHA-256 of the first 0x40
- * bytes of the block, r and s as 32 bytes each, big-endian. With the CRC, which is a function of
- * the rest, every byte of a signed image is fixed by the signature.
+ *   0x00 magic "MSIG", 0x04 format (16 bits) 1, 0x06 kind 1 (3H), 2 (Elite), 3 (4), 4 (4 Pro) or 5
+ * (Smartmi), 0x07 algorithm 1, 0x08 version: major, minor, patch (16 bits each) and a zero
+ * half-word, 0x10 build (32 bits), 0x14 length of the slot image, 0x18 key id (the first 8 bytes of
+ * the SHA-256 of the public key), 0x20 SHA-256 of the image from 0x200 to its end, 0x40 signature
+ * r, s; and from 0x088 to 0x1FF nothing but 0xFF. Algorithm 1 is ECDSA over P-256 of the SHA-256 of
+ * the first 0x40 bytes of the block, r and s as 32 bytes each, big-endian. With the CRC, which is a
+ * function of the rest, every byte of a signed image is fixed by the signature.
  *
  * The public key is compiled into the image: 65 bytes, the uncompressed point. The stock backup
  * carries no such block and needs none: its trust is the digest named when it was stored. */

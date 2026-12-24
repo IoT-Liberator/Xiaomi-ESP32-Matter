@@ -39,6 +39,7 @@ typedef struct {
   bool has_image;       /* 91:4 */
   uint32_t image_len, image_crc32;
   char version[24]; /* 91:5, empty until read */
+  bool refused;     /* it said `mcu_boot fail` since the transfer (Elite) */
 } stm32_update_mcu_t;
 
 /* Owned by the caller for the whole update, used by the UART task until the phase is ENDED or
@@ -53,6 +54,7 @@ typedef struct {
    * (docs/MIIO_EXTENSIONS.md section 9). */
   stm32_update_eeprom_t eeprom;
   stm32_update_boot_t boot;
+  uint8_t refusals; /* of the MCU before the transfer */
 } stm32_update_link_t;
 
 /* What the job does before it asks for the UART: the image the store offers now

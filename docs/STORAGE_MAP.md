@@ -149,7 +149,7 @@ Booting with zero fabrics alone does not trigger this operation.
 
 ## MCU image store
 
-Every purifier profile but the Elite links the [MCU updater](MCU_UPDATE.md).
+Every purifier profile links the [MCU updater](MCU_UPDATE.md).
 The 0.9.2 ESP32 application and 0.9.1 controller image are installed
 separately. Updating the ESP32 alone leaves controller firmware in place.
 
@@ -171,6 +171,7 @@ These are the figures of the 3H. The files of the other models are larger:
 | --- | --- | --- | --- |
 | 4 and 4 Pro | `0x3A000` | `0x73000` | `0x76000` |
 | Smartmi | `0x3C000` | `0x77000` | `0x7A000` |
+| Elite | `0x3C000` | `0x77000` | None |
 
 A slot write invalidates the old header before writing content, verifies
 the content and writes the commit marker last. The 52-byte `MCUI` header

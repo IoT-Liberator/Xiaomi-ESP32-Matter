@@ -12,7 +12,7 @@
 #include "sdkconfig.h"
 #endif
 // MCU images exist only for a product whose MCU runs this project's firmware.
-#if PURIFIER_WITH_MCU_UPDATE && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
+#if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST)
 #define MCU_IMAGES 1
 #include "stm32_update.h"
 #endif

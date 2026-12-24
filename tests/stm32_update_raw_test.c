@@ -40,7 +40,7 @@ static void seal(uint8_t *file) {
  */
 static const char *purifier_model;
 static void name(uint8_t *file, const char *model) {
-  memcpy(file + 5u * 0x240u - 7u, model, strlen(model));
+  memcpy(file + 5u * (STM32_UPDATE_HEAD_BYTES + 0x38u) - 7u, model, strlen(model));
 }
 static void make(uint8_t *file, uint8_t marker) {
   for (uint32_t i = 0; i < FILE_BYTES; ++i)
@@ -81,7 +81,7 @@ static void images(void) {
     static const char *const names[] = {"zhimi.airp.mb5", "zhimi.airp.vb4", "zhimi.airpurifier.za1",
                                         "zhimi.airp.xxx"};
     memcpy(scratch, original, FILE_BYTES);
-    memset(scratch + 5u * 0x240u - 7u, 0x55, 24);
+    memset(scratch + 5u * (STM32_UPDATE_HEAD_BYTES + 0x38u) - 7u, 0x55, 24);
     name(scratch, names[i]);
     seal(scratch);
     assert(save(STM32_UPDATE_STOCK, scratch, FILE_BYTES) == !strcmp(names[i], purifier_model));

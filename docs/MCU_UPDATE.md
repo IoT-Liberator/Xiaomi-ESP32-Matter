@@ -13,10 +13,10 @@ Use the signed 3H application **`app-3h.signed.slot.bin`** from
 Keep the original bootloader. The unsigned `app-3h.slot.bin` is an intermediate
 output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
 
-Every ESP32 build with `CONFIG_MCU_MIIO_EXT=y` includes the updater, except the
-one for the Elite (`meb1`) alone. The 4 (`mb5`), 4 Pro (`vb4`) and Smartmi (`za1`)
-take [files of their own](#the-4-4-pro-and-smartmi-controllers). The Elite is
-refused. The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
+Every ESP32 build with `CONFIG_MCU_MIIO_EXT=y` includes the updater. The 4
+(`mb5`), 4 Pro (`vb4`) and Smartmi (`za1`) take
+[files of their own](#the-4-4-pro-and-smartmi-controllers), and so does the
+[Elite](#the-elite-controller) (`meb1`). The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
 in `mcu-simulator-0.9.1.zip` are for the simulator only, including the Matter OTA
 containers. MJSTG1 uses an Amicro controller and has no MCU update path
 in this project.
@@ -263,3 +263,23 @@ seconds. The ESP32 offers the image again within the first seconds.
 The behavior of the original bootloader after a broken transfer is not known.
 The tests cover both possibilities with a model of it. Keep the appliance
 plugged in during an update.
+
+## The Elite controller
+
+**This has not run on a real unit.** In the Elite the running application takes
+the file, checks it, leaves a mark and restarts. What its bootloader does then
+has not been seen.
+
+The file is the CRC-32 and the length of the application, the application, and
+a CRC-32 over all of that, at most 229,388 bytes. Sign it with `--product meb1`.
+The product kind is 2. An original file must name `zhimi.airp.meb1`.
+
+After the offer the controller erases for up to about four seconds without
+listening. It then says `result "ready"`, gets `ok`, and receives the whole
+file. A transfer that breaks leaves the application from before, which starts
+again after some seconds. So the ESP32 tries once and keeps no record of the
+update, unlike on the other three.
+
+That the controller answers again therefore proves nothing. The update counts
+as confirmed only when the version in 91:5 is the one that was sent. If the
+controller says `mcu_boot fail`, or runs another version, `boot` reports 5.

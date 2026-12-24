@@ -86,6 +86,7 @@ typedef struct {
   miot_fault_reason_t fault;
   uint8_t state; /* 0 ready, 1 awaiting readback, 2 ambiguous/quarantined */
   uint8_t queue_depth;
+  uint8_t update_refused; /* `mcu_boot fail` of an Elite, wrapping */
   bool readback_seen;
   /* The MCU announced itself (`model`, `ble_config set`, `mcu_version`) and has not polled
    * since: it is starting. */

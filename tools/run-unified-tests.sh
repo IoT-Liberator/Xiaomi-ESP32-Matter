@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The image for all five purifiers (docs/UNIFIED_IMAGE.md): how it finds its model, and the 3H, 4,
-# 4 Pro and Smartmi suites on code that chooses the model at the start. The other dialects are in
+# The image for all five purifiers (docs/UNIFIED_IMAGE.md): how it finds its model, and the
+# suites of the 3H and of every MCU update on code that chooses the model at the start. The other dialects are in
 # tools/run-purifier-wire-tests.sh. $1: the images made by tests/mcu_signature_test.py.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,7 +20,7 @@ run() { # name, model, sources and flags
   shift 2
   "${CC:-cc}" "${flags[@]}" "-DTEST_ID=PURIFIER_ID_$id" -o "$out/$name.$id" "tests/$name.c" \
     tests/support/purifier_unified.c main/purifier_profile.c "$@" "${crypto[@]}" -lm
-  if [[ $name == stm32_update_raw_test ]]; then
+  if [[ $name == stm32_update_raw_test || $name == stm32_update_elite_test ]]; then
     "$out/$name.$id" "$images/signed.$(tr '[:upper:]' '[:lower:]' <<<"$id").bin" "$(cat "$images/point.hex")"
   else
     "$out/$name.$id"
@@ -39,8 +39,9 @@ start stm32_update_link_test MB3 "${update[@]}" $model main/stm32_update_sender.
 for id in MB5 VB4 ZA1; do
   start stm32_update_raw_test $id "${update[@]}" main/stm32_update_sender.c main/stm32_update_link.c
 done
+start stm32_update_elite_test MEB1 "${update[@]}" main/stm32_update_sender.c main/stm32_update_link.c
 start purifier_select_test MB3 -Itests/support/purifier_select main/purifier_select.c
 failed=0
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
 (( !failed ))
-echo "PASS the unified image as 3H, 4, 4 Pro and Smartmi"
+echo "PASS the unified image as each of the five purifiers"

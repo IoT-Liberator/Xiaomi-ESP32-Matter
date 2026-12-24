@@ -31,7 +31,7 @@ def main(argv=None):
     one.add_argument('--key', type=Path, required=True, help='private P-256 key, PEM')
     one.add_argument('--version', required=True, help='MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH+BUILD')
     one.add_argument('--product', choices=('3h', *mcu_signature.RAW), default='3h',
-                     help='mb5, vb4 and za1: IMAGE is a transfer file of the 4, 4 Pro or Smartmi')
+                     help='meb1, mb5, vb4 and za1: IMAGE is a transfer file of the Elite, 4, 4 Pro or Smartmi')
     one.add_argument('image', type=Path)
     one.add_argument('out', type=Path)
     one = commands.add_parser('verify', help='check a signed slot image as the firmware does')
