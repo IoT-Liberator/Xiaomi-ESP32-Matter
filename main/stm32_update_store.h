@@ -12,6 +12,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "purifier_profile.h"
+
 #ifdef MIOT_HOST_TEST
 typedef struct evp_md_ctx_st *stm32_update_sha_t;
 #else
@@ -33,13 +35,29 @@ typedef enum {
  * store's; each slot is one header sector followed by its content. tools/storage_layout.py
  * checks these figures against the partition. */
 #define STM32_UPDATE_STORE_FORMAT 1u
-#define STM32_UPDATE_IMAGE_MAX 0x34000u   /* the MCU's primary slot */
-#define STM32_UPDATE_IMAGE_MIN 0x1001u    /* the stock bootloader's staging threshold */
-#define STM32_UPDATE_EEPROM_BYTES 0x2000u /* FT24C64A */
-#define STM32_UPDATE_APP_OFFSET 0x1000u
+#if !PURIFIER_VB4
+#define STM32_UPDATE_IMAGE_MAX 0x34000u /* the MCU's primary slot */
+#define STM32_UPDATE_IMAGE_MIN 0x1001u  /* the stock bootloader's staging threshold */
 #define STM32_UPDATE_STOCK_OFFSET 0x36000u
 #define STM32_UPDATE_EEPROM_OFFSET 0x6B000u
 #define STM32_UPDATE_STORE_END 0x6E000u
+#define STM32_UPDATE_SIGNED_KIND 1u
+#else
+/* 4 Pro. A transfer file is the padded application, its 8-bit sum and XOR, and a CRC that covers
+ * all of it. The original ESP32 firmware checks that CRC and does not send it to the bootloader.
+ * This project's application has the 3H's 512-byte signed header in front of the same file. */
+#define STM32_UPDATE_RAW_BYTES 227330u
+#define STM32_UPDATE_RAW_SENT (STM32_UPDATE_RAW_BYTES - 4u)
+#define STM32_UPDATE_RAW_CODE (STM32_UPDATE_RAW_BYTES - 6u)
+#define STM32_UPDATE_IMAGE_MAX 0x38000u
+#define STM32_UPDATE_IMAGE_MIN STM32_UPDATE_RAW_BYTES
+#define STM32_UPDATE_STOCK_OFFSET 0x3A000u
+#define STM32_UPDATE_EEPROM_OFFSET 0x73000u
+#define STM32_UPDATE_STORE_END 0x76000u
+#define STM32_UPDATE_SIGNED_KIND 4u
+#endif
+#define STM32_UPDATE_EEPROM_BYTES 0x2000u /* FT24C64A */
+#define STM32_UPDATE_APP_OFFSET 0x1000u
 
 /* CRC of the stock bootloader's slot header: reflected 0xEDB88320, no final inversion. Start
  * with 0. */
@@ -54,7 +72,7 @@ bool stm32_update_image_head(const uint8_t *head, uint32_t length);
 /* The signature of this project's MCU firmware (docs/MCU_UPDATE.md, "Who made the image"). It
  * lives in the reserved bytes of the slot header, which the stock bootloader's CRC covers and
  * nothing else reads: at 0x008 a block of 0x80 bytes, little-endian,
- *   0x00 magic "MSIG", 0x04 format (16 bits) 1, 0x06 kind 1 (app), 0x07 algorithm 1,
+ *   0x00 magic "MSIG", 0x04 format (16 bits) 1, 0x06 kind 1 (3H) or 4 (4 Pro), 0x07 algorithm 1,
  *   0x08 version: major, minor, patch (16 bits each) and a zero half-word, 0x10 build (32 bits),
  *   0x14 length of the slot image, 0x18 key id (the first 8 bytes of the SHA-256 of the public
  *   key), 0x20 SHA-256 of the image from 0x200 to its end, 0x40 signature r, s;
@@ -119,6 +137,21 @@ bool stm32_update_store_offer(stm32_update_kind_t kind, bool without_backup, uin
 /* The image source of the sender (stm32_update_sender.h); `context` is the kind as a pointer to
  * a stm32_update_kind_t. */
 bool stm32_update_store_source(void *context, uint32_t offset, uint8_t *data, size_t size);
+
+/* The first byte of a stored image that goes to the MCU, and how many follow it. */
+uint32_t stm32_update_store_payload(stm32_update_kind_t kind, uint32_t length, uint32_t *offset);
+
+#if PURIFIER_VB4
+/* The 4 Pro's bootloader has no second copy: a transfer that breaks leaves the MCU without an
+ * application. The record of an update that may have started, in the sector after the store,
+ * outlives a power cut. It names the image, and is void when that image no longer verifies. */
+#define STM32_UPDATE_PENDING_OFFSET STM32_UPDATE_STORE_END
+bool stm32_update_store_pending_set(stm32_update_kind_t kind, const uint8_t sha256[32]);
+/* A record is there. Cheap, without looking at the image. */
+bool stm32_update_store_pending_recorded(void);
+bool stm32_update_store_pending(stm32_update_kind_t *kind);
+bool stm32_update_store_pending_clear(void);
+#endif
 
 /* The CRC-32C (Castagnoli) of the EEPROM backup, when that slot verifies. */
 bool stm32_update_store_eeprom_crc32c(uint32_t *crc32c);

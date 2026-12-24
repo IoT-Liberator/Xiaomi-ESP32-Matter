@@ -15,8 +15,8 @@ output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
 
 The 3H ESP32 build includes the updater when `PURIFIER_PROFILE=mb3` and
 `CONFIG_MCU_MIIO_EXT=y`. The Elite (`meb1`), 4 (`mb5`), 4 Pro (`vb4`) and Smartmi
-(`za1`) ESP32 candidates support the UART peer in simulation and omit the physical
-MCU updater. The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
+(`za1`) ESP32 candidates support the UART peer in simulation. Only the 4 Pro has
+[its own updater](#the-4-pro-controller). The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
 in `mcu-simulator-0.9.1.zip` are for the simulator only, including the Matter OTA
 containers. MJSTG1 uses an Amicro controller and has no MCU update path
 in this project.
@@ -210,3 +210,41 @@ the sender to a simulated controller and bootloader. A physical 3H completed
 an STM32 update and return to stock before release 0.9.0. That result
 predates the ESP32 0.9.2 and STM32 0.9.1 pair. See [validation](VALIDATION.md)
 for test scope.
+
+## The 4 Pro controller
+
+The 4 Pro (`zhimi.airp.vb4`) uses the same LAN methods, store and signing key.
+Three things differ from the 3H.
+
+**The file.** The original transfer file has 227,330 bytes: the padded
+application, its 8-bit sum and XOR, and a CRC over all of that. Sign it with
+
+```sh
+python3 tools/sign-mcu-image.py sign --product vb4 --key mcu-bench.pem \
+  --version 0.9.3 vb4.bin vb4.signed.bin
+```
+
+The result has the 512-byte signed header of the 3H in front of the complete
+file, with product kind 4. Neither ESP32 application accepts the other
+product's image. The original firmware is stored as it is, with `mcu_kind`
+set to `stock`. The ESP32 checks the header, the signature and all three
+checks of the file before the first offer.
+
+**The transfer.** The bootloader gets the file without its last four bytes,
+in 1,776 XMODEM blocks. The ESP32 answers `result "ready"` with `ok`, and
+fills the last block with one `0x1A` and then `0xFF`, as the original ESP32
+firmware does. After the transfer the application is confirmed by its version
+in 91:5. It reports no image in 91:4.
+
+**No second copy.** The bootloader writes over the application. A transfer
+that breaks leaves the controller without one, and the panel and fan stay off
+until a transfer completes. The ESP32 therefore records the update before the
+offer and repeats it, up to 20 times. After a restart it takes the update up
+again, unless the controller answers as a running application. In that case it
+sends nothing, and reports the result from the version that runs. If the state
+stays `installing` for more than ten minutes, unplug the appliance for ten
+seconds. The ESP32 offers the image again within the first seconds.
+
+The behavior of the original bootloader after a broken transfer is not known.
+The tests cover both possibilities with a model of it. Keep the appliance
+plugged in during an update.

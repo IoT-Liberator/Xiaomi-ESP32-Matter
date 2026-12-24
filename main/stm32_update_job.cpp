@@ -34,6 +34,7 @@ struct Job {
   uint8_t digest[32];
   stm32_update_kind_t kind;
   bool fetch, install, replace, without_backup;
+  bool resumed;
   stm32_update_link_t link;
 };
 void progress(unsigned value) { percent.store(value); }
@@ -46,6 +47,11 @@ stm32_update_result_t install(Job *job) {
   // the way back.
   if (!stm32_update_link_describe(&job->link, job->kind, job->without_backup, &begin))
     return STM32_UPDATE_E_NOTHING;
+#if PURIFIER_VB4
+  // From here on a power cut may leave the MCU without an application.
+  if (!stm32_update_store_pending_set(job->kind, begin.sha256))
+    return STM32_UPDATE_E_STORE;
+#endif
   job->link.source = stm32_update_store_source;
   job->link.context = &job->kind;
   percent.store(0);
@@ -53,7 +59,9 @@ stm32_update_result_t install(Job *job) {
   // A request in flight gets its answer first. A link that stays unhealthy does not hold the
   // update back: an MCU that sits in its bootloader's window is exactly that, and the update is
   // its way out. The sender sends nothing to a peer that does not poll.
-  for (unsigned wait = 0; wait < 15 && !mcu_link_quiesce_for_maintenance(); ++wait)
+  // After a restart the bootloader's window is open now: no wait for an answer it never gives.
+  const unsigned quiet_s = job->resumed ? 1 : 15;
+  for (unsigned wait = 0; wait < quiet_s && !mcu_link_quiesce_for_maintenance(); ++wait)
     vTaskDelay(pdMS_TO_TICKS(1000));
   // An MCU that has just restarted announces itself before it polls: the hand-over waits for
   // its first poll, bounded (the sender answers its announcement too, should it restart later).
@@ -105,6 +113,93 @@ void watch_boot(Job *job) {
   ESP_LOGI("mcu_update", "After the transfer: %d", (int)seen);
 }
 
+#if PURIFIER_VB4
+/* The start of the new application can restart this chip too, right after the last block. What
+ * runs now decides how the update ended. Nothing is sent. */
+stm32_update_result_t settle(Job *job) {
+  if (!stm32_update_link_describe(&job->link, job->kind, true, &job->link.begin))
+    return STM32_UPDATE_E_NOTHING;
+  job->link.sender.phase = STM32_UPDATE_SENT;
+  boot.store(STM32_UPDATE_BOOT_WAITING);
+  watch_boot(job);
+  return boot.load() == STM32_UPDATE_BOOT_MISMATCH ? STM32_UPDATE_E_NOT_STARTED : STM32_UPDATE_DONE;
+}
+/* The bootloader writes over the application, so a transfer that started is repeated until one is
+ * complete. The record is dropped when the MCU has an application: after a complete transfer, or
+ * when the first offer was never taken and the MCU answers as before. */
+constexpr unsigned kAttempts = 20;
+stm32_update_result_t install_until_complete(Job *job) {
+  stm32_update_result_t result = STM32_UPDATE_E_BUSY;
+  bool started = job->resumed, transferred = false;
+  for (unsigned attempt = 0; attempt < kAttempts; ++attempt) {
+    // Every other attempt comes at once: a bootloader that starts over takes it, and one that
+    // does not has nothing left to lose. The one after it waits until the old session is over.
+    if (attempt % 2)
+      not_before.store(0);
+    while (seconds() < not_before.load())
+      vTaskDelay(pdMS_TO_TICKS(1000));
+    result = install(job);
+    if (result == STM32_UPDATE_DONE) {
+      // The end of the transfer says nothing of what runs. Only an application that answers does.
+      started = transferred = true;
+      mcu_link_maintenance_blocked(false);
+      watch_boot(job);
+      if (boot.load() != STM32_UPDATE_BOOT_NOT_SEEN) {
+        if (!stm32_update_store_pending_clear())
+          ESP_LOGE("mcu_update", "The update record stays");
+        return result;
+      }
+      result = STM32_UPDATE_E_UNCONFIRMED;
+      while (!mcu_link_begin_maintenance())
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    if (result == STM32_UPDATE_E_NOTHING || result == STM32_UPDATE_E_STORE)
+      break;
+    // An application that announced itself, to the sender or between two attempts, runs. It gets no
+    // second transfer. A version known from before the update says nothing, hence `transferred`.
+    char version[5];
+    if (result == STM32_UPDATE_E_NOT_STARTED &&
+        (job->link.sender.peer_restarted ||
+         (job->resumed && !transferred && mcu_link_mcu_version(version)))) {
+      mcu_link_maintenance_blocked(false);
+      result = settle(job);
+      if (boot.load() != STM32_UPDATE_BOOT_NOT_SEEN) {
+        (void)stm32_update_store_pending_clear();
+        return result;
+      }
+      while (!mcu_link_begin_maintenance())
+        vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
+    transferred |= result == STM32_UPDATE_E_TRANSFER || result == STM32_UPDATE_E_UNCONFIRMED;
+    started |= result == STM32_UPDATE_E_TRANSFER || result == STM32_UPDATE_E_UNCONFIRMED;
+    if (!started) {
+      (void)stm32_update_store_pending_clear();
+      break;
+    }
+    ESP_LOGE("mcu_update", "Attempt %u ended with %d, again", attempt + 1, (int)result);
+    vTaskDelay(pdMS_TO_TICKS(2000));
+  }
+  return result;
+}
+/* An application answers a readback or says its version, the bootloader only polls. After a power
+ * cut the bootloader may poll for no more than 20 s, so this decides early and asks by itself: the
+ * start of Matter may still be going on. */
+bool application_runs() {
+  char version[5];
+  bool known = false;
+  for (unsigned waited = 0; waited < (known ? 400u : 80u); ++waited) {
+    if (waited % 10 == 0 && !mcu_link_requests_pending())
+      (void)mcu_link_poll();
+    if (mcu_link_readback_healthy())
+      return true;
+    known = known || mcu_link_mcu_version(version);
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  return known;
+}
+#endif
+
 void run(void *opaque) {
   auto *job = static_cast<Job *>(opaque);
   stm32_update_result_t result = STM32_UPDATE_DONE;
@@ -112,11 +207,35 @@ void run(void *opaque) {
     boot.store(STM32_UPDATE_BOOT_NOT_RUN);
   if (job->fetch)
     result = stm32_update_fetch(job->url, job->kind, job->digest, job->replace, progress);
+#if PURIFIER_VB4
+  if (job->resumed) {
+    // Without the lease, which stops the readbacks this looks for.
+    const bool runs = application_runs();
+    // The image is checked here, on this task's stack. Without it there is nothing to go on with.
+    if (runs || !stm32_update_store_pending(&job->kind)) {
+      if (runs && stm32_update_store_pending(&job->kind))
+        result = settle(job);
+      (void)stm32_update_store_pending_clear();
+      delete job;
+      last.store(result);
+      state.store(result == STM32_UPDATE_DONE ? Idle : Failed);
+      vTaskDelete(nullptr);
+      return;
+    }
+    while (!mcu_link_begin_maintenance())
+      vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+  if (result == STM32_UPDATE_DONE && job->install)
+    result = install_until_complete(job);
+#else
   if (result == STM32_UPDATE_DONE && job->install)
     result = install(job);
+#endif
   mcu_link_maintenance_blocked(false);
+#if !PURIFIER_VB4
   if (result == STM32_UPDATE_DONE && job->install)
     watch_boot(job);
+#endif
   delete job;
   last.store(result);
   state.store(result == STM32_UPDATE_DONE ? Idle : Failed);
@@ -174,6 +293,24 @@ extern "C" bool stm32_update_start(const char *url, const char *sha256_hex,
     return false;
   }
   return true;
+}
+extern "C" void stm32_update_resume(void) {
+#if PURIFIER_VB4
+  State idle = Idle;
+  if (!stm32_update_store_pending_recorded() || !state.compare_exchange_strong(idle, Installing))
+    return;
+  auto *job = new (std::nothrow) Job{};
+  if (!job) {
+    state.store(Idle);
+    return;
+  }
+  job->install = job->resumed = job->without_backup = true;
+  percent.store(0);
+  if (xTaskCreate(run, "mcu_update", 8192, job, 4, nullptr) != pdPASS) {
+    state.store(Idle);
+    delete job;
+  }
+#endif
 }
 extern "C" const char *stm32_update_state(void) {
   switch (state.load()) {

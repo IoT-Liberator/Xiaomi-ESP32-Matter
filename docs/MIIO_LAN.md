@@ -66,6 +66,7 @@ checked. Supported methods:
 | `matter.get_onboarding` | The unit's Matter onboarding payload. Stock partition layout only, LAN only; see below |
 | `matter.reset_onboarding` | Replace the onboarding values by new ones drawn at the next start; the unit restarts. LAN only; see below |
 | `miIO.xdumper` | Start a matching [one-boot backup](#one-boot-application-backup). LAN only. |
+| `cloud.set_account` | Name the Xiaomi account of the unit, which then restarts. LAN only; see [binding over the LAN](XIAOMI_CLOUD.md#binding-over-the-lan) |
 | `boot.select_other` | Start the image of the other application slot (the stock firmware, or this project's previous image); the unit restarts. LAN only; see below |
 | `diag.get` | The diagnostic journal kept across software restarts: `{"part":"events"}` or `{"part":"log","offset":n}`. See the [local diagnostic journal](DIAG_JOURNAL.md) |
 
@@ -250,10 +251,20 @@ loopback UDP socket.
 
 ## MCU images
 
-Only the **3H** profile includes the [STM32 updater](MCU_UPDATE.md). The
-other purifiers and MJSTG1 do not expose these methods. The 3H controller
-release stays at **0.9.1** with ESP32 0.9.2. The caller must be authenticated
-locally and serve the image itself. The Cloud cannot start this operation.
+All five purifiers answer the same methods. The transfer itself works on the
+models whose original bootloader protocol is known.
+
+| Model | MCU update |
+|---|---|
+| 3H | Yes, see [the 3H controller](MCU_UPDATE.md) |
+| 4 Pro | Yes, see [the 4 Pro controller](MCU_UPDATE.md#the-4-pro-controller) |
+| Elite | No, `-32000`. Its original application receives the image itself, over another path. |
+| 4 | No, `-32000`. The hand-over is not implemented in its controller firmware. |
+| Smartmi | No, `-32000`. The way into its bootloader is not known. |
+| MJSTG1 | No method. It keeps its original Amicro firmware. |
+
+The caller must be authenticated locally and serve the image itself. The
+Cloud cannot start this operation.
 
 `miIO.ota` accepts MCU parameters in this form.
 
@@ -344,6 +355,11 @@ a 3H application update.
   "install": 1
 }
 ```
+
+Add `"same_version": true` to install the running version again, for example
+a rebuilt image. The signature and product checks stay, and the image runs on
+trial like any update. An older version is refused all the same. An application
+without this option refuses the running version.
 
 Serve the same **Matter OTA container** used by the Matter OTA Provider, containing the retained-
 key signed application. A raw app, stock/full-flash image or unsigned image is not accepted.

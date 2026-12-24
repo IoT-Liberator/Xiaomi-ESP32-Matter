@@ -100,8 +100,8 @@ python3 -B -m sim.purifiers.run --profile meb1 --build build-meb1
 It exchanges ASCII UART frames including model-specific startup, polling,
 change reports, getters, setters and power toggling on profiles that support
 it. The test checks the ESP32's service 91 probe, typed readbacks, Favorite
-limits, unavailable filter readings and the absence of the 3H controller
-update RPC. The Smartmi test also checks that Manual and toggle are refused.
+limits, unavailable filter readings and the MCU update methods, which the
+4 Pro answers and the other profiles refuse. The Smartmi test also checks that Manual and toggle are refused.
 Measurements and switch states in this peer are synthetic. It has no motor,
 sensor, EEPROM, timing model for physical controls or update engine.
 

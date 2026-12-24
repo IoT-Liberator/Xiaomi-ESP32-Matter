@@ -148,7 +148,7 @@ void flash_model_sign(uint8_t *image, uint32_t length, int key) {
          0x200 - STM32_UPDATE_SIGNED_OFFSET - STM32_UPDATE_SIGNED_BYTES);
   put(block, 0x4749534Du);                    /* "MSIG" */
   block[4] = 1;                               /* format */
-  block[6] = 1;                               /* kind: app */
+  block[6] = STM32_UPDATE_SIGNED_KIND;        /* the product */
   block[7] = 1;                               /* ECDSA P-256 */
   block[8] = 1, block[10] = 2, block[12] = 3; /* 1.2.3 */
   put(block + 0x10, 4);                       /* build */

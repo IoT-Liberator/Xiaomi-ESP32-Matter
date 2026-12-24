@@ -177,6 +177,12 @@ LLVM_PROFILE_FILE="$out/stm32_sender.profraw" "$out/stm32_update_sender_test"
   tests/stm32_update_link_test.c tests/support/stm32_update/bootloader_model.c main/stm32_update_link.c \
   main/stm32_update_sender.c "$out/flash_model.o" "$out/stm32_update_store.o" "${crypto_flags[@]}" -lm
 LLVM_PROFILE_FILE="$out/stm32_link.profraw" "$out/stm32_update_link_test"
+# The 4 Pro's own store, sender and bootloader model, and an image of the signing tool.
+"$host_cc" "${flags[@]}" -DPURIFIER_VB4=1 -Itests -o "$out/stm32_update_vb4_test" tests/stm32_update_vb4_test.c \
+  tests/support/stm32_update/flash_model.c main/stm32_update_store.c main/stm32_update_sender.c main/stm32_update_link.c \
+  $(pkg-config --cflags openssl) "${crypto_flags[@]}"
+LLVM_PROFILE_FILE="$out/stm32_vb4.profraw" "$out/stm32_update_vb4_test" \
+  "$out/mcu-signature/signed.vb4.bin" "$(cat "$out/mcu-signature/point.hex")"
 # The task that owns the UART, on a model of the driver's buffer and event queue.
 "$host_cc" "${flags[@]}" -Itests/support/mcu_port -o "$out/mcu_port_test" tests/mcu_port_test.c
 LLVM_PROFILE_FILE="$out/mcu_port.profraw" "$out/mcu_port_test"

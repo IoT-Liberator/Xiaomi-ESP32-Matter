@@ -2,6 +2,11 @@
 
 ## 0.9.3
 
+- Update the 4 Pro controller over the LAN with the methods of the 3H. The original bootloader overwrites the application in place, so the update is recorded and taken up again after a restart or a power cut. The image needs the project's signature, made with `sign-mcu-image.py sign --product vb4`.
+- Elite, 4 and Smartmi answer the MCU update methods with a clear error. Their way into the bootloader is not known or not implemented.
+- Install the running version again over the LAN with `"same_version": true` in `miIO.ota`. Older versions stay refused.
+- Bind the appliance to a Xiaomi account over the LAN with `cloud.set_account`. Wi-Fi, LAN token and Matter fabrics stay.
+- Read the filter tag, the reset cause, the country, the PM2.5 band and the countdown of the 4 and 4 Pro over MIoT, and the room areas of the 4 Pro.
 - Start on a partition table without an MD5 entry, as found on a 4 Pro, in the Elite, 4, 4 Pro and Smartmi applications. The 0.9.2 images of these four models restart without end on such a unit and never return to the original firmware.
 - Accept a saved station whose PMF capability is off, as the original 4 Pro firmware stores it. ESP-IDF always turns it on, and the readback check refused the Matter start.
 - Complete the startup of the original Elite, 4 and 4 Pro controller firmware, which waits for `ok` on `set_mcu_auto_ota on`.

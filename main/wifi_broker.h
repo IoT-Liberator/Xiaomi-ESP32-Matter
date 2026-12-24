@@ -130,6 +130,9 @@ public:
   /* The Cloud's unbind: ForgetOwner on the committed state, outside any transaction. Keeps the
    * network, the LAN token and the region. Busy while a transaction or a recovery is open. */
   Result ForgetAccount();
+  /* The holder of the LAN token names the account: account, region with its radio country, time
+   * offset and the Cloud switch. Keeps the network, the token and the BLE registration. */
+  Result SetAccount(uint64_t account, const deployment_region::Entry &region, int32_t gmt_offset);
   // An owner-authorized Matter command may install the primary LAN token only when none exists.
   // This is a steady-state journal update, separate from Wi-Fi/fabric transactions.
   Result ProvisionLanToken(const std::array<uint8_t, 16> &token);

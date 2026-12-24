@@ -106,6 +106,7 @@ class TimedOTA final : public chip::DeviceLayer::ExtendedOTARequestorDriver {
     }
     uint32_t current;
     if (chip::DeviceLayer::ConfigurationMgr().GetSoftwareVersion(current) != CHIP_NO_ERROR ||
+        self->mRequestor->GetTargetVersion() <= current ||
         !ota_identity_prepare(esp_ota_get_next_update_partition(nullptr),
                               self->mRequestor->GetTargetVersion(), current)) {
       ESP_LOGE("ota", "Candidate identity/version mismatch");

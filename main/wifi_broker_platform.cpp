@@ -1117,6 +1117,10 @@ public:
     WB::ForgetOwner(staged.enrollment);
     return true;
   }
+  bool SetAccount(uint64_t account, const deployment_region::Entry &region, int32_t gmt_offset) {
+    return initialized_ && !connect_ && !scan_ &&
+           checked(broker.SetAccount(account, region, gmt_offset));
+  }
   void XiaomiCancel() {
     if (broker.CurrentOwner() == WB::Owner::Xiaomi && owner_ == WB::Owner::Xiaomi)
       XiaomiFail(XIAOMI_BLE_NET_STATUS_IDLE);
@@ -1503,6 +1507,37 @@ extern "C" void threeh_wifi_xiaomi_cancel() {
   (void)PlatformMgr().ScheduleWork([](intptr_t) { driver.XiaomiCancel(); }, 0);
 }
 extern "C" uint8_t threeh_wifi_xiaomi_status() { return xiaomi_status.load(); }
+extern "C" wifi_broker_account_t wifi_broker_set_account(uint64_t account, const char region[2],
+                                                         int32_t gmt_offset) {
+  static struct {
+    uint64_t account;
+    const deployment_region::Entry *region;
+    int32_t gmt_offset;
+  } request;
+  static std::atomic<uint8_t> outcome{1};
+  const auto *entry =
+      deployment_region::Find({{static_cast<uint8_t>(region[0]), static_cast<uint8_t>(region[1])}});
+  if (!entry)
+    return WIFI_BROKER_ACCOUNT_REGION;
+  if (!outcome.load())
+    return WIFI_BROKER_ACCOUNT_BUSY; // The task has not taken the one before.
+  request = {account, entry, gmt_offset};
+  outcome.store(0);
+  if (PlatformMgr().ScheduleWork(
+          [](intptr_t) {
+            bool ok = driver.SetAccount(request.account, *request.region, request.gmt_offset);
+            WB::Wipe(&request, sizeof(request));
+            outcome.store(ok ? 1 : 2);
+          },
+          0) != CHIP_NO_ERROR) {
+    WB::Wipe(&request, sizeof(request));
+    outcome.store(2);
+    return WIFI_BROKER_ACCOUNT_BUSY;
+  }
+  for (unsigned i = 0; i < 200 && !outcome.load(); ++i)
+    vTaskDelay(pdMS_TO_TICKS(10));
+  return outcome.load() == 1 ? WIFI_BROKER_ACCOUNT_SET : WIFI_BROKER_ACCOUNT_BUSY;
+}
 extern "C" bool wifi_broker_forget_account() {
   static std::atomic<uint8_t> outcome;
   outcome.store(0);

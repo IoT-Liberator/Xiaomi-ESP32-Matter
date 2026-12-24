@@ -12,7 +12,7 @@
 #include "sdkconfig.h"
 #endif
 // MCU images exist only for a product whose MCU runs this project's firmware.
-#if !PURIFIER_COMPANION && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
+#if PURIFIER_MCU_UPDATE && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
 #define MCU_IMAGES 1
 #include "stm32_update.h"
 #endif
@@ -285,6 +285,39 @@ cJSON *reset_onboarding(const matter_onboarding_t &current, const cJSON *params)
     cJSON_AddNumberToObject(reply, "fabrics", current.fabrics);
   return restarting(reply);
 }
+// The Xiaomi account this unit logs in to the Cloud for (docs/XIAOMI_CLOUD.md, "Binding over the
+// LAN"). The holder of the LAN token names it. Wi-Fi, token and fabrics stay. The restart that
+// follows applies it. The account number goes into no answer and no log.
+cJSON *set_account(const cJSON *params) {
+  const cJSON *uid = field(params, "uid"), *region = field(params, "region"),
+              *offset = field(params, "gmt_offset");
+  uint64_t account = 0;
+  bool digits = cJSON_IsString(uid) && uid->valuestring[0] && strlen(uid->valuestring) < 20;
+  for (const char *c = digits ? uid->valuestring : ""; *c; ++c) {
+    digits = digits && *c >= '0' && *c <= '9';
+    account = account * 10 + (uint64_t)(*c - '0');
+  }
+  if (!digits || !account)
+    return error(-32602, "uid is the account number as a string of digits");
+  if (!cJSON_IsString(region) || strlen(region->valuestring) != 2)
+    return error(-32602, "region is two characters");
+  if (offset && (!cJSON_IsNumber(offset) || offset->valuedouble != offset->valueint ||
+                 offset->valueint < -14 * 3600 || offset->valueint > 14 * 3600))
+    return error(-32602, "gmt_offset is in seconds, at most 14 hours");
+  if (updating())
+    return error(-32000, "An update is running; nothing was changed");
+  switch (wifi_broker_set_account(account, region->valuestring, offset ? offset->valueint : 0)) {
+  case WIFI_BROKER_ACCOUNT_SET:
+    break;
+  case WIFI_BROKER_ACCOUNT_REGION:
+    return error(-32602, "This image does not serve that region");
+  default:
+    return error(-32000, "Busy; nothing was changed");
+  }
+  // Without the restart it takes effect at the next one.
+  (void)mcu_link_schedule_lifecycle(MIOT_LIFE_REBOOT);
+  return one_string("ok");
+}
 // boot.select_other (docs/BOOT_HEALTH.md): the other application slot, at the next start.
 cJSON *select_other(const cJSON *params) {
   const cJSON *image = field(params, "image");
@@ -435,6 +468,11 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
     }
     return result(report);
   }
+#elif PURIFIER_COMPANION
+  // The same methods on every purifier: here the way into the bootloader is not known.
+  if (lan_peer && (!strcmp(method, "mcu.install") || !strcmp(method, "mcu.get_update") ||
+                   (!strcmp(method, "miIO.ota") && field(params, "mcu_url"))))
+    return error(-32000, "MCU updates are not supported on this model");
 #endif
   const bool backup = lan_peer && !strcmp(method, "miIO.xdumper");
   if (backup || !strcmp(method, "miIO.ota")) {
@@ -453,7 +491,11 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
     // The authenticated owner request may write the inactive slot, including
     // when it contains the manufacturer's firmware. The OTA backend verifies
     // the image before selecting it for boot.
-    return (backup ? xiaomi_xdumper_start : xiaomi_ota_start)(url->valuestring, md5->valuestring)
+    const cJSON *same = field(params, "same_version");
+    if (same && (backup || !cJSON_IsBool(same)))
+      return error(-32602, "same_version is true or false, for the application only");
+    return (backup ? xiaomi_xdumper_start(url->valuestring, md5->valuestring)
+                   : xiaomi_ota_start(url->valuestring, md5->valuestring, cJSON_IsTrue(same)))
                ? one_string("ok")
                : error(-32000, "OTA busy or URL/metadata invalid");
   }
@@ -490,6 +532,8 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
       return error(-30012, "busy; the unit restarts bound");
     return one_string("ok");
   }
+  if (lan_peer && !strcmp(method, "cloud.set_account"))
+    return set_account(params);
   // Back to the other application slot (docs/BOOT_HEALTH.md): an authenticated LAN caller only.
   if (lan_peer && !strcmp(method, "boot.select_other"))
     return select_other(params);

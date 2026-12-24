@@ -9,7 +9,7 @@ bool ota_identity_matches(const ota_identity_t *id, const char project[32],
          memchr(id->version, 0, sizeof(id->version)) && memchr(project, 0, 32) &&
          memchr(version, 0, 32) && id->project[0] && !strcmp(id->project, project) &&
          !strcmp(id->version, version) && xiaomi_version_number(version, &number) &&
-         number == id->target && id->target > id->previous;
+         number == id->target && id->target >= id->previous;
 }
 #include <esp_app_desc.h>
 #include <esp_ota_ops.h>

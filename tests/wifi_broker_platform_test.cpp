@@ -1068,6 +1068,17 @@ void XiaomiSetup() {
          !unbound.enrollment.ble_registration_present && !unbound.enrollment.gmt_offset_seconds);
   // Published by the restart that follows, not before: the session still answers.
   assert(xiaomi_enrollment().Read(snapshot) && snapshot.data.account_uid == c.account);
+  // Bound again over the LAN: the account and its region, nothing else. For the next start too.
+  assert(wifi_broker_set_account(77, "de", 3600) == WIFI_BROKER_ACCOUNT_SET);
+  const auto &bound = *broker.CommittedState();
+  assert(bound.wifi.ssid_size == 4 && bound.enrollment.lan_token == token);
+  assert(bound.enrollment.account_uid == 77 && bound.enrollment.cloud_enabled &&
+         bound.enrollment.gmt_offset_seconds == 3600);
+  assert(wifi_broker_set_account(78, "zz", 0) == WIFI_BROKER_ACCOUNT_REGION);
+  fixture::schedule_work_error = 1;
+  assert(wifi_broker_set_account(78, "de", 0) == WIFI_BROKER_ACCOUNT_BUSY);
+  fixture::schedule_work_error = 0;
+  assert(broker.CommittedState()->enrollment.account_uid == 77);
   // Not during a transaction, and not when the CHIP task cannot take it.
   xiaomi_start(xiaomi_candidate("else", "secret-pw"));
   fixture::schedule_work_error = 1;

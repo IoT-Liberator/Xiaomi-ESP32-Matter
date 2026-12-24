@@ -38,7 +38,7 @@ struct Job {
   char url[256];
   uint8_t digest[16];
   uint8_t buffer[2048];
-  bool maintenance;
+  bool maintenance, reinstall;
 #if !OTA_HAS_PANEL
   bool restore_stock;
 #endif
@@ -118,7 +118,7 @@ void update(void *opaque) {
           !xiaomi_version_number(candidate_version, &candidate) ||
           candidate != header.mSoftwareVersion ||
           chip::DeviceLayer::ConfigurationMgr().GetSoftwareVersion(current) != CHIP_NO_ERROR ||
-          !xdumper::version_ok(job->maintenance, candidate, current) ||
+          !xdumper::version_ok(job->maintenance, candidate, current, job->reinstall) ||
           (header.mMinApplicableVersion.HasValue() &&
            current < header.mMinApplicableVersion.Value()) ||
           (header.mMaxApplicableVersion.HasValue() &&
@@ -259,7 +259,7 @@ void update(void *opaque) {
   vTaskDelete(nullptr);
 }
 } // namespace
-enum class Operation { Update, Backup, Restore };
+enum class Operation { Update, Reinstall, Backup, Restore };
 static bool start_job(const char *url, const char *md5, Operation operation) {
   if (!xiaomi_lan_ota_url(url) || !md5 || strlen(md5) != 32)
     return false;
@@ -297,6 +297,7 @@ static bool start_job(const char *url, const char *md5, Operation operation) {
   job->restore_stock = operation == Operation::Restore;
 #endif
   job->maintenance = operation == Operation::Backup;
+  job->reinstall = operation == Operation::Reinstall;
   strcpy(job->url, url);
   progress.store(0);
   if (xTaskCreate(update, "miio_ota", 8192, job, 4, nullptr) != pdPASS) {
@@ -307,8 +308,8 @@ static bool start_job(const char *url, const char *md5, Operation operation) {
   }
   return true;
 }
-extern "C" bool xiaomi_ota_start(const char *url, const char *md5) {
-  return start_job(url, md5, Operation::Update);
+extern "C" bool xiaomi_ota_start(const char *url, const char *md5, bool same_version) {
+  return start_job(url, md5, same_version ? Operation::Reinstall : Operation::Update);
 }
 extern "C" bool xiaomi_xdumper_start(const char *url, const char *md5) {
   return start_job(url, md5, Operation::Backup);

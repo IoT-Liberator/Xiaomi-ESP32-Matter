@@ -26,7 +26,8 @@ void xiaomi_cloud_stop(void);
 bool xiaomi_cloud_poll(void);
 bool xiaomi_cloud_running(void);
 bool xiaomi_cloud_online(void);
-bool xiaomi_ota_start(const char *url, const char *md5);
+/* `same_version`: accept the running version again, never an older one. */
+bool xiaomi_ota_start(const char *url, const char *md5, bool same_version);
 bool xiaomi_xdumper_start(const char *url, const char *md5);
 const char *xiaomi_ota_state(void);
 unsigned xiaomi_ota_progress(void);

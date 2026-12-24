@@ -163,7 +163,7 @@ extern "C" bool rvc_ota_busy() { return busy; }
 extern "C" bool boot_health_kept() { return kept; }
 extern "C" const char *boot_health_report() { return kept ? "kept-local" : "confirmed"; }
 extern "C" boot_health_other_t boot_health_other(char *) { return other; }
-extern "C" bool xiaomi_ota_start(const char *, const char *) {
+extern "C" bool xiaomi_ota_start(const char *, const char *, bool) {
   ++starts;
   return true;
 }

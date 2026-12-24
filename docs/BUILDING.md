@@ -132,7 +132,8 @@ python3 -B tools/sign-mcu-image.py verify \
 Choose `meb1`, `mb5`, `vb4` or `za1`. Each profile has a distinct signed
 application descriptor. The verifier checks the model, layout, signature
 and Matter payload and writes the Xiaomi package and `verification.json`.
-These profiles omit the 3H MCU sender and its verification key.
+The 4 Pro also needs `MCU_SIGNING_PUBKEY`, as the 3H does. The other three
+profiles have no MCU updater.
 
 ```sh
 profile=meb1
