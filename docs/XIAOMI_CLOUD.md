@@ -107,6 +107,28 @@ notifications. The backend owns account binding. The client cannot infer
 account ownership from those notifications or OTS readiness. For the
 robot see [removing the device from Xiaomi Home](../robot/docs/MIOT_RPC.md#removing-the-device-from-xiaomi-home).
 
+## Binding over the LAN
+
+The holder of the LAN token can name the account that the appliance logs in
+for. All five purifiers have this method. The Cloud cannot call it.
+
+```json
+{"id": 1, "method": "cloud.set_account",
+ "params": {"uid": "<account number>", "region": "de", "gmt_offset": 7200}}
+```
+
+`uid` is a string of digits and `gmt_offset` is optional, in seconds. The
+appliance answers `["ok"]`, saves the account, region, time offset and Cloud
+switch, and restarts after four seconds. Wi-Fi, LAN token and Matter fabrics
+stay. No answer and no log contains the account number.
+
+This prepares the appliance only. The backend decides whether the account owns
+it, and whether it accepts an appliance that was removed from Xiaomi Home
+before has not been tested. Adding it in Xiaomi Home after a factory reset
+remains the documented way.
+
+MJSTG1 has no such method. It takes the account in its [setup hotspot](../robot/docs/SOFTAP.md).
+
 ## Per-device identity and activation
 
 The [identity module](../main/xiaomi_identity.c) validates the factory

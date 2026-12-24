@@ -13,6 +13,8 @@ int main(void) {
   strcpy(id.version, version);
   assert(!ota_identity_matches(&id, project, version));
   id.target = 7000;
+  assert(ota_identity_matches(&id, project, version)); // the running version, installed again
+  id.previous = 7001;
   assert(!ota_identity_matches(&id, project, version));
   id.previous = 6999;
   assert(ota_identity_matches(&id, project, version));

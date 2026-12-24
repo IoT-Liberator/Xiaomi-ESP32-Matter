@@ -2,6 +2,7 @@
 #include "miio_wire.h"
 #include "stm32_update.h"
 #include "support/miio_platform.h"
+#include "wifi_broker_platform.h"
 #include "xdumper_ota.h"
 #include "xiaomi_rpc.h"
 #include <cJSON.h>
@@ -47,7 +48,9 @@ extern "C" bool mcu_link_get(uint16_t, uint16_t, miot_mb3_value_t *v) {
   return true;
 }
 static unsigned ota_calls;
-extern "C" bool xiaomi_ota_start(const char *, const char *) {
+static bool app_ota_same;
+extern "C" bool xiaomi_ota_start(const char *, const char *, bool same_version) {
+  app_ota_same = same_version;
   ++ota_calls;
   return true;
 }
@@ -126,6 +129,10 @@ static void backup_identity() {
   assert(xdumper::version_ok(false, 9002, 9001));
   assert(!xdumper::version_ok(false, 9001, 9001));
   assert(!xdumper::version_ok(false, 9000, 9001));
+  // Asked for in words, the same version is taken again. An older one never is.
+  assert(xdumper::version_ok(false, 9001, 9001, true) &&
+         xdumper::version_ok(false, 9002, 9001, true));
+  assert(!xdumper::version_ok(false, 9000, 9001, true) && !xdumper::version_ok(false, 0, 0, true));
   const char projects[][32] = {"airpurifier_3h_matter", "robot_rvc_matter"};
   for (const auto &running : projects) {
     assert(xdumper::descriptor_ok(true, companion, version, running, version));
@@ -543,6 +550,52 @@ static void binding_methods() {
          strstr(output, "restarts bound"));
   forget_fails = false;
 }
+// The account over the LAN: named by the token's holder, never by the Cloud, applied by a restart.
+static wifi_broker_account_t account_result = WIFI_BROKER_ACCOUNT_SET;
+static uint64_t account_set;
+static unsigned account_calls;
+static int32_t account_offset;
+extern "C" wifi_broker_account_t wifi_broker_set_account(uint64_t account, const char region[2],
+                                                         int32_t gmt_offset) {
+  assert(!strcmp(region, "de") || !strcmp(region, "zz"));
+  account_set = account;
+  account_offset = gmt_offset;
+  ++account_calls;
+  return account_result;
+}
+static void accounts() {
+  char output[MIIO_JSON_MAX + 1];
+  const char *good = R"({"id":90,"method":"cloud.set_account","params":{"uid":"18446744073709",)"
+                     R"("region":"de","gmt_offset":7200}})";
+  test_restarts = account_calls = 0;
+  test_restart_refused = false;
+  assert(miio_test_dispatch(good, output, sizeof(output)));
+  assert(!strcmp(output, "{\"result\":[\"ok\"],\"id\":90}"));
+  assert(account_set == 18446744073709ull && account_offset == 7200 && test_restarts == 1);
+  assert(miio_test_dispatch_cloud(good, output, sizeof(output)) && strstr(output, "-32601"));
+  for (const char *params :
+       {R"({"region":"de"})", R"({"uid":5,"region":"de"})", R"({"uid":"","region":"de"})",
+        R"({"uid":"0","region":"de"})", R"({"uid":"12a","region":"de"})",
+        R"({"uid":"12345678901234567890","region":"de"})", R"({"uid":"5"})",
+        R"({"uid":"5","region":"deu"})", R"({"uid":"5","region":"de","gmt_offset":"1"})",
+        R"({"uid":"5","region":"de","gmt_offset":60000})"}) {
+    std::string bad =
+        std::string(R"({"id":91,"method":"cloud.set_account","params":)") + params + "}";
+    assert(miio_test_dispatch(bad.c_str(), output, sizeof(output)) && strstr(output, "-32602"));
+  }
+  assert(account_calls == 1 && test_restarts == 1);
+  account_result = WIFI_BROKER_ACCOUNT_REGION;
+  assert(miio_test_dispatch(good, output, sizeof(output)) && strstr(output, "region"));
+  account_result = WIFI_BROKER_ACCOUNT_BUSY;
+  assert(miio_test_dispatch(good, output, sizeof(output)) && strstr(output, "Busy"));
+  assert(!strstr(output, "18446744073709") && test_restarts == 1);
+  app_ota_state = "installing";
+  account_calls = 0;
+  assert(miio_test_dispatch(good, output, sizeof(output)) && strstr(output, "-32000") &&
+         !account_calls);
+  app_ota_state = "idle";
+  account_result = WIFI_BROKER_ACCOUNT_SET;
+}
 // `action`: argument-free, one UART transaction, the MCU's status in the answer; for the LAN
 // caller and the Cloud alike.
 static void actions() {
@@ -807,7 +860,15 @@ int main() {
                       "\"file_md5\":\"0123456789abcdef0123456789abcdef\","
                       "\"app_url\":\"http://192.168.1.10:8000/image.bin\"}}";
   assert(xiaomi_rpc_dispatch(1, again, output, sizeof(output), "192.168.1.10"));
-  assert(!strstr(output, "error") && ota_calls == 4);
+  assert(!strstr(output, "error") && ota_calls == 4 && !app_ota_same);
+  std::string repeat = again;
+  repeat.insert(repeat.find("\"install\""), "\"same_version\":true,");
+  assert(xiaomi_rpc_dispatch(1, repeat.c_str(), output, sizeof(output), "192.168.1.10"));
+  assert(!strstr(output, "error") && ota_calls == 5 && app_ota_same);
+  repeat.replace(repeat.find("true"), 4, "1");
+  assert(xiaomi_rpc_dispatch(1, repeat.c_str(), output, sizeof(output), "192.168.1.10"));
+  assert(strstr(output, "-32602") && ota_calls == 5);
+  --ota_calls; // the count goes on below
   test_other = BOOT_HEALTH_OTHER_STOCK;
   // Without a caller label the reply carries the 64-bit device identifier, spelled in full.
   const char *unlabelled = "{\"id\":18,\"method\":\"get_properties\",\"params\":[{\"siid\":2,"
@@ -826,6 +887,7 @@ int main() {
   reset_onboarding_method();
   select_other_method();
   binding_methods();
+  accounts();
   actions();
   link_fields();
   favorite_speed_write();

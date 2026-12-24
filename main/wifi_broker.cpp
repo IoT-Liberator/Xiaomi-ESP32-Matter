@@ -403,6 +403,26 @@ Result Broker::ForgetAccount() {
   return result;
 }
 
+Result Broker::SetAccount(uint64_t account, const deployment_region::Entry &region,
+                          int32_t gmt_offset) {
+  if (mode_ != Mode::Idle || record_.phase != Phase::Steady || record_.owner != Owner::None)
+    return Result::Busy;
+  if (!account || !record_.candidate.enrollment.lan_token_present)
+    return Result::Invalid;
+  Record next = record_;
+  for (State *state : {&next.previous, &next.candidate}) {
+    auto &e = state->enrollment;
+    e.account_uid = account;
+    e.cloud_enabled = true;
+    e.cloud_region = region.cloud;
+    e.gmt_offset_seconds = gmt_offset;
+    state->radio_country = region.radio;
+  }
+  Result result = Valid(next.candidate) ? Save(next) : Result::Invalid;
+  Wipe(&next, sizeof(next));
+  return result;
+}
+
 Result Broker::ProvisionLanToken(const std::array<uint8_t, 16> &token) {
   if (mode_ != Mode::Idle || record_.phase != Phase::Steady || record_.owner != Owner::None)
     return Result::Busy;

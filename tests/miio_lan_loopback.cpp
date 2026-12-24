@@ -13,6 +13,7 @@
 // It prints the port, serves until it receives the four bytes "quit" or for at most 60 seconds,
 // and then prints how many requests reached the dispatcher.
 // The onboarding values are the published example of the Matter SDK, never a unit's.
+#include "wifi_broker_platform.h"
 #include "matter_factory.h"
 #include "miio_wire.h"
 #include "support/miio_platform.h"
@@ -28,7 +29,7 @@ bool mcu_link_take_result(uint32_t, miot_tracked_result_t *) { return false; }
 void mcu_link_abandon_result(uint32_t) {}
 int32_t mcu_link_refusal(miot_operation_t, const miot_property_t *) { return -4003; }
 bool mcu_link_get(uint16_t, uint16_t, miot_mb3_value_t *) { return false; }
-bool xiaomi_ota_start(const char *, const char *) { return false; }
+bool xiaomi_ota_start(const char *, const char *, bool) { return false; }
 bool xiaomi_xdumper_start(const char *, const char *) { return false; }
 const char *xiaomi_ota_state() { return "idle"; }
 unsigned xiaomi_ota_progress() { return 0; }
@@ -43,6 +44,9 @@ bool stm32_update_store_verify(int, uint32_t *, uint8_t *) { return false; }
 static int fabrics = -1; // negative: a layout without a payload
 static bool renewed, stuck;
 extern "C" bool wifi_broker_forget_account() { return false; }
+extern "C" wifi_broker_account_t wifi_broker_set_account(uint64_t, const char *, int32_t) {
+  return WIFI_BROKER_ACCOUNT_BUSY;
+}
 extern "C" bool matter_factory_renew() {
   renewed = !stuck;
   return true;

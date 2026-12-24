@@ -66,6 +66,7 @@ checked. Supported methods:
 | `matter.get_onboarding` | The unit's Matter onboarding payload. Stock partition layout only, LAN only; see below |
 | `matter.reset_onboarding` | Replace the onboarding values by new ones drawn at the next start; the unit restarts. LAN only; see below |
 | `miIO.xdumper` | Start a matching [one-boot backup](#one-boot-application-backup). LAN only. |
+| `cloud.set_account` | Name the Xiaomi account of the unit, which then restarts. LAN only; see [binding over the LAN](XIAOMI_CLOUD.md#binding-over-the-lan) |
 | `boot.select_other` | Start the image of the other application slot (the stock firmware, or this project's previous image); the unit restarts. LAN only; see below |
 | `diag.get` | The diagnostic journal kept across software restarts: `{"part":"events"}` or `{"part":"log","offset":n}`. See the [local diagnostic journal](DIAG_JOURNAL.md) |
 
@@ -354,6 +355,11 @@ a 3H application update.
   "install": 1
 }
 ```
+
+Add `"same_version": true` to install the running version again, for example
+a rebuilt image. The signature and product checks stay, and the image runs on
+trial like any update. An older version is refused all the same. An application
+without this option refuses the running version.
 
 Serve the same **Matter OTA container** used by the Matter OTA Provider, containing the retained-
 key signed application. A raw app, stock/full-flash image or unsigned image is not accepted.
