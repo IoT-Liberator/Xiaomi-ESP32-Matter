@@ -15,7 +15,7 @@
 | External Auto | Standard Binding and PM2.5 client | One eligible unicast sensor, valid units and fresh reports. |
 | Child lock, display and buzzer | Read and write through the purifier vendor cluster | A generic fan tile may not display these controls. |
 | Purifier schedules | Four persistent vendor rules with local time from Matter | Time zone and clock required. Rules start disabled. |
-| AutoCurve | Profile selectors on the 3H plus vendor status and context rules | The 0.9.1 controller leaves curve execution disabled outside the forced simulator build. |
+| AutoCurve | Profile selectors, vendor status and context rules on all five purifiers | They act when the controller publishes the curve capability. |
 | Robot cleaning | RVC Run Mode, Clean Mode, Pause, Resume, Go Home and Identify | MJSTG1 FULL. Route and suction have separate selectors. |
 | Robot monitoring | Operational State, fault and completion events, battery and charging | A command response confirms queue admission. Observe the reported state for the result. |
 | Firmware updates | Standard Matter OTA Requestor on all six models | Signed, newer, matching project. The one-boot backup uses a separate authenticated LAN operation. |
@@ -40,7 +40,7 @@ The four additional profiles run against simulated controllers. This table descr
 | Purifiers | Numeric regulatory AQI, automatic region selection through Home Location | Six PM2.5 categories. The vendor AirPolicy setting selects European or US bands. |
 | Purifiers | Filter reset through Matter, direct motor RPM target | Read filter life, change fan steps and read actual RPM. Motor interlocks remain with the MCU. |
 | Purifiers | Measured electrical or acoustic telemetry | Estimated watts, session energy and relative noise index. Changing coefficients cannot add measuring hardware. |
-| Additional purifiers | 3H AutoCurve selectors, PM1/PM10 clusters and physical MCU updater | The ESP32 firmware uses each model's UART mapping. Controller downloads for these four models are for the simulator only. |
+| Elite, 4 and Smartmi | MCU updater | Their way into the bootloader is not known or not implemented. |
 | MJSTG1 | Service Area, rooms, maps, cleaning zones, task countdown and phase list | Auto, Edge and Spot routes, Idle, return to charger and task completion events. |
 | MJSTG1 | Water level, consumables, statistics, DND, volume, language and manual steering in Matter | The [MIoT RPC interface](../robot/docs/MIOT_RPC.md) covers these settings and readings. The firmware does not export maps or cleaning history. |
 
@@ -52,12 +52,12 @@ The four additional profiles run against simulated controllers. This table descr
 | --- | --- |
 | 0 | Root node, network commissioning, OTA Requestor and Time Synchronization with Time Zone. The controller supplies UTC, zone and DST tables. |
 | 1 | Air Purifier with On/Off, Fan Control, Mode Select, Identify, HEPA Filter Monitoring, Operational State, Groups, Binding and PM2.5 client. The vendor cluster also lives here. |
-| 2 | Air Quality, PM2.5, PM1 and PM10. PM1 and PM10 stay null while the sensor or the MCU supplies no reading. The 3H controller supplies them with an H42 or H44 sensor. The 3H extension reports an average only with an eligible AutoCurve peer. It remains null on the regular 0.9.1 MCU. |
+| 2 | Air Quality, PM2.5, PM1 and PM10. PM1 and PM10 stay null while the sensor or the MCU supplies no reading. Project controllers supply them with an H42 or H44 sensor. The 60 s average needs a controller with the curve capability, and is null otherwise. |
 | 3 and 4 | Temperature on 3, relative humidity on 4. |
 | 5 | Power Topology, Electrical Power Measurement and Electrical Energy Measurement. |
-| 6, 7, 10, 11, 12 | 3H [AutoCurve](AUTO_CURVE.md) selectors for home, sleep, away, custom gamma and custom offset. These require the extension build and are absent in safe mode. |
+| 6, 7, 10, 11, 12 | [AutoCurve](AUTO_CURVE.md) selectors for home, sleep, away, custom gamma and custom offset. They are on all five purifiers and absent in safe mode. |
 
-The 3H disables endpoints 8 and 9 after initialization so home apps do not show Away and Night as additional sockets. The context rules can still change those states. Profile writes require Manage access. Identify can blink the panel on a compatible MCU. Only the 3H controller also chirps at the start. HEPA warnings begin at 10% remaining and become critical at 0%.
+The firmware disables endpoints 8 and 9 after initialization so home apps do not show Away and Night as additional sockets. The context rules can still change those states. Profile writes require Manage access. Identify can blink the panel on a compatible MCU. Only the 3H controller also chirps at the start. HEPA warnings begin at 10% remaining and become critical at 0%.
 
 Mode IDs are 0 Auto, 1 Sleep, 2 Favorite, 3 Preset and 4 Auto external. Smartmi omits 3 and retains 4. Step supports direction, wrap and LowestOff. Sleep Wind selects Sleep. Clearing it while in Sleep selects Auto. The external mode uses Favorite on the MCU and does not power on the purifier by itself.
 
@@ -153,8 +153,8 @@ Cluster `0xFFF2FC00`, endpoint 1. The attribute numbers below are decimal. Sched
 | 24 | u8 RO | Automation: 0 inactive/native/manual, 1 external, 2 fallback pending, 3 fallback blocked/degraded |
 | 25 | nullable bool RW | Buzzer |
 | 26–35 | RO | [Transport counters, readback age and lifecycle state](LIFECYCLE_RECOVERY.md) |
-| 36–39 | RO | 3H AutoCurve desired and applied state, pending update and error |
-| 40–43 | u32 RW | 3H context rules, Manage access required |
+| 36–39 | RO | AutoCurve desired and applied state, pending update and error |
+| 40–43 | u32 RW | Context rules, Manage access required |
 | 44 | string RO | Serial number of the particle sensor, 20 hexadecimal digits, empty while unknown |
 | 45 | string RO | Version of the project MCU firmware, empty with the original one |
 | 46 | string RO | Kind of the particle sensor, `H42`, `H43` or `H44`, empty while unknown |

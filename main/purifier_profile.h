@@ -25,7 +25,6 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 #ifdef __cplusplus
 }
 #endif
-#define PURIFIER_WITH_MB3 1
 #define PURIFIER_WITH_VB4 1
 #define PURIFIER_WITH_MCU_UPDATE 1
 #else
@@ -41,9 +40,8 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 #define purifier_id PURIFIER_ID_MB3
 #endif
 /* What is compiled in at all, for #if. */
-#define PURIFIER_WITH_MB3 (purifier_id == PURIFIER_ID_MB3)
 #define PURIFIER_WITH_VB4 (purifier_id == PURIFIER_ID_VB4)
-#define PURIFIER_WITH_MCU_UPDATE (PURIFIER_WITH_MB3 || PURIFIER_WITH_VB4)
+#define PURIFIER_WITH_MCU_UPDATE (purifier_id == PURIFIER_ID_MB3 || PURIFIER_WITH_VB4)
 #endif
 
 #undef PURIFIER_MEB1

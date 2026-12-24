@@ -23,13 +23,11 @@
 /* A power or mode command of the user ends a context switch or a start of the curve that has not
  * been sent (docs/AUTO_CURVE.md). */
 static bool intent(bool queued) {
-#if PURIFIER_WITH_MB3
-  if (queued && !PURIFIER_COMPANION) {
+  if (queued) {
     mcu_port_lock();
     autocurve_link_intent();
     mcu_port_unlock();
   }
-#endif
   return queued;
 }
 #else

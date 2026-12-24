@@ -82,6 +82,10 @@ def exercise(esp, peer, client, packaged=False):
         "ESP polled model-specific addresses",
     )
     check({(91, 1), (91, 2)} <= peer.read_ids, "extension version and capabilities")
+    if (91, 30) in peer.extension:
+        check((91, 30) in peer.read_ids and set(peer.curves) == {0, 1}, "both curves sent to an MCU that runs them")
+    else:
+        check((91, 30) not in peer.read_ids and not peer.curves, "no curve for an MCU that publishes none")
 
     # The caller waits for the UDP answer while this thread keeps UART and
     # virtual time moving. Only miIO timestamp generation uses guest time.
@@ -189,7 +193,7 @@ def exercise(esp, peer, client, packaged=False):
     )
 
 
-def run(work, build, profile, variant="sim", packaged=False):
+def run(work, build, profile, variant="sim", packaged=False, curve=False):
     product = PRODUCTS[profile]
     app = application_name(profile, variant)
     files = {key: build / name for key, name in unit.BUILD_FILES.items()}
@@ -225,7 +229,7 @@ def run(work, build, profile, variant="sim", packaged=False):
             )
         ) as client,
     ):
-        exercise(esp, Peer(profile), client, packaged)
+        exercise(esp, Peer(profile, curve), client, packaged)
         if packaged:
             check(
                 b"Loaded app from partition at offset 0x170000" in esp.console
@@ -264,10 +268,11 @@ def main():
     parser.add_argument(
         "--packaged", action="store_true", help="Stage both OTA payloads on synthetic flash"
     )
+    parser.add_argument("--curve", action="store_true", help="The controller publishes the curve capability")
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory() as work:
-            run(Path(work), args.build, args.profile, args.variant, args.packaged)
+            run(Path(work), args.build, args.profile, args.variant, args.packaged, args.curve)
     except Failure as exc:
         print("FAIL", args.profile, exc)
         return 1

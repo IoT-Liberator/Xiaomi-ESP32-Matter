@@ -5,6 +5,13 @@ Smartmi. It holds the MIIO map, limits, Matter endpoints and update method of ea
 one set when it starts. The images for one model come from the same source, with the model fixed by
 the build.
 
+## What depends on the model
+
+The model selects only what the hardware and the wire fix: MIIO addresses and ranges, the number of
+fan speeds, the preset, fault codes, the speed at 100% and the bootloader. Everything else follows
+what the controller publishes, for example the particle sensor, PM1, PM10 and
+[AutoCurve](AUTO_CURVE.md).
+
 ## How the model is found
 
 1. The model stored by an earlier start, in NVS (`purifier`, `kind`).

@@ -15,8 +15,8 @@ capability. It does not by itself create a control in a Matter app.
 | Peer | Available over this link |
 | --- | --- |
 | Stock 3H v17 | Ordinary MIIO only |
-| Project 3H | Pairing display, timer, Identify, panel requests, fault and image data, sensor-dependent readings and curve state |
-| Project Elite, 4, 4 Pro and Smartmi | Display, timer, Identify and common status. The four MCU applications target simulation. Smartmi has no local commissioning gesture. |
+| Project 3H | Pairing display, timer, Identify, panel requests, fault and image data, sensor readings and curve state |
+| Project Elite, 4, 4 Pro and Smartmi | Display, timer, Identify, fault and image data and sensor readings. The four MCU applications target simulation. Smartmi has no local commissioning gesture. |
 | MJSTG1 | Uses the [Amicro protocol profile](../robot/docs/MIOT_RPC.md) without these purifier extensions |
 
 ## 2. Capability probe and arming
@@ -50,13 +50,13 @@ capability mask is 97 (1 + 32 + 64). Sensor availability can change the mask.
 | --- | --- | --- | --- |
 | 91:1 | Extension version | R | `1` |
 | 91:2 | Capabilities | R | 1 pairing display, 2 curve writes, 4 PM1.0 or PM10, 8 sensor fan, 16 sensor serial, 32 timer only, 64 Identify |
-| 91:3 | Fault mask | R N | Bits 0 stall backoff, 1 latched motor stop, 2 stale PM, 3 stale temperature or humidity, 5 settings EEPROM failure on 3H |
-| 91:4 | Running image | R | 3H slot header `"<length>,<crc32>"`, decimal length and eight lowercase hex digits |
+| 91:3 | Fault mask | R N | Bits 0 stall backoff, 1 latched motor stop, 2 stale PM, 3 stale temperature or humidity, 5 settings EEPROM failure |
+| 91:4 | Running image | R | Length and CRC-32 of the program, `"<length>,<crc32>"`, decimal length and eight lowercase hex digits |
 | 91:5 | Firmware version | R | `"<major>.<minor>.<patch>+<build>"`, build in eight hex digits. Falls back to package version and build zero. |
-| 91:6 | MCU unique ID | R | 3H only, 24 lowercase hex digits |
+| 91:6 | MCU unique ID | R | 24 lowercase hex digits |
 | 91:7 | Last stop | R | `"<cause>,<step>,<stop>"`, how the run before this start ended. The [MCU reference](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/MIIO_EXTENSIONS.md#last-stop) explains the numbers. Read on request only. |
-| 91:10 | PM1.0 | R N | µg/m³ on a compatible 3H sensor |
-| 91:11 | PM10 | R N | µg/m³ on a compatible 3H sensor |
+| 91:10 | PM1.0 | R N | µg/m³ from an H42 or H44 sensor, `-4004` without a fresh reading |
+| 91:11 | PM10 | R N | µg/m³ from an H42 or H44 sensor, `-4004` without a fresh reading |
 | 91:12 | Particle sensor fan | R | H42 sensor units, independent of the purifier motor RPM |
 | 91:13 | Particle sensor serial | R | Quoted H43 identifier when available |
 | 91:14 | Particle sensor kind | R | `"H42"`, `"H43"` or `"H44"`, `-4004` before the first valid frame |
@@ -127,7 +127,7 @@ Booleans are 0/1. An absent optional value is `-`.
 
 - `91:30` reports changes to the first 13 fields and every accepted `91:31`.
   A GET also returns the three running values.
-- `91:31` and `91:32` require an active 3H curve. Inactive peers refuse
+- `91:31` and `91:32` require the curve capability. Other peers refuse
   those writes with `-4003` and leave capability bit 2 clear.
 - `91:33` requires the current generation and at least one of power and mode.
   All five MCU applications implement this operation. Only 3H exposes its

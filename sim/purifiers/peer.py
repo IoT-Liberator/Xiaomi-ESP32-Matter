@@ -51,7 +51,7 @@ def startup(profile, digits="0900"):
 class Peer:
     """One outstanding frame, 200 ms virtual poll cadence and typed MIIO replies."""
 
-    def __init__(self, profile):
+    def __init__(self, profile, curve=False):
         self.profile = profile
         self.product = PRODUCTS[profile]
         self.modern = profile in ("meb1", "mb5", "vb4")
@@ -124,6 +124,10 @@ class Peer:
             (91, 3): 0,
             (91, 5): "0.9.0+00000000",
         }
+        self.curves = {}
+        if curve:  # what the MCU publishes decides, not the model
+            self.extension[91, 2] |= 2
+            self.extension[91, 30] = "0,0,1,0,0,0,100,0,5,0,100,0,5,-,0,0"
         self.filters = {(4, 1), (4, 3)} if self.modern else {(4, 3), (4, 5)}
         self.start = deque(startup(profile))
         self.buffer = bytearray()
@@ -137,6 +141,13 @@ class Peer:
     def _set(self, key, value):
         if key in ((91, 20), (91, 21)):
             return 0 if type(value) is (str if key[1] == 20 else int) else -4005
+        if key == (91, 31) and (91, 30) in self.extension:
+            which, *values = value.split(",")
+            fields = self.extension[91, 30].split(",")
+            fields[5 + 4 * int(which) : 9 + 4 * int(which)] = values
+            self.extension[91, 30] = ",".join(fields)
+            self.curves[int(which)] = values
+            return 0
         choices = self.writes.get(key)
         if choices is None:
             return -4002 if key in self.values or key in self.filters else -4003

@@ -257,15 +257,12 @@ static void service(void *unused) {
     }
     lock();
     miot_uart_pump((uint32_t)now_ms());
-#if PURIFIER_WITH_MB3
     /* The curve sets and the context switch; what they queue leaves with the MCU's next poll. */
-    if (!PURIFIER_COMPANION)
-      autocurve_link_poll((uint32_t)now_ms());
-    if (!PURIFIER_COMPANION && autocurve_link_take_reset()) {
+    autocurve_link_poll((uint32_t)now_ms());
+    if (autocurve_link_take_reset()) {
       ESP_LOGE(TAG, "No curve state for 25 s; asking again");
       miot_uart_ext_restart();
     }
-#endif
     txlen = miot_uart_take_tx(tx_scratch, MIOT_UART_TX_CAP);
     unlock();
     if (txlen && !write_uart(tx_scratch, txlen))

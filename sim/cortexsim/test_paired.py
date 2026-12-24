@@ -44,9 +44,9 @@ def verified_controller(profile, transfer, work):
 
 
 def particle_sample(index=8):
-    """One synthetic H44 frame, 20 PM2.5 and 80 in the third word, as the MCU repository's product suite sends."""
+    """One synthetic H44 frame, 5 PM1, 20 PM2.5 and 80 in the third word, as the MCU repository's product suite sends."""
     frame = bytearray([0x44, 0x4D, 0, 28]) + bytearray(26)
-    frame[7], frame[9], frame[11] = 20, 80, index
+    frame[5], frame[7], frame[9], frame[11] = 5, 20, 80, index
     return bytes(frame) + sum(frame).to_bytes(2, 'big')
 
 
@@ -139,6 +139,9 @@ class BothFirmwareImagesExchangeMiio(unittest.TestCase):
             particles[3, 8] = 8 if profile == 'meb1' else 39
             particles[3, 9] = 0 if profile == 'meb1' else 4
         pair.readback(particles)
+
+        # The same frame through service 91: PM1 (bytes 4 and 5), PM10 (8 and 9) and the sensor kind.
+        pair.readback({(91, 10): 5, (91, 11): 80, (91, 14): 'H44'})
 
         if profile != 'za1':
             pair.mark()
