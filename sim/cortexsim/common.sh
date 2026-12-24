@@ -37,14 +37,12 @@ PY
   )
 }
 
-# build_mcu_images <private key>: the 3H simulation firmware as a slot image signed with that key, and the stand-in
+# build_mcu_images <private key>: the 3H firmware as a slot image signed with that key, and the stand-in
 # bootloader and stock application.
 build_mcu_images() {
-  local elf
-  elf=$(cd "$MCU_ROOT/mcu" && cargo xtask build --sim --release | head -n 1)
-  export E2E_APP_UNSIGNED="$MCU_ROOT/mcu/target/pack/app-3h-sim.slot.bin"
-  export E2E_APP_SLOT="$MCU_ROOT/mcu/target/pack/app-3h-sim.signed.slot.bin"
-  (cd "$MCU_ROOT/mcu" && cargo xtask pack --elf "$elf" --out "$E2E_APP_UNSIGNED")
+  export E2E_APP_UNSIGNED="$MCU_ROOT/mcu/target/pack/app-3h.slot.bin"
+  export E2E_APP_SLOT="$MCU_ROOT/mcu/target/pack/app-3h.signed.slot.bin"
+  (cd "$MCU_ROOT/mcu" && cargo xtask pack --board mb3 --out "$E2E_APP_UNSIGNED")
   python3 "$root/tools/sign-mcu-image.py" sign --key "$1" --version 0.0.0+1 "$E2E_APP_UNSIGNED" "$E2E_APP_SLOT"
   (cd "$MCU_ROOT/sim/standin" && cargo build --release --locked)
   export E2E_STANDIN_DIR="$MCU_ROOT/sim/standin/target/thumbv7em-none-eabihf/release"

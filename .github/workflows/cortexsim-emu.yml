@@ -222,7 +222,7 @@ jobs:
             )
             build="$GITHUB_WORKSPACE/build-$profile"
             python3 -B -m sim.purifiers.run --profile "$profile" --build "$build"
-            (cd "$MCU_ROOT/mcu" && cargo xtask build --release --board "$profile")
+            (cd "$MCU_ROOT/mcu" && cargo xtask build --board "$profile")
             ./sim/cortexsim/run-paired.sh "$profile" "$build"
 
             # Exercise the native transfer with its detached signature and the same
