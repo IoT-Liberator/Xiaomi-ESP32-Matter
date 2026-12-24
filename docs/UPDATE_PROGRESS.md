@@ -78,7 +78,7 @@ poll it, for at most 1.5 s. No eFuse is written.
   on: 52 stands where 55 would, then 60 onwards, and it can reach 100. 55 is never shown on such
   a unit.
 - An image built without the option: the Wi-Fi start aborts on the error, and the steps of
-  that start stay at 52, as before.
+  that start stay at 52.
 
 The Xiaomi identity is checked separately against its own record CRC over MAC, DID and key
 (`main/xiaomi_identity.c`). A wrong MAC-only CRC does not make that record valid or invalid.

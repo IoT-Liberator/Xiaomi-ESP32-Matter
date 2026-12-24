@@ -101,9 +101,9 @@ not one of the 15 steps) is shown to MIIO callers and leaves Matter's speed unkn
 `aqi_realtime_update_duration` (`13:9=5`). The write is accepted for 0..65534 and sent to the
 STM32 as given, with its matched status as the answer. The internal AQI heartbeat keeps writing
 `13:9=60` every 60 seconds, so a caller's value stands for 60 seconds at most
-([DECISIONS.md](DECISIONS.md)). Written alone, it does not count as a manual control: a status
-poll does not hold off the automation. Every MCU is on MIIO: whether this project's MCU
-firmware takes `13:9` is that firmware's answer, passed back as it comes.
+([MIOT_PROTOCOL.md](MIOT_PROTOCOL.md)). Written alone, it does not count as a manual control: a status
+poll does not hold off the automation. Whether this project's MCU firmware takes `13:9` is that
+firmware's answer, passed back as it comes.
 Fifteen-property reads and opaque correlation labels are supported. `set_favorite_rpm` (a write
 of `10:7`) and `set_favorite_level` (`10:10`) both reach the controller. A `10:7` of 300-2200 rpm
 goes to it as the speed of the nearest of its 15 favorite speeds (main/favorite_speed.h), so the

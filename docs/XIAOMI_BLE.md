@@ -128,7 +128,7 @@ the encrypted object and the mesh field of that library are not built.
 provisioned form therefore differ only in when and how often they are sent.
 
 **Address.** The vendor's advertisement is sent from the unit's public address, which is the one
-the beacon names; Matter's is sent from the random address Matter draws at every start, as before.
+the beacon names; Matter's is sent from the random address Matter draws at every start.
 The two therefore look like two devices to a scanner, which is what two advertising sets would
 give. The stock unit, which has no Matter, uses the public address too.
 

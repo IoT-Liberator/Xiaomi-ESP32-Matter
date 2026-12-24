@@ -158,14 +158,14 @@ An ESP32 [update progress message](UPDATE_PROGRESS.md) uses
 `down MIIO_net_change updating <percent>` with a value from 0 to 100.
 Receiving that message alone does not start a controller update.
 
-## 8. Carried by existing MIIO, no change
+## 8. Ordinary MIIO properties
 
 Ordinary properties carry power, mode, speed, panel settings and sensor
 values. [Property numbers and ranges](../main/purifier_wire.h) depend on the
 selected model. The ordinary `model`, `mcu_version`, `time posix`, network
-and `restore` lines keep their existing meanings.
+and `restore` lines have their stock meanings.
 
-## 9. Not carried over
+## 9. Limits
 
 Service 91 has no EEPROM backup query, generic button stream, remote MCU
 factory-reset command or firmware chunk transfer. Polling and the probe
