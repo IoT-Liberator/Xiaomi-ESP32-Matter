@@ -58,8 +58,8 @@ descriptor for the emulator. The 3H build is the default at the repository root.
 Mode Select offers Auto (0), Sleep (1), Favorite (2), Preset (3, called
 Manual on the MCU) and Auto external (4). Smartmi skips Preset and retains
 the value 4 for Auto external. That mode needs a bound external PM2.5 source.
-Only 3H with `CONFIG_MCU_MIIO_EXT` includes AutoCurve and the STM32 update
-sender. The [paired simulations](../sim/purifiers/README.md) for the other
+Only 3H with `CONFIG_MCU_MIIO_EXT` includes AutoCurve. 3H and 4 Pro include
+the [controller update sender](MCU_UPDATE.md). The [paired simulations](../sim/purifiers/README.md) for the other
 four profiles load the companion image directly into CortexSim.
 
 ## Robot profile

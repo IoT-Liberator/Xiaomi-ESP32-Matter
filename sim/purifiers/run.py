@@ -99,11 +99,14 @@ def exercise(esp, peer, client, packaged=False):
         for offset in range(0, len(keys), 8):
             read({k: peer.values[k] for k in keys[offset : offset + 8]})
         check(True, "typed sensor and control reads")
-        if peer.profile != "mb3":
+        if peer.profile == "vb4":
+            update = call("mcu.get_update")
+            check(isinstance(update, dict) and not update.get("app"), "MCU update RPC, empty store")
+        elif peer.profile != "mb3":
             try:
                 call("mcu.get_update")
             except miio_lan.MiioError as error:
-                check(error.code == -32601, "3H MCU update RPC excluded")
+                check(error.code == -32000, "MCU update refused on this model")
             else:
                 raise Failure("unexpected MCU update RPC")
             missing = props("get_properties", sorted(peer.filters))

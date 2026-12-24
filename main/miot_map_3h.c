@@ -74,11 +74,25 @@ static const property_spec_t specs[] = {
 #if PURIFIER_MB5 || PURIFIER_VB4
     {9, 4, MB3_INTEGER, 0, 2000, false}, // target RPM
     {PURIFIER_DOOR, MB3_BOOL, 0, 1, false},
-    {9, 9, MB3_INTEGER, 1, 3, true},     // manual level alias
-    {4, 4, MB3_INTEGER, 0, 1000, false}, // filter days left
+    {9, 9, MB3_INTEGER, 1, 3, true},             // manual level alias
+    {4, 4, MB3_INTEGER, 0, 1000, false},         // filter days left
+    {9, 2, MB3_INTEGER, 0, 2000, false},         // favorite RPM
+    {9, 8, MB3_INTEGER, 0, 100, false},          // why the controller started
+    {9, 10, MB3_INTEGER, -1, 2147483647, true},  // country, a dialling code
+    {10, 1, MB3_INTEGER, 0, 65000, false},       // used filter hours, original firmware
+    {11, 1, MB3_INTEGER, -1, 2147483647, false}, // cleaned air, original firmware
+    {11, 2, MB3_INTEGER, -1, 2147483647, false},
+    {11, 3, MB3_INTEGER, 0, 5, false},         // band of PM2.5 alone
+    {11, 4, MB3_INTEGER, 0, 2147483647, true}, // countdown in seconds
+    {12, 1, MB3_STRING, 0, 0, false},          // filter tag: UID and pages
+    {12, 2, MB3_STRING, 0, 0, false},
+    {12, 3, MB3_STRING, 0, 0, false},
+    {12, 4, MB3_STRING, 0, 0, false},
+    {12, 5, MB3_STRING, 0, 0, false},
 #endif
 #if PURIFIER_VB4
     {15, 1, MB3_INTEGER, 0, 11, true}, // favorite alias
+    {9, 12, MB3_STRING, 0, 0, false},  // room areas of the favorite levels
 #endif
 };
 #else

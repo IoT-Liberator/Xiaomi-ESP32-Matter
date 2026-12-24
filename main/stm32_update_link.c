@@ -11,6 +11,8 @@ bool stm32_update_link_describe(stm32_update_link_t *update, stm32_update_kind_t
   if (!stm32_update_store_offer(kind, without_backup, &begin->len, &begin->crc32, begin->sha256))
     return false;
   begin->kind = kind;
+  uint32_t start;
+  begin->sent = stm32_update_store_payload(kind, begin->len, &start);
   /* The block verified with the image a moment ago; the stock image has none. */
   if (kind == STM32_UPDATE_APP && stm32_update_store_read(kind, 0, head, sizeof(head)) &&
       stm32_update_image_signed(head, &fields)) {
@@ -34,7 +36,7 @@ stm32_update_link_phase_t stm32_update_link_prepare(stm32_update_link_t *update,
   /* From here on the UART is the sender's: the MIIO engine sees no byte until it has finished.
    * The MCU is polling: the sender answers its next `get_down` with `down update_fw`. */
   update->boot = STM32_UPDATE_BOOT_NOT_RUN;
-  stm32_update_sender_start(&update->sender, update->begin.len, update->source, update->context,
+  stm32_update_sender_start(&update->sender, update->begin.sent, update->source, update->context,
                             now_ms);
   return STM32_UPDATE_LINK_TRANSFER;
 }
@@ -65,10 +67,11 @@ stm32_update_boot_t stm32_update_link_observe(stm32_update_link_t *update,
   if (mcu->ext == MIOT_EXT_ARMED) {
     if (update->way_back)
       return update->boot = STM32_UPDATE_BOOT_MISMATCH; /* this project's firmware still runs */
-    if (!mcu->has_image || !mcu->version[0])
+    /* The 4 Pro application reports no image (91:4), only its version. */
+    if ((!PURIFIER_VB4 && !mcu->has_image) || !mcu->version[0])
       return update->boot = STM32_UPDATE_BOOT_OBSERVED; /* its report is still being read */
     stm32_update_version_text(begin, want, sizeof want);
-    if (mcu->image_len != begin->len || mcu->image_crc32 != begin->crc32 ||
+    if ((!PURIFIER_VB4 && (mcu->image_len != begin->len || mcu->image_crc32 != begin->crc32)) ||
         (begin->has_version && strcmp(mcu->version, want)))
       return update->boot = STM32_UPDATE_BOOT_MISMATCH;
     return update->boot = STM32_UPDATE_BOOT_CONFIRMED;

@@ -40,7 +40,7 @@ static QueueHandle_t events;
  * as a static object it would take room the image's static data segment does not have
  * (docs/SIZE_BUDGET.md). */
 static uint8_t *tx_scratch;
-#if !PURIFIER_COMPANION
+#if PURIFIER_MCU_UPDATE
 /* The MCU update that has, or is about to have, the UART. The object is the caller's. */
 static stm32_update_link_t *update;
 static volatile uint8_t update_phase; /* stm32_update_link_phase_t */
@@ -88,7 +88,7 @@ static void ingest(const uint8_t *bytes, size_t n, uint64_t now) {
     miot_uart_note_tx_fail();
 }
 
-#if !PURIFIER_COMPANION
+#if PURIFIER_MCU_UPDATE
 bool stm32_update_link_start(stm32_update_link_t *request, const stm32_update_begin_t *begin) {
   bool ok;
   if (!mutex || !request || !begin)
@@ -207,7 +207,7 @@ static void service(void *unused) {
     uart_event_t event;
     size_t txlen = 0;
     lock();
-#if !PURIFIER_COMPANION
+#if PURIFIER_MCU_UPDATE
     /* The UART goes to the sender once the MCU has polled after its last identity line (a
      * restart), or after 15 s: an MCU stuck in its bootloader's window polls, one that never
      * polls gets nothing from the sender either (docs/MCU_UPDATE.md). The MIIO engine answers

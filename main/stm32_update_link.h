@@ -25,6 +25,7 @@ typedef enum {
 typedef struct {
   stm32_update_kind_t kind;
   uint32_t len, crc32;
+  uint32_t sent; /* bytes the bootloader gets: on the 4 Pro less than the file */
   uint8_t sha256[32];
   bool has_version;
   uint16_t major, minor, patch;

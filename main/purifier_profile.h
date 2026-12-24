@@ -6,6 +6,10 @@
 #error "Select one purifier profile"
 #endif
 
+#ifndef PURIFIER_VB4
+#define PURIFIER_VB4 0 /* also read in expressions */
+#endif
+
 #if PURIFIER_MEB1 || PURIFIER_MB5 || PURIFIER_VB4
 #define PURIFIER_MODERN 1
 #else
@@ -26,6 +30,12 @@
 #define PURIFIER_FILTER_TAG 1
 #else
 #define PURIFIER_FILTER_TAG 0
+#endif
+/* The products whose controller this image can update (docs/MCU_UPDATE.md). */
+#if PURIFIER_COMPANION && !PURIFIER_VB4
+#define PURIFIER_MCU_UPDATE 0
+#else
+#define PURIFIER_MCU_UPDATE 1
 #endif
 #if PURIFIER_ZA1
 #define PURIFIER_HAS_MANUAL 0

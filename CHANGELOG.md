@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4
+
+- Update the 4 Pro controller over the LAN with the methods of the 3H. The original bootloader overwrites the application in place, so the update is recorded and taken up again after a restart or a power cut. The image needs the project's signature, made with `sign-mcu-image.py sign --product vb4`.
+- Elite, 4 and Smartmi answer the MCU update methods with a clear error. Their way into the bootloader is not known or not implemented.
+- Read the filter tag, the reset cause, the country, the PM2.5 band and the countdown of the 4 and 4 Pro over MIoT, and the room areas of the 4 Pro.
+
 ## 0.9.3
 
 - Start on a partition table without an MD5 entry, as found on a 4 Pro, in the Elite, 4, 4 Pro and Smartmi applications. The 0.9.2 images of these four models restart without end on such a unit and never return to the original firmware.

@@ -35,6 +35,17 @@ def slot_image(length=0x1404, seed=3):
     return bytes(body)
 
 
+def vb4_file(seed=5):
+    """A 4 Pro transfer file: vectors, payload, sum, XOR and the outer CRC."""
+    body = bytearray(struct.pack('<II', 0x20000930, 0x080333A5))
+    body += bytes((seed + index * 13 + (index >> 9)) & 0xFF for index in range(mcu_signature.VB4_FILE - 6 - len(body)))
+    xor = 0
+    for byte in body:
+        xor ^= byte
+    body += bytes((sum(body) & 0xFF, xor))
+    return bytes(body) + struct.pack('<I', mcu_signature.crc(bytes(body)))
+
+
 def recrc(image):
     image = bytearray(image)
     struct.pack_into('<I', image, 0, mcu_signature.crc(bytes(image[8:])))
@@ -81,6 +92,29 @@ class SignatureTest(unittest.TestCase):
             out.mkdir(parents=True, exist_ok=True)
             (out / 'signed.slot.bin').write_bytes(signed)
             (out / 'point.hex').write_text(self.keys['ours'][2].hex())
+
+    def test_a_4_pro_file_is_signed_whole_and_only_for_that_product(self):
+        file = vb4_file()
+        signed = self.sign(mcu_signature.wrap_vb4(file))
+        self.assertEqual(signed[0x200:], file)
+        self.assertEqual(signed[0x00E], mcu_signature.KIND_VB4)
+        self.assertEqual(mcu_signature.verify(signed, self.keys['ours'][2]), (1, 2, 3, 4))
+        with self.assertRaisesRegex(mcu_signature.SignatureError, 'signature block'):
+            mcu_signature.verify(recrc(signed[:0x00E] + b'\x01' + signed[0x00F:]), self.keys['ours'][2])
+        for bad in (file[:-4], file[:900] + bytes([file[900] ^ 1]) + file[901:], file[:-1] + bytes([file[-1] ^ 1])):
+            with self.assertRaises(mcu_signature.SignatureError):
+                mcu_signature.wrap_vb4(bad)
+        with tempfile.TemporaryDirectory() as directory:
+            source, out = Path(directory) / 'vb4.bin', Path(directory) / 'signed.bin'
+            source.write_bytes(file)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.main(['sign', '--product', 'vb4', '--key', str(self.keys['ours'][0]),
+                                           '--version', '1.2.3+4', str(source), str(out)]), 0)
+            self.assertEqual(out.read_bytes()[0x200:], file)
+        if os.environ.get('MCU_SIGNATURE_OUT'):
+            out = Path(os.environ['MCU_SIGNATURE_OUT'])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / 'signed.vb4.bin').write_bytes(signed)
 
     def test_what_the_firmware_refuses_is_refused_here(self):
         signed = self.sign()

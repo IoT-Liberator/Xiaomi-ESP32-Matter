@@ -203,6 +203,8 @@ jobs:
           OTA_SIGNING_KEY: ${{ runner.temp }}/keys/ota.pem
           MATTER_BUILD_STAGE: ${{ runner.temp }}/purifier-stage
           CANDIDATE_ROOT: ${{ runner.temp }}/purifier-candidates
+          # The 4 Pro image has the MCU updater and the key it trusts.
+          MCU_SIGNING_PUBKEY: ${{ runner.temp }}/keys/mcu.pub.pem
         run: |
           unset GITHUB_PATH GITHUB_ENV
           python3 -B -m unittest discover -s sim/purifiers -v

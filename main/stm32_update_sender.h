@@ -10,6 +10,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "purifier_profile.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,12 +20,21 @@ extern "C" {
 /* Room the caller gives for one step's output: a block with its header and check value. */
 #define STM32_UPDATE_TX_MAX (STM32_UPDATE_BLOCK + 5u)
 
-#define STM32_UPDATE_POLL_MS 5000u    /* a poll must arrive: the window polls every 0.2 s */
+#define STM32_UPDATE_POLL_MS 5000u /* a poll must arrive: the window polls every 0.2 s */
+#if PURIFIER_VB4
+/* The 4 Pro's bootloader is offered an image as its original ESP32 firmware does it: `ok` to its
+ * `result "ready"`, up to 32 s for the first request, and 25 tries of a second for one block. */
+#define STM32_UPDATE_START_MS 35000u
+#define STM32_UPDATE_REPLY_MS 1000u
+#define STM32_UPDATE_TOTAL_MS 300000u
+#define STM32_UPDATE_RETRIES 25u
+#else
 #define STM32_UPDATE_START_MS 15000u  /* offer to first block request: three sector erases */
 #define STM32_UPDATE_REPLY_MS 3000u   /* a block or the end of transmission to its answer */
 #define STM32_UPDATE_TOTAL_MS 180000u /* the whole transfer */
-#define STM32_UPDATE_OFFERS 3u        /* the application, then the bootloader, and one spare */
 #define STM32_UPDATE_RETRIES 8u       /* of one block, and of the end of transmission */
+#endif
+#define STM32_UPDATE_OFFERS 3u /* the application, then the bootloader, and one spare */
 /* A poll sooner than this after an offer was on its way before the offer: polls queued while
  * the image was being checked, read in one go. Only a later poll answers the offer. */
 #define STM32_UPDATE_STALE_POLL_MS 100u
@@ -57,6 +68,7 @@ typedef struct {
   uint32_t length, offset, deadline, end, offered_at;
   uint8_t phase, error, offers, retries;
   bool result_seen;
+  bool checksum; /* 4 Pro: the receiver asked for an 8-bit sum instead of the CRC */
   /* The MCU's application announced itself (`model`, `mcu_version`): it has restarted. */
   bool peer_restarted;
   uint8_t line_length;    /* saturates */

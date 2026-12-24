@@ -2,6 +2,7 @@
 """Sign this project's MCU firmware, check a signature, or give the public key to the build.
 
     sign-mcu-image.py sign --key PRIVATE.pem --version 0.4.0+17 app-3h.slot.bin app-3h.signed.slot.bin
+    sign-mcu-image.py sign --product vb4 --key PRIVATE.pem --version 0.4.0+17 vb4.bin vb4.signed.bin
     sign-mcu-image.py verify --public-key PUBLIC.pem app-3h.signed.slot.bin
     sign-mcu-image.py c-source PUBLIC.pem stm32_update_key.c
     sign-mcu-image.py point PUBLIC.pem
@@ -29,6 +30,7 @@ def main(argv=None):
     one = commands.add_parser('sign', help='sign a packed slot image')
     one.add_argument('--key', type=Path, required=True, help='private P-256 key, PEM')
     one.add_argument('--version', required=True, help='MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH+BUILD')
+    one.add_argument('--product', choices=('3h', 'vb4'), default='3h', help='vb4: IMAGE is a 4 Pro transfer file')
     one.add_argument('image', type=Path)
     one.add_argument('out', type=Path)
     one = commands.add_parser('verify', help='check a signed slot image as the firmware does')
@@ -51,7 +53,10 @@ def main(argv=None):
                   f'public key:  {public} (build with MCU_SIGNING_PUBKEY={public})\n'
                   f'key id {mcu_signature.key_id(mcu_signature.public_point(public)).hex()}')
         elif args.command == 'sign':
-            signed = mcu_signature.sign(args.image.read_bytes(), args.key, mcu_signature.parse_version(args.version))
+            image = args.image.read_bytes()
+            if args.product == 'vb4':
+                image = mcu_signature.wrap_vb4(image)
+            signed = mcu_signature.sign(image, args.key, mcu_signature.parse_version(args.version))
             args.out.write_bytes(signed)
             print(f'{args.out}: {len(signed)} bytes, version {args.version}, '
                   f'key id {mcu_signature.key_id(mcu_signature.public_point(args.key, private=True)).hex()}')

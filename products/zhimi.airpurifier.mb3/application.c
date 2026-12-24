@@ -18,6 +18,9 @@
 #include "matter_lifecycle.h"
 #include "mcu_link.h"
 #include "service_manager.h"
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_VB4
+#include "stm32_update.h"
+#endif
 #include "time_sntp.h"
 #include "wifi_broker_platform.h"
 #include "xiaomi_identity.h"
@@ -179,6 +182,11 @@ bool product_start(void) {
       boot_health_fail();
     return false;
   }
+#if !defined(MIOT_HOST_TEST) && CONFIG_MCU_MIIO_EXT && PURIFIER_VB4
+  /* First of all: the bootloader may listen for only a few seconds after a power cut. */
+  if (!pending_verify)
+    stm32_update_resume();
+#endif
   /* The first step goes out as soon as the UART runs, before anything that can fail later. */
   update_start_t steps = {0};
   bool showing = pending_verify;

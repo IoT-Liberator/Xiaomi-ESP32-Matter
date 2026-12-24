@@ -282,6 +282,16 @@ int main(void) {
   miot_mb3_value_t days;
   assert(mcu_link_get(4, 4, &days) && days.number == 228);
   assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){4, 4, "1"}) == -4002);
+  /* The filter tag, the country and service 11 are read on request only. */
+  exchange("properties_changed 9 2 1650 9 8 1 9 10 -1 11 3 0 11 4 0 12 1 \"1:5:4:3:2:1:4\" "
+           "12 3 \"25\"",
+           "ok");
+  assert(mcu_link_get(12, 3, &days) && !strcmp(days.lexical, "\"25\""));
+  assert(mcu_link_get(9, 10, &days) && days.number == -1);
+  assert(mcu_link_refusal(MIOT_GET, &(miot_property_t){12, 5, ""}) == 0);
+  assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){9, 10, "40"}) == 0);
+  assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){12, 1, "\"1\""}) == -4002);
+  assert(mcu_link_refusal(MIOT_GET, &(miot_property_t){9, 12, ""}) == (PURIFIER_VB4 ? 0 : -4001));
 #endif
   miot_uart_test_rx_loss(now);
   exchange("partial line", "error"); // discard through the next CR

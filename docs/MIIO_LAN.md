@@ -250,10 +250,20 @@ loopback UDP socket.
 
 ## MCU images
 
-Only the **3H** profile includes the [STM32 updater](MCU_UPDATE.md). The
-other purifiers and MJSTG1 do not expose these methods. The 3H controller
-release stays at **0.9.1** with ESP32 0.9.2. The caller must be authenticated
-locally and serve the image itself. The Cloud cannot start this operation.
+All five purifiers answer the same methods. The transfer itself works on the
+models whose original bootloader protocol is known.
+
+| Model | MCU update |
+|---|---|
+| 3H | Yes, see [the 3H controller](MCU_UPDATE.md) |
+| 4 Pro | Yes, see [the 4 Pro controller](MCU_UPDATE.md#the-4-pro-controller) |
+| Elite | No, `-32000`. Its original application receives the image itself, over another path. |
+| 4 | No, `-32000`. The hand-over is not implemented in its controller firmware. |
+| Smartmi | No, `-32000`. The way into its bootloader is not known. |
+| MJSTG1 | No method. It keeps its original Amicro firmware. |
+
+The caller must be authenticated locally and serve the image itself. The
+Cloud cannot start this operation.
 
 `miIO.ota` accepts MCU parameters in this form.
 
