@@ -93,7 +93,7 @@ group keys per fabric. Changes to these values affect the
 | 2 | Air Quality and PM2.5 in µg/m³. The 3H also registers PM1 and PM10. | Absent |
 | 3 and 4 | Temperature in hundredths of °C and relative humidity in hundredths of a percent | Absent |
 | 5 | Electrical Sensor with estimated active power and cumulative energy for the current boot | Absent |
-| 6–12 | [3H AutoCurve](AUTO_CURVE.md) selectors and switches when enabled | Absent |
+| 6–12 | [AutoCurve](AUTO_CURVE.md) selectors and switches when enabled | Absent |
 
 Endpoint 1 also carries the manufacturer cluster `0xFFF2FC00`. Its
 [LAN access command](MIIO_LAN_TOKEN_MATTER.md) is shared by the six

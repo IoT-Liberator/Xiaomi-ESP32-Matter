@@ -42,8 +42,9 @@ endif()
 if(PURIFIER_PROFILE STREQUAL "all")
     list(APPEND APP_SRCS "purifier_select.c")
 endif()
-if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|all)$")
-    # The Auto and Sleep curve profiles (docs/AUTO_CURVE.md): only where the MCU runs the curves.
+if(CONFIG_MCU_MIIO_EXT)
+    # The Auto and Sleep curve profiles (docs/AUTO_CURVE.md), on every purifier. Whether they act is
+    # the MCU's to say: the curve capability in 91:2.
     list(APPEND APP_SRCS "autocurve_state.c" "autocurve_store.c" "autocurve_sync.c"
          "autocurve_switch.c" "autocurve_start.c" "autocurve_matter.c" "autocurve_safe.c"
          "autocurve_link.c"

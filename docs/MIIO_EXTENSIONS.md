@@ -127,7 +127,7 @@ Booleans are 0/1. An absent optional value is `-`.
 
 - `91:30` reports changes to the first 13 fields and every accepted `91:31`.
   A GET also returns the three running values.
-- `91:31` and `91:32` require an active 3H curve. Inactive peers refuse
+- `91:31` and `91:32` require the curve capability. Other peers refuse
   those writes with `-4003` and leave capability bit 2 clear.
 - `91:33` requires the current generation and at least one of power and mode.
   All five MCU applications implement this operation. Only 3H exposes its

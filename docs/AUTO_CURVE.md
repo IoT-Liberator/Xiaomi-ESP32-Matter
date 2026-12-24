@@ -1,24 +1,23 @@
-# AutoCurve on the Mi Air Purifier 3H
+# AutoCurve
 
-**ESP32 0.9.2 stores AutoCurve profiles and exposes their Matter selectors.
-The released 3H controller 0.9.1 uses six Auto steps and a fixed Sleep
-speed.** Changing a selector saves the preference. It does not activate
-continuous fan control on the released controller.
+**Every purifier image stores AutoCurve profiles and exposes their Matter
+selectors.** Whether a profile changes the fan depends on the controller. It
+publishes the curve capability, value `0x02` in `91:2`, when it can run the
+curve. Without it, changing a selector saves the preference and Auto and Sleep
+stay as the controller has them.
 
-The [MCU AutoCurve implementation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/AUTO_CURVE.md)
-uses a 60-second PM2.5 mean to calculate a continuous target. Only
-`sim-curve-forced` exercises this path with synthetic calibration points.
-The ESP32 receives the controller's capabilities over
-[MIIO service 91](MIIO_EXTENSIONS.md).
+The [MCU AutoCurve implementation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/AUTO_CURVE.md)
+uses a 60-second PM2.5 mean to calculate a continuous target. The ESP32
+receives the controller's capabilities over [MIIO service 91](MIIO_EXTENSIONS.md)
+and has no list of models for this.
 
-| Configuration | What the owner can expect |
+| Controller | What the owner can expect |
 | --- | --- |
-| 3H ESP32 with extensions and original v17 MCU | Profile selectors and local storage. Ordinary Auto and Sleep. No service 91. |
-| 3H ESP32 with extensions and project MCU 0.9.1 | Profile selectors and local storage. The MCU supports service 91, but leaves the curve capability clear. |
-| 3H simulator with forced curves | Profile synchronization, continuous response, context-driven mode changes and the controller's mean when available. |
-| 3H without extensions, or other ESP32 profiles | No AutoCurve selectors or context rules. |
+| Original firmware | Profile selectors and local storage. Ordinary Auto and Sleep. No service 91. |
+| Project firmware without the curve capability | Profile selectors and local storage. Ordinary Auto and Sleep. |
+| Project firmware with the curve capability | Profile synchronization, continuous response, context-driven mode changes and the controller's mean when available. |
 
-The extension build uses `PURIFIER_PROFILE=mb3` and `CONFIG_MCU_MIIO_EXT=y`.
+A build with `CONFIG_MCU_MIIO_EXT=n` has no AutoCurve selectors or context rules.
 [External Auto](MATTER_FEATURES.md#external-binding) is a separate ESP32
 feature that uses a bound Matter sensor.
 
@@ -172,7 +171,7 @@ negotiation and the simulator's continuous-control path.
 ## On the link
 
 The [ESP32 adapter](../main/autocurve_link.c) requires mask value `0x02`
-in `91:2` to synchronize profiles. A 3H can answer `91:30` even when this
+in `91:2` to synchronize profiles. A controller can answer `91:30` even when this
 bit is clear. The adapter only consumes curve reports in eligible sessions.
 A new MCU identity or a change in eligibility discards outstanding curve
 operations and confirmations.
@@ -228,7 +227,7 @@ still has the [UART request deadline](MIOT_PROTOCOL.md#timeouts-and-link-recover
 
 ## Information (EP2)
 
-The 3H extension build declares a PM2.5 maximum of 1,000 µg/m³ on endpoint
+The 3H image declares a PM2.5 maximum of 1,000 µg/m³ on endpoint
 2. The original controller supplies up to 600 µg/m³. An armed project MCU
 can supply up to 1,000 µg/m³. Xiaomi clients receive up to 600 µg/m³.
 

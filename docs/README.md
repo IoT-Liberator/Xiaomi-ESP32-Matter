@@ -16,7 +16,7 @@
 ## Use the appliance
 
 - [Matter capabilities](MATTER_FEATURES.md) covers standard clusters, vendor controls, model differences and implementation limits.
-- [AutoCurve](AUTO_CURVE.md) covers ESP32 profile selection with a compatible 3H controller. The [robot mapping](../robot/docs/RVC_MAPPING.md) explains cleaning, suction, battery and docking.
+- [AutoCurve](AUTO_CURVE.md) covers ESP32 profile selection with a controller that runs the curve. The [robot mapping](../robot/docs/RVC_MAPPING.md) explains cleaning, suction, battery and docking.
 - [Local and cloud interfaces](MIIO_COEXISTENCE.md) compares Matter, [miIO LAN](MIIO_LAN.md), [Xiaomi Cloud](XIAOMI_CLOUD.md) and [Xiaomi BLE](XIAOMI_BLE.md). See [Matter administration of LAN access](MIIO_LAN_TOKEN_MATTER.md) for the shared device credential.
 - [Network setup](XIAOMI_BLE_WIFI_PLAN.md), [Wi-Fi broker](WIFI_BROKER.md), [service lifecycle](SERVICE_LIFECYCLE.md) and [time synchronization](TIME_SYNC.md) explain how the services share one network.
 

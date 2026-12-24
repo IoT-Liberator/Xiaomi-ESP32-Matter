@@ -9,13 +9,13 @@
 #include "purifier_wire.h"
 #include "sdkconfig.h"
 #include "vendor_contract.h"
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+#if CONFIG_MCU_MIIO_EXT
 #include "matter_autocurve.h"
 #endif
 extern "C" {
 #include "mcu_link.h"
 #include "time_sntp.h"
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+#if CONFIG_MCU_MIIO_EXT
 #include "autocurve_link.h"
 #include "mcu_port.h"
 #endif
@@ -59,11 +59,11 @@ class AutomationAdapter final : public PurifierAutomationIO {
   bool ApplySpeed(uint8_t speed) override { return matter_bridge_speed(speed); }
   // Only the schedule's rules use it: none of it is sent after the rule's minute.
   bool ApplyPowerMode(bool on, uint8_t mode) override {
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
-    if (!PURIFIER_COMPANION)
-      return matter_autocurve::program(on, mode, minute_end_ms);
-#endif
+#if CONFIG_MCU_MIIO_EXT
+    return matter_autocurve::program(on, mode, minute_end_ms);
+#else
     return mcu_link_set_power_mode(on, mode);
+#endif
   }
 } automation_adapter;
 PurifierAutomation automation(automation_adapter);
@@ -316,8 +316,8 @@ void time_needs() {
   bool rules = false;
   for (uint32_t rule : settings.rules)
     rules = rules || (rule >> 31 && purifier_schedule_valid(rule));
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
-  rules = rules || (!PURIFIER_COMPANION && matter_autocurve::rules_active());
+#if CONFIG_MCU_MIIO_EXT
+  rules = rules || matter_autocurve::rules_active();
 #endif
   // A zone a controller wrote in this start, or one it stored before (read once): the cluster's
   // own default is a single unnamed zone at offset 0, and is not stored.
@@ -344,10 +344,9 @@ void time_needs() {
 void matter_features_update(const purifier_snapshot_t &s) {
   uint64_t now = now_ms();
   time_needs();
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
-  automation.observe(s, now,
-                     !PURIFIER_COMPANION && s.mode.valid &&
-                         matter_autocurve::context_mode(static_cast<uint8_t>(s.mode.value)));
+#if CONFIG_MCU_MIIO_EXT
+  automation.observe(
+      s, now, s.mode.valid && matter_autocurve::context_mode(static_cast<uint8_t>(s.mode.value)));
 #else
   automation.observe(s, now);
 #endif
@@ -413,9 +412,8 @@ void matter_features_update(const purifier_snapshot_t &s) {
   minute_end_ms = now + (local_valid ? 60000 - local_time.val.u64 / 1000 % 60000 : 0);
   automation.tick(now, local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0,
                   settings.rules);
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
-  if (!PURIFIER_COMPANION)
-    matter_autocurve::tick(local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0);
+#if CONFIG_MCU_MIIO_EXT
+  matter_autocurve::tick(local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0);
 #endif
   if (filter.IsConstructed())
     filter.Cluster().update(s.filter_life);
@@ -440,13 +438,13 @@ void matter_features_update(const purifier_snapshot_t &s) {
          source ? esp_matter_nullable_float(pm) : esp_matter_nullable_float(nullable<float>()));
   report(1, Vendor, vendor_contract::Attribute::ExternalAuto,
          esp_matter_bool(automation.external_enabled()));
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+#if CONFIG_MCU_MIIO_EXT
   // A context switch never overrides the external Auto (docs/AUTO_CURVE.md).
   mcu_port_lock();
   autocurve_link_external(automation.external_enabled());
   mcu_port_unlock();
   autocurve_attrs_t curve;
-  if (!PURIFIER_COMPANION && matter_autocurve::attrs(&curve)) {
+  if (matter_autocurve::attrs(&curve)) {
     using namespace vendor_contract::Attribute;
     report(1, Vendor, CurveDesired, esp_matter_uint8(curve.desired));
     report(1, Vendor, CurveApplied,

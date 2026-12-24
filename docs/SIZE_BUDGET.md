@@ -105,8 +105,8 @@ prove that runtime allocations succeed.
 * **Purifiers.** The [product fragment](../tools/product_catalog.py)
   enables MIIO extensions, Xiaomi BLE and Scenes support, allows 13
   dynamic endpoints, disables CHIP log output and omits the ESP-IDF
-  error-name lookup table. Only 3H registers the extra AutoCurve
-  endpoints. Its two switch endpoints use Scenes Management. The
+  error-name lookup table. Every purifier registers the AutoCurve
+  endpoints. The two switch endpoints use Scenes Management. The
   [cluster check](../tools/matter_clusters.py) allows Scenes in this build
   and checks that Level Control and Color Control stay out.
 * **Diagnostics.** The purifier build keeps selected error logs and the
