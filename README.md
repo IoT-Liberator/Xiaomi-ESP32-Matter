@@ -15,7 +15,7 @@ Bring five Xiaomi and Smartmi air purifiers and the Mi Robot Vacuum-Mop Essentia
 | 3H | Additional PM1 and PM10 readings with compatible sensors. [AutoCurve selectors](docs/AUTO_CURVE.md) in the extension build. | The controller determines whether profiles affect the fan. A compatible panel can show the pairing QR code. |
 | MJSTG1 | Start, pause, resume, return to dock, select route and suction, locate the robot, check faults, battery and charging | Water level, consumables, volume and Do Not Disturb are available over [miIO](robot/docs/MIOT_RPC.md). |
 
-All six applications support signed Matter updates. **New in 0.9.2**, a Matter administrator can [set up Xiaomi LAN access](docs/MIIO_LAN_TOKEN_MATTER.md) on the existing fabric. This requires an app that supports the vendor command.
+All six applications support signed Matter updates. A Matter administrator can [set up Xiaomi LAN access](docs/MIIO_LAN_TOKEN_MATTER.md) on the existing fabric. This requires an app that supports the vendor command.
 
 **[What remains to implement](docs/MATTER_FEATURES.md#what-remains-to-implement)** includes Matter filter reset on purifiers and room selection, maps and a task countdown on the robot. A controller may also omit controls the firmware already exposes. See the [endpoint list](docs/MATTER_FEATURES.md#standard-clusters) and [robot mapping](robot/docs/RVC_MAPPING.md).
 

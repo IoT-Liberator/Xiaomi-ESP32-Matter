@@ -83,6 +83,3 @@ network namespace. The synthetic flash and eFuse fixtures stay local.
   tick and depend on it. The real part has one receive register.
 - **Every scenario of `test_emu.py` starts from a fresh copy** of the ESP32's
   flash and eFuse, so their order does not matter.
-
-The scenarios were ported from Robot Framework suites on Renode, with their
-names, checks and limits. Before those were removed, both ran on the same commits.

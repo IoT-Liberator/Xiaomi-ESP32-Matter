@@ -52,4 +52,4 @@ whether the client saves a copy.
 
 ## Controller compatibility
 
-From 0.9.2, use `0xFFF2FC00` on endpoint 1. Purifier clients that targeted the old development ID `0xFFF20000` need the new ID. Purifiers keep the [legacy two-step read](LIFECYCLE_RECOVERY.md#authenticated-administration) on commands 5 and 6 with response 7. That operation reads an existing token only. It is independent of command 8. MJSTG1 exposes only the shared command 8 and response 9 in this cluster.
+Use `0xFFF2FC00` on endpoint 1. Purifiers also have the [legacy two-step read](LIFECYCLE_RECOVERY.md#authenticated-administration) on commands 5 and 6 with response 7. That operation reads an existing token only. It is independent of command 8. MJSTG1 exposes only the shared command 8 and response 9 in this cluster.

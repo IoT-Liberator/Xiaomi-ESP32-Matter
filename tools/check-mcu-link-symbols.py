@@ -5,7 +5,7 @@ Pass the model id and a linker map, or an nm listing of the final ELF.
 Every image must contain a miot_ symbol. A stock-MCU model fails if any
 symbol name starts with miot_ext_, stm32_update_ or mlink_. A rust-MCU model
 must contain a miot_ext_ symbol (the MIIO extensions, docs/MIIO_EXTENSIONS.md)
-and no mlink_ symbol: mlink is gone. stm32_update_ may appear on a rust image
+and no mlink_ symbol. stm32_update_ may appear on a rust image
 and is not required.
 """
 import argparse

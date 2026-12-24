@@ -88,7 +88,7 @@ cleanup; `UpdateCancelled()` is not required for that path. A 20-second watchdog
 finishes the intended ESP restart if the boot partition was selected but the SDK restart did
 not occur. Neither path resumes UART in the middle of an intended OTA reboot.
 
-The normal Wi-Fi/display mapping is now `unprov` without saved configuration, `offline` when
+The normal Wi-Fi/display mapping is `unprov` without saved configuration, `offline` when
 configured but disconnected, `local` when connected without a Matter fabric, and `cloud` when
 connected with a Matter fabric. `cloud` remains a legacy UI compatibility token, not a claim
 of an authenticated Xiaomi Cloud session; the experimental OTS client reports its own state. UART `version` reports the built application version.
