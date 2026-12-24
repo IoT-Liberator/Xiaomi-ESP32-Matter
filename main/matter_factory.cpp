@@ -31,8 +31,6 @@ const char *TAG = "matter_3h";
 
 /* The instance description every unit of this image shares. */
 constexpr char kVendorName[] = "Xiaomi Communications Co., Ltd.";
-constexpr char kProductName[] = MIOT_PRODUCT_NAME;
-constexpr char kHardwareVersionString[] = MIOT_HARDWARE_NAME;
 constexpr uint16_t kHardwareVersion = 1;
 
 /* One test attestation chain for all units, from constants of the image. The key is public:
@@ -139,8 +137,8 @@ extern "C" bool matter_factory_ready() {
                                        CONFIG_DEVICE_PRODUCT_ID,
                                        kHardwareVersion,
                                        kVendorName,
-                                       kProductName,
-                                       kHardwareVersionString,
+                                       MIOT_PRODUCT_NAME,
+                                       MIOT_HARDWARE_NAME,
                                        serial};
   factory_record_status_t status = factory_record_start(&instance, self_check);
   if (status != FACTORY_RECORD_READY && status != FACTORY_RECORD_CREATED) {

@@ -18,8 +18,11 @@
 #include "matter_lifecycle.h"
 #include "mcu_link.h"
 #include "service_manager.h"
-#if CONFIG_MCU_MIIO_EXT && PURIFIER_VB4
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_VB4
 #include "stm32_update.h"
+#endif
+#if PURIFIER_UNIFIED
+#include "purifier_select.h"
 #endif
 #include "time_sntp.h"
 #include "wifi_broker_platform.h"
@@ -99,6 +102,9 @@ void product_poll(void) {
 }
 
 void product_tick(unsigned tick, unsigned elapsed_seconds) {
+#if PURIFIER_UNIFIED && !defined(MIOT_HOST_TEST)
+  purifier_select_correct();
+#endif
   matter_lifecycle_service(run.matter_started);
   if (tick % 5 == 0 && !mcu_link_poll())
     ESP_LOGW("app", "Snapshot not queued (busy or link desynchronized)");
@@ -172,6 +178,9 @@ bool product_start(void) {
 #ifndef MIOT_HOST_TEST
   (void)esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_START, station_started, NULL);
 #endif
+#if PURIFIER_UNIFIED && !defined(MIOT_HOST_TEST)
+  purifier_select();
+#endif
   bool pending_verify = boot_health_pending();
   bool uart_initialized = mcu_link_init();
   if (uart_initialized)
@@ -182,9 +191,17 @@ bool product_start(void) {
       boot_health_fail();
     return false;
   }
-#if !defined(MIOT_HOST_TEST) && CONFIG_MCU_MIIO_EXT && PURIFIER_VB4
+#if PURIFIER_UNIFIED && !defined(MIOT_HOST_TEST)
+  /* Without a model there is no Matter node to build. The controller names it when it starts, and
+   * product_tick() then restarts into it. */
+  if (purifier_id == PURIFIER_ID_UNKNOWN) {
+    run.pending_verify = pending_verify;
+    return true;
+  }
+#endif
+#if !defined(MIOT_HOST_TEST) && CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_VB4
   /* First of all: the bootloader may listen for only a few seconds after a power cut. */
-  if (!pending_verify)
+  if (PURIFIER_VB4 && !pending_verify)
     stm32_update_resume();
 #endif
   /* The first step goes out as soon as the UART runs, before anything that can fail later. */

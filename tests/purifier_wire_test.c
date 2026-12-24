@@ -41,24 +41,31 @@ static void identify(void) {
   miot_uart_test_io(receive, NULL);
   assert(mcu_link_init() && mcu_link_start());
   exchange("model zhimi.airpurifier.mb3", "error");
-#if PURIFIER_MEB1
+#if PURIFIER_UNIFIED
+  /* A controller of another model is not talked to as this one, and is remembered. */
+  assert(purifier_contradicted() == PURIFIER_ID_MB3);
+#endif
+#if (TEST_ID == PURIFIER_ID_MEB1)
   exchange("echo off", "ok");
   exchange("echo on", "error");
   exchange("model zhimi.airp.meb1", "ok");
-#elif PURIFIER_MB5
+#elif (TEST_ID == PURIFIER_ID_MB5)
   exchange("model zhimi.airp.mb5", "ok");
-#elif PURIFIER_VB4
+#elif (TEST_ID == PURIFIER_ID_VB4)
   exchange("model zhimi.airp.vb4", "ok");
 #else
   exchange("model zhimi.airpurifier.za1", "ok");
 #endif
+#if PURIFIER_UNIFIED
+  assert(purifier_contradicted() == PURIFIER_ID_UNKNOWN);
+#endif
   exchange("model", MIOT_PRODUCT_MODEL);
   exchange("mcu_version 0900", "ok");
-#if PURIFIER_MEB1
+#if (TEST_ID == PURIFIER_ID_MEB1)
   exchange("ble_config set 7979 0900", "ok");
-#elif PURIFIER_MB5
+#elif (TEST_ID == PURIFIER_ID_MB5)
   exchange("ble_config set 5318 0900", "ok");
-#elif PURIFIER_VB4
+#elif (TEST_ID == PURIFIER_ID_VB4)
   exchange("ble_config set 4589 0900", "ok");
 #endif
   uint16_t ble, version;
@@ -91,11 +98,11 @@ static void identify(void) {
 
 static void core(void) {
   assert(mcu_link_poll());
-#if PURIFIER_ZA1
+#if (TEST_ID == PURIFIER_ID_ZA1)
   down("down get_properties 2 1 2 5 10 10 3 6 3 7 3 8 2 2",
        "result 2 1 0 true 2 5 0 2 10 10 0 14 3 6 0 600 3 7 0 43 3 8 0 20.5 2 2 0 0");
 #else
-#if PURIFIER_MEB1
+#if (TEST_ID == PURIFIER_ID_MEB1)
   down("down get_properties 2 1 2 4 14 1 3 4 3 1 3 7 2 2 2 5",
        "result 2 1 0 true 2 4 0 2 14 1 0 14 3 4 0 999 3 1 0 43 3 7 0 20.5 2 2 0 0 2 5 0 1");
 #else
@@ -111,10 +118,10 @@ static void polling(void) {
   core();
   core();
   assert(mcu_link_poll());
-#if PURIFIER_ZA1
+#if (TEST_ID == PURIFIER_ID_ZA1)
   down("down get_properties 7 1 6 1 10 11 5 1 16 1",
        "result 7 1 0 true 6 1 0 0 10 11 0 1100 5 1 0 true 16 1 0 1");
-#elif PURIFIER_MEB1
+#elif (TEST_ID == PURIFIER_ID_MEB1)
   down("down get_properties 8 1 13 2 9 1 6 1 15 1",
        "result 8 1 0 true 13 2 0 2 9 1 0 1100 6 1 0 true 15 1 0 1");
 #else
@@ -124,11 +131,11 @@ static void polling(void) {
   core();
   core();
   assert(mcu_link_poll());
-#if PURIFIER_ZA1
+#if (TEST_ID == PURIFIER_ID_ZA1)
   down("down get_properties 3 1 15 13", "result 3 1 0 360 15 13 0 true");
-#elif PURIFIER_MEB1
+#elif (TEST_ID == PURIFIER_ID_MEB1)
   down("down get_properties 2 6 2 7 3 8 3 9", "result 2 6 0 true 2 7 0 false 3 8 0 99 3 9 0 4");
-#elif PURIFIER_MB5
+#elif (TEST_ID == PURIFIER_ID_MB5)
   down("down get_properties 2 6 9 9 4 1 4 3 4 4",
        "result 2 6 0 true 9 9 0 1 4 1 0 79 4 3 0 1517 4 4 0 228");
 #else
@@ -145,14 +152,14 @@ static void polling(void) {
   assert(s.favorite.valid && s.favorite.value == PURIFIER_LEVELS - 1);
   assert(s.brightness.valid && s.brightness.value == 0 && s.child_lock.value == 1);
   assert(s.rpm.valid && s.rpm.value == 1100 && s.door_open == (PURIFIER_LEVELS == 12));
-#if PURIFIER_FILTER_TAG
+#if TEST_ID == PURIFIER_ID_MB5 || TEST_ID == PURIFIER_ID_VB4
   assert(s.filter_life.valid && s.filter_life.value == 79);
   assert(s.filter_hours.valid && s.filter_hours.value == 1517);
 #else
   assert(!s.filter_life.valid && !s.filter_hours.valid);
 #endif
   miot_mb3_value_t value;
-#if PURIFIER_MODERN
+#if TEST_ID <= PURIFIER_ID_VB4
   assert(mcu_link_get(13, 2, &value) && value.number == 2);
   assert(mcu_link_get(3, 4, &value) && value.number == 999);
 #else
@@ -165,7 +172,7 @@ static void product_fields(void) {
   /* Reject out-of-range values independently, retaining the previous good
    * item in a mixed report. Never reinterpret coarse or gas as PM2.5. */
   miot_mb3_value_t value;
-#if PURIFIER_ZA1
+#if (TEST_ID == PURIFIER_ID_ZA1)
   exchange("properties_changed 3 1 400 3 6 601 10 11 3001 15 13 false", "ok");
   assert(mcu_link_get(3, 1, &value) && value.number == 400);
   assert(mcu_link_get(3, 6, &value) && value.number == 600);
@@ -179,18 +186,18 @@ static void product_fields(void) {
   assert(mcu_link_get(3, 4, &value) && value.number == 1000);
   assert(mcu_link_get(2, 6, &value) && value.number == 1);
   assert(!miot_map_set(2, 6, "1"));
-#if PURIFIER_MEB1 || PURIFIER_VB4
+#if (TEST_ID == PURIFIER_ID_MEB1) || (TEST_ID == PURIFIER_ID_VB4)
   assert(mcu_link_get(3, 8, &value) && value.number == 99);
   assert(!miot_map_set(3, 8, "1"));
 #endif
-#if PURIFIER_MEB1
+#if (TEST_ID == PURIFIER_ID_MEB1)
   assert(miot_map_set(2, 7, "true"));
   down("down set_properties 2 7 true", "result 2 7 0");
 #else
   assert(!miot_map_set(2, 7, "true") && !miot_map_set(9, 9, "4"));
   assert(miot_map_set(9, 9, "2"));
   down("down set_properties 9 9 2", "result 9 9 0");
-#if PURIFIER_VB4
+#if (TEST_ID == PURIFIER_ID_VB4)
   assert(!miot_map_set(15, 1, "12") && miot_map_set(15, 1, "0"));
   down("down set_properties 15 1 0", "result 15 1 0");
   /* An ordinary 4 Pro report can contain twenty entries including the aliases. */
@@ -216,7 +223,7 @@ static void requests(void) {
   assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){2, 1, "1"}) == -4005);
   assert(mcu_link_refusal(MIOT_ACTION, &(miot_property_t){8, 1, ""}) == -4003);
   assert(mcu_link_set_brightness(2));
-#if PURIFIER_ZA1
+#if (TEST_ID == PURIFIER_ID_ZA1)
   down("down set_properties 6 1 2", "result 6 1 0");
   assert(!mcu_link_set_mode(3) && !mcu_link_set_power_mode(true, 3));
   assert(!mcu_link_request_tracked(MIOT_ACTION, &(miot_property_t){2, 1, ""}, 1));
@@ -236,9 +243,9 @@ static void requests(void) {
   exchange("event_occured 9 4", PURIFIER_LEVELS == 12 ? "ok" : "error");
 #endif
   assert(mcu_link_set_speed(PURIFIER_LEVELS));
-#if PURIFIER_MEB1
+#if (TEST_ID == PURIFIER_ID_MEB1)
   down("down set_properties 2 1 true 2 4 2 14 1 14", "result 2 1 0 2 4 0 14 1 0");
-#elif PURIFIER_ZA1
+#elif (TEST_ID == PURIFIER_ID_ZA1)
   down("down set_properties 2 1 true 2 5 2 10 10 14", "result 2 1 0 2 5 0 10 10 0");
 #else
   down("down set_properties 2 1 true 2 4 2 9 5 11", "result 2 1 0 2 4 0 9 5 0");
@@ -248,7 +255,7 @@ static void requests(void) {
 }
 
 static void fan_limits(void) {
-#if PURIFIER_MB5 || PURIFIER_VB4
+#if (TEST_ID == PURIFIER_ID_MB5) || (TEST_ID == PURIFIER_ID_VB4)
   const unsigned maximum = 12;
 #else
   const unsigned maximum = 15;
@@ -265,6 +272,10 @@ static void fan_limits(void) {
 }
 
 int main(void) {
+#if PURIFIER_UNIFIED
+  purifier_id = TEST_ID;
+#endif
+  assert(purifier_id == TEST_ID);
   fan_limits();
   identify();
   polling();
@@ -277,7 +288,7 @@ int main(void) {
   exchange(PURIFIER_MODERN ? "properties_changed 2 2 1" : "properties_changed 2 2 3", "ok");
   mcu_link_snapshot(&s);
   assert(s.temperature.valid && s.humidity.valid && !s.pm25.valid);
-#if PURIFIER_FILTER_TAG
+#if TEST_ID == PURIFIER_ID_MB5 || TEST_ID == PURIFIER_ID_VB4
   /* Humidity fault of the original firmware, then a missing filter tag. */
   exchange("properties_changed 2 2 3 4 4 228", "ok");
   mcu_link_snapshot(&s);

@@ -162,6 +162,7 @@ typedef struct {
   int8_t progress;
   char model[32];
   char mcu_version[5];
+  uint8_t model_polls; /* polls while the model is unknown (PURIFIER_UNIFIED) */
   /* `down MIIO_mcu_version_req` went out once: after a restart of the ESP32 alone the MCU does
    * not announce its version again by itself. */
   bool version_asked;

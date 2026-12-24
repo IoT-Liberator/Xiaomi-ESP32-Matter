@@ -493,6 +493,12 @@ static bool poll(miot_protocol_t *p, uint32_t now) {
   ++p->diagnostics.polls;
 #endif
   p->diagnostics.peer_starting = false;
+#if PURIFIER_UNIFIED
+  /* Nothing else is said to a controller of an unknown model. It answers with its `model` line,
+   * as after its own start; asked again at every eighth poll. */
+  if (purifier_id == PURIFIER_ID_UNKNOWN)
+    return emit(p, p->model_polls++ % 8 ? "down none" : "down MIIO_model_req");
+#endif
   if (p->desynchronized || p->active)
     return emit(p, "error");
   if (p->queue_count && !held(p, now) && (!p->sent_any || now - p->last_send_ms >= 500)) {
@@ -633,16 +639,15 @@ static bool identity_model(const char *s) {
 }
 
 static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
-#if PURIFIER_MEB1
+#ifdef PURIFIER_MODERN /* not the robot */
   /* The Elite handshake starts by requesting the non-echoing UART mode
    * which this transport already uses. */
-  if (n == 2 && !strcmp(a[0], "echo") && !strcmp(a[1], "off"))
+  if (PURIFIER_MEB1 && n == 2 && !strcmp(a[0], "echo") && !strcmp(a[1], "off"))
     return emit(p, "ok");
-#endif
-#if PURIFIER_MODERN
   /* The original Elite, 4 and 4 Pro firmware repeats this line at start until it reads ok, and
    * asks for a reboot otherwise. This application never updates the controller by itself. */
-  if (n == 2 && !strcmp(a[0], "set_mcu_auto_ota") && (!strcmp(a[1], "on") || !strcmp(a[1], "off")))
+  if (PURIFIER_MODERN && n == 2 && !strcmp(a[0], "set_mcu_auto_ota") &&
+      (!strcmp(a[1], "on") || !strcmp(a[1], "off")))
     return emit(p, "ok");
 #endif
   if (!strcmp(a[0], "get_down"))
@@ -697,7 +702,12 @@ static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
   if (!strcmp(a[0], "model")) {
     if (n == 1)
       return emit(p, p->model);
-    if (n != 2 || !identity_model(a[1]) || strcmp(a[1], MIOT_PRODUCT_MODEL))
+    if (n != 2 || !identity_model(a[1]))
+      return false;
+#if PURIFIER_UNIFIED
+    purifier_announced(purifier_id_of(a[1]));
+#endif
+    if (strcmp(a[1], MIOT_PRODUCT_MODEL))
       return false;
     strcpy(p->model, a[1]);
     p->diagnostics.peer_starting = true;

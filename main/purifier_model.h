@@ -10,7 +10,11 @@ extern "C" {
  * MaxMeasuredValue. 1000 in the image whose MCU runs this project's firmware (main/CMakeLists.txt).
  */
 #ifndef PURIFIER_PM_MAX
+#if PURIFIER_UNIFIED
+#define PURIFIER_PM_MAX (PURIFIER_ZA1 ? 600 : 1000)
+#else
 #define PURIFIER_PM_MAX 600
+#endif
 #endif
 #define PURIFIER_SCHEDULE_SLOTS 4
 /* Provisional user-approved linear model. No acoustic dB calibration is assumed. */

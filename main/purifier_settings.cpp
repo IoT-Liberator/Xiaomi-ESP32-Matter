@@ -9,16 +9,15 @@ const State &get() { return state; }
 bool init() {
   if (nvs_open("purifier", NVS_READWRITE, &storage) != ESP_OK)
     return false;
+  state.calibration = {PURIFIER_FULL_RPM, 38000, 0};
   purifier_calibration_t saved{};
   size_t size = sizeof(saved);
   if (nvs_get_blob(storage, "model", &saved, &size) == ESP_OK && size == sizeof(saved) &&
       purifier_calibration_valid(&saved)) {
-#if !PURIFIER_COMPANION
     // Older 3H versions stored the default 3000 RPM together with any other field. Use
     // the top speed, or the fan at full speed reads 72%.
-    if (saved.full_rpm == 3000)
-      saved.full_rpm = 2150;
-#endif
+    if (!PURIFIER_COMPANION && saved.full_rpm == 3000)
+      saved.full_rpm = PURIFIER_FULL_RPM;
     state.calibration = saved;
   }
   (void)nvs_get_u8(storage, "air_policy", &state.air_policy);

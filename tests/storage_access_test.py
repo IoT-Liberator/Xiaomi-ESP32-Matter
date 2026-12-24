@@ -238,7 +238,7 @@ class StorageAccessTest(unittest.TestCase):
             self.assertTrue(map_problems(mutant), number)
         # The read belongs to the migration and to no other source.
         call = 'storage_map_stock_records_read(0, data, 16);'
-        self.assertEqual(problems(call, False, check.STOCK_READER), [])
+        self.assertEqual(problems(call, False, check.STOCK_READER[0]), [])
         self.assertEqual(len(problems(call, False, 'main/app_main.c')), 1)
         self.assertEqual(len(problems(call, False, check.MCU_STORE)), 1)
 

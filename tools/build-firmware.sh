@@ -22,6 +22,7 @@ case "$profile" in
   mb3) model=zhimi.airpurifier.mb3; project=airpurifier_3h_matter ;;
   meb1|mb5|vb4) model=zhimi.airp.$profile; project=airpurifier_${profile}_${suffix} ;;
   za1) model=zhimi.airpurifier.za1; project=airpurifier_za1_${suffix} ;;
+  all) model=zhimi.airpurifier.mb3; project=airpurifier_matter ;; # the superset of the options
   *) echo "Unknown PURIFIER_PROFILE: $profile" >&2; exit 2 ;;
 esac
 if [[ -n ${MCU_MODEL:-} && $MCU_MODEL != "$model" ]]; then
@@ -100,7 +101,7 @@ cp "build/$project.bin" "build/$project.elf" "build/$project.map" "build/$projec
 cp -R build/bootloader build/partition_table "$out/"
 # The MCU key the image trusts, public, so that a bench knows which key its MCU images need.
 rm -f "$out/mcu-signing-key.pub.pem"
-if [[ $profile == mb3 || $profile == vb4 ]] && grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
+if [[ $profile == mb3 || $profile == vb4 || $profile == all ]] && grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
   cp -L mcu-signing-key.pub.pem "$out/mcu-signing-key.pub.pem"
 fi
 cp sdkconfig "$out/sdkconfig.validated"

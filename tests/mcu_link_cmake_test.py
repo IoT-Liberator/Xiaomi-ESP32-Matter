@@ -34,15 +34,16 @@ class McuLinkCmakeTest(unittest.TestCase):
         start, end = option_block(text)
         self.assertGreater(end, start)
         shared = ("miot_ext.c", "mcu_port.c")
-        mb3 = ('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE STREQUAL "mb3")')
+        mb3 = ('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|all)$")')
         mb3_start = text.index(mb3, end)
         mb3_end = text.index("endif()", mb3_start)
         self.assertGreater(mb3_end, mb3_start)
         for source in shared:
             self.assertEqual(text.count(source), 1, source)
             self.assertIn(source, text[start:end], source)
-        # The updater is in the 3H and 4 Pro images, the curves in the 3H's only.
-        update_start = text.index('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|vb4)$")', mb3_end)
+        # The updater is in the 3H and 4 Pro images, the curves in the 3H's, and
+        # the image for all five has both.
+        update_start = text.index('if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|vb4|all)$")', mb3_end)
         update_end = text.index("endif()", update_start)
         updater = ("stm32_update_store.c", "stm32_update_sender.c", "stm32_update_fetch.cpp",
                    "stm32_update_job.cpp", "stm32_update_link.c")

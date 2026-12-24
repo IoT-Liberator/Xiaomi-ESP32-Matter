@@ -426,7 +426,7 @@ static void store_to_mcu(void) {
    * either. */
   static const uint32_t places[] = {STM32_UPDATE_APP_OFFSET + 0x1000 + 0x3000,
                                     STM32_UPDATE_APP_OFFSET + 9, STM32_UPDATE_APP_OFFSET + 49, 2,
-                                    STM32_UPDATE_STOCK_OFFSET + 0x1000 + 0x40};
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 0x1000 + 0x40};
   for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); ++i) {
     flash_model[places[i]] ^= 0x04;
     assert(!stm32_update_store_offer(STM32_UPDATE_APP, false, &length, &crc, digest));

@@ -32,102 +32,128 @@ bool miot_map_power_readback_ready(void) {
 
 bool miot_map_readback_healthy(void) { return atomic_load(&core_readback_ok); }
 
+/* Which models have a property, as bits of PURIFIER_ID_. */
+#define ON(id) (1u << (id))
+#define MB3 ON(PURIFIER_ID_MB3)
+#define MEB1 ON(PURIFIER_ID_MEB1)
+#define MB5 ON(PURIFIER_ID_MB5)
+#define VB4 ON(PURIFIER_ID_VB4)
+#define ZA1 ON(PURIFIER_ID_ZA1)
+#define TAG (MB5 | VB4)
+#define MODERN (MEB1 | TAG)
 typedef struct {
-  uint16_t siid, piid;
-  miot_mb3_type_t type;
-  double min, max;
-  bool writable;
+  uint8_t siid, piid;
+  uint8_t models;
+  uint8_t type : 4, writable : 1; /* miot_mb3_type_t */
+  int32_t min, max;
 } property_spec_t;
 
-#if PURIFIER_COMPANION
-/* Match the controller's wire profile, including its aliases. Some sensors can
- * be unavailable at runtime (for example filter life on the simulated boards). */
+/* The controllers' wire profiles, including their aliases. Some sensors can be unavailable at
+ * runtime (filter life on the Elite and Smartmi). The 3H's rows are the curated core of
+ * MB3_MIOT_RESEARCH_PROFILE.json: the types Matter and the cloud report read. Its favorite 10:10
+ * is 15 while the favorite speed is not one of the list's. */
 static const property_spec_t specs[] = {
-    {PURIFIER_POWER, MB3_BOOL, 0, 1, true},
-    {PURIFIER_FAULT, MB3_INTEGER, 0, PURIFIER_MODERN && !PURIFIER_FILTER_TAG ? 2 : 4, false},
-    {PURIFIER_MODE, MB3_INTEGER, 0, PURIFIER_HAS_MANUAL ? 3 : 2, true},
-    {PURIFIER_FAVORITE, MB3_INTEGER, 0, PURIFIER_LEVELS - 1, true},
-    {PURIFIER_PM25, MB3_INTEGER, 0, PURIFIER_MODERN ? 1000 : 600, false},
-    {PURIFIER_TEMPERATURE, MB3_NUMBER, -30, 100, false},
-    {PURIFIER_HUMIDITY, MB3_INTEGER, 0, 100, false},
-    {PURIFIER_FILTER_LIFE, MB3_INTEGER, 0, 100, false},
-    {PURIFIER_FILTER_HOURS, MB3_INTEGER, 0, PURIFIER_MODERN ? 65000 : 15000, false},
-    {PURIFIER_BUZZER, MB3_BOOL, 0, 1, true},
-    {PURIFIER_BRIGHTNESS, MB3_INTEGER, 0, 2, true},
-    {PURIFIER_LOCK, MB3_BOOL, 0, 1, true},
-    {PURIFIER_RPM, MB3_INTEGER, 0, PURIFIER_MODERN ? UINT16_MAX : 3000, false},
-    {PURIFIER_UNITS, MB3_INTEGER, 1, 2, true},
-#if PURIFIER_MODERN
-    {PURIFIER_PRESET, MB3_INTEGER, 1, 3, true},
-    {2, 6, MB3_BOOL, 0, 1, true}, // Elite plasma, otherwise ionizer preference
-#else
-    {3, 1, MB3_INTEGER, 0, 500, false}, // Smartmi gas index
-    {15, 13, MB3_BOOL, 0, 1, true},     // gestures
-#endif
-#if PURIFIER_MEB1
-    {2, 7, MB3_BOOL, 0, 1, true}, // UV preference
-#endif
-#if PURIFIER_MEB1 || PURIFIER_VB4
-    {3, 8, MB3_INTEGER, 1, 100, false}, // coarse index, not PM10 mass
-    {3, 9, MB3_INTEGER, 0, 5, false},   // air-quality band
-#endif
-#if PURIFIER_MB5 || PURIFIER_VB4
-    {9, 4, MB3_INTEGER, 0, 2000, false}, // target RPM
-    {PURIFIER_DOOR, MB3_BOOL, 0, 1, false},
-    {9, 9, MB3_INTEGER, 1, 3, true},             // manual level alias
-    {4, 4, MB3_INTEGER, 0, 1000, false},         // filter days left
-    {9, 2, MB3_INTEGER, 0, 2000, false},         // favorite RPM
-    {9, 8, MB3_INTEGER, 0, 100, false},          // why the controller started
-    {9, 10, MB3_INTEGER, -1, 2147483647, true},  // country, a dialling code
-    {10, 1, MB3_INTEGER, 0, 65000, false},       // used filter hours, original firmware
-    {11, 1, MB3_INTEGER, -1, 2147483647, false}, // cleaned air, original firmware
-    {11, 2, MB3_INTEGER, -1, 2147483647, false},
-    {11, 3, MB3_INTEGER, 0, 5, false},         // band of PM2.5 alone
-    {11, 4, MB3_INTEGER, 0, 2147483647, true}, // countdown in seconds
-    {12, 1, MB3_STRING, 0, 0, false},          // filter tag: UID and pages
-    {12, 2, MB3_STRING, 0, 0, false},
-    {12, 3, MB3_STRING, 0, 0, false},
-    {12, 4, MB3_STRING, 0, 0, false},
-    {12, 5, MB3_STRING, 0, 0, false},
-#endif
-#if PURIFIER_VB4
-    {15, 1, MB3_INTEGER, 0, 11, true}, // favorite alias
-    {9, 12, MB3_STRING, 0, 0, false},  // room areas of the favorite levels
-#endif
+    {2, 1, MB3, MB3_INTEGER, false, 0, 5},
+    {2, 2, MB3, MB3_BOOL, true, 0, 1},
+    {2, 4, MB3, MB3_INTEGER, true, 1, 3},
+    {2, 5, MB3, MB3_INTEGER, true, 0, 3},
+    {3, 6, MB3, MB3_NUMBER, false, 0, 600},
+    {3, 7, MB3, MB3_INTEGER, false, 0, 100},
+    {3, 8, MB3, MB3_NUMBER, false, -40, 125},
+    {4, 3, MB3, MB3_INTEGER, false, 0, 100},
+    {4, 5, MB3, MB3_INTEGER, false, 0, 10000},
+    {5, 1, MB3, MB3_BOOL, true, 0, 1},
+    {6, 1, MB3, MB3_INTEGER, true, 0, 2},
+    {7, 1, MB3, MB3_BOOL, true, 0, 1},
+    {8, 1, MB3, MB3_STRING, false, 0, 0},
+    {10, 7, MB3, MB3_INTEGER, false, 300, 2300},
+    {10, 8, MB3, MB3_INTEGER, false, 0, 3000},
+    {10, 9, MB3, MB3_INTEGER, false, 0, 3000},
+    {10, 10, MB3, MB3_INTEGER, true, 0, 15},
+    {12, 1, MB3, MB3_INTEGER, false, 0, INT32_MAX},
+    {13, 5, MB3, MB3_STRING, false, 0, 0},
+    {13, 7, MB3, MB3_INTEGER, false, 0, 2},
+    {13, 9, MB3, MB3_INTEGER, true, 0, 65534},
+    {15, 5, MB3, MB3_BOOL, false, 0, 1},
+    {15, 6, MB3, MB3_INTEGER, false, 0, 3},
+    {15, 10, MB3, MB3_INTEGER, false, 1, 3},
+
+    {2, 1, MODERN | ZA1, MB3_BOOL, true, 0, 1},
+    {2, 2, MEB1, MB3_INTEGER, false, 0, 2},
+    {2, 2, TAG | ZA1, MB3_INTEGER, false, 0, 4},
+
+    {2, 4, MODERN, MB3_INTEGER, true, 0, 3},
+    {2, 5, MODERN, MB3_INTEGER, true, 1, 3},
+    {2, 6, MODERN, MB3_BOOL, true, 0, 1}, /* Elite plasma, otherwise ionizer preference */
+    {3, 1, MODERN, MB3_INTEGER, false, 0, 100},
+    {3, 4, MODERN, MB3_INTEGER, false, 0, 1000},
+    {3, 7, MODERN, MB3_NUMBER, false, -30, 100},
+    {4, 1, MODERN, MB3_INTEGER, false, 0, 100},
+    {4, 3, MODERN, MB3_INTEGER, false, 0, 65000},
+    {6, 1, MODERN, MB3_BOOL, true, 0, 1},
+    {8, 1, MODERN, MB3_BOOL, true, 0, 1},
+    {9, 1, MODERN, MB3_INTEGER, false, 0, UINT16_MAX},
+    {13, 2, MODERN, MB3_INTEGER, true, 0, 2},
+
+    {2, 7, MEB1, MB3_BOOL, true, 0, 1}, /* UV preference */
+    {14, 1, MEB1, MB3_INTEGER, true, 0, 14},
+    {15, 1, MEB1, MB3_INTEGER, true, 1, 2},
+    {3, 8, MEB1 | VB4, MB3_INTEGER, false, 1, 100}, /* coarse index, not PM10 mass */
+    {3, 9, MEB1 | VB4, MB3_INTEGER, false, 0, 5},   /* air-quality band */
+
+    {9, 5, TAG, MB3_INTEGER, true, 0, 11},
+    {9, 6, TAG, MB3_BOOL, false, 0, 1},
+    {14, 1, TAG, MB3_INTEGER, true, 1, 2},
+    {9, 4, TAG, MB3_INTEGER, false, 0, 2000},        /* target RPM */
+    {9, 9, TAG, MB3_INTEGER, true, 1, 3},            /* manual level alias */
+    {4, 4, TAG, MB3_INTEGER, false, 0, 1000},        /* filter days left */
+    {9, 2, TAG, MB3_INTEGER, false, 0, 2000},        /* favorite RPM */
+    {9, 8, TAG, MB3_INTEGER, false, 0, 100},         /* why the controller started */
+    {9, 10, TAG, MB3_INTEGER, true, -1, INT32_MAX},  /* country, a dialling code */
+    {10, 1, TAG, MB3_INTEGER, false, 0, 65000},      /* used filter hours, original firmware */
+    {11, 1, TAG, MB3_INTEGER, false, -1, INT32_MAX}, /* cleaned air, original firmware */
+    {11, 2, TAG, MB3_INTEGER, false, -1, INT32_MAX},
+    {11, 3, TAG, MB3_INTEGER, false, 0, 5},        /* band of PM2.5 alone */
+    {11, 4, TAG, MB3_INTEGER, true, 0, INT32_MAX}, /* countdown in seconds */
+    {12, 1, TAG, MB3_STRING, false, 0, 0},         /* filter tag: UID and pages */
+    {12, 2, TAG, MB3_STRING, false, 0, 0},
+    {12, 3, TAG, MB3_STRING, false, 0, 0},
+    {12, 4, TAG, MB3_STRING, false, 0, 0},
+    {12, 5, TAG, MB3_STRING, false, 0, 0},
+    {15, 1, VB4, MB3_INTEGER, true, 0, 11}, /* favorite alias */
+    {9, 12, VB4, MB3_STRING, false, 0, 0},  /* room areas of the favorite levels */
+
+    {2, 5, ZA1, MB3_INTEGER, true, 0, 2},
+    {3, 1, ZA1, MB3_INTEGER, false, 0, 500}, /* gas index */
+    {3, 6, ZA1, MB3_INTEGER, false, 0, 600},
+    {3, 7, ZA1, MB3_INTEGER, false, 0, 100},
+    {3, 8, ZA1, MB3_NUMBER, false, -30, 100},
+    {4, 3, ZA1, MB3_INTEGER, false, 0, 100},
+    {4, 5, ZA1, MB3_INTEGER, false, 0, 15000},
+    {5, 1, ZA1, MB3_BOOL, true, 0, 1},
+    {6, 1, ZA1, MB3_INTEGER, true, 0, 2},
+    {7, 1, ZA1, MB3_BOOL, true, 0, 1},
+    {10, 10, ZA1, MB3_INTEGER, true, 0, 14},
+    {10, 11, ZA1, MB3_INTEGER, false, 0, 3000},
+    {15, 13, ZA1, MB3_BOOL, true, 0, 1}, /* gestures */
+    {16, 1, ZA1, MB3_INTEGER, true, 1, 2},
 };
-#else
-/* Curated core of MB3_MIOT_RESEARCH_PROFILE.json: the types Matter and the cloud report read.
- * Favorite 10:10 is 15 while the favorite speed is not one of the list's. */
-static const property_spec_t specs[] = {
-    {2, 1, MB3_INTEGER, 0, 5, false},     {2, 2, MB3_BOOL, 0, 1, true},
-    {2, 4, MB3_INTEGER, 1, 3, true},      {2, 5, MB3_INTEGER, 0, 3, true},
-    {3, 6, MB3_NUMBER, 0, 600, false},    {3, 7, MB3_INTEGER, 0, 100, false},
-    {3, 8, MB3_NUMBER, -40, 125, false},  {4, 3, MB3_INTEGER, 0, 100, false},
-    {4, 5, MB3_INTEGER, 0, 10000, false}, {5, 1, MB3_BOOL, 0, 1, true},
-    {6, 1, MB3_INTEGER, 0, 2, true},      {7, 1, MB3_BOOL, 0, 1, true},
-    {8, 1, MB3_STRING, 0, 0, false},      {10, 7, MB3_INTEGER, 300, 2300, false},
-    {10, 8, MB3_INTEGER, 0, 3000, false}, {10, 9, MB3_INTEGER, 0, 3000, false},
-    {10, 10, MB3_INTEGER, 0, 15, true},   {12, 1, MB3_INTEGER, 0, 2147483647, false},
-    {13, 5, MB3_STRING, 0, 0, false},     {13, 7, MB3_INTEGER, 0, 2, false},
-    {13, 9, MB3_INTEGER, 0, 65534, true}, {15, 5, MB3_BOOL, 0, 1, false},
-    {15, 6, MB3_INTEGER, 0, 3, false},    {15, 10, MB3_INTEGER, 1, 3, false},
-};
-#endif
+static bool here(const property_spec_t *spec) { return spec->models & ON(purifier_id); }
 
 static const property_spec_t *find(uint16_t s, uint16_t i) {
   for (size_t n = 0; n < sizeof(specs) / sizeof(specs[0]); ++n)
-    if (specs[n].siid == s && specs[n].piid == i)
+    if (here(&specs[n]) && specs[n].siid == s && specs[n].piid == i)
       return &specs[n];
   return NULL;
 }
 
-#if !PURIFIER_COMPANION
-/* PM2.5 (3:6): the stock spec's range is 0-600, and so is everything the ESP32 tells Xiaomi's
- * clients (miot_map_get). This project's MCU, armed on service 91, reports up to PURIFIER_PM_MAX
- * (1000 in its image), which Matter publishes. Called with the MIIO lock held. */
+/* PM2.5 of the 3H (3:6): the stock spec's range is 0-600, and so is everything the ESP32 tells
+ * Xiaomi's clients (miot_map_get). This project's MCU, armed on service 91, reports up to
+ * PURIFIER_PM_MAX (1000 in its image), which Matter publishes. The other controllers use a fixed
+ * range before and after the service 91 probe. Called with the MIIO lock held. */
 static bool wide_pm(void) {
 #if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_EXT_HOST_TEST)
-  return miot_ext_state() == MIOT_EXT_ARMED;
+  return !PURIFIER_COMPANION && miot_ext_state() == MIOT_EXT_ARMED;
 #else
   return false;
 #endif
@@ -135,19 +161,11 @@ static bool wide_pm(void) {
 #define STOCK_PM_MAX 600
 
 static double spec_max(const property_spec_t *spec, bool wide) {
-  if (wide && spec->siid == 3 && spec->piid == 6 && PURIFIER_PM_MAX > spec->max)
+  if (!PURIFIER_COMPANION && wide && spec->siid == 3 && spec->piid == 6 &&
+      PURIFIER_PM_MAX > spec->max)
     return PURIFIER_PM_MAX;
   return spec->max;
 }
-#else
-/* The four simulated controllers use a fixed PM range before and after the
- * service 91 probe. Only the 3H changes range when armed. */
-static bool wide_pm(void) { return false; }
-static double spec_max(const property_spec_t *spec, bool wide) {
-  (void)wide;
-  return spec->max;
-}
-#endif
 
 static bool parse(const property_spec_t *spec, const char *s, double *number, bool wide) {
   if (!miot_scalar_valid(s))
@@ -179,11 +197,9 @@ static bool validate(void *context, const miot_property_t *p) {
   (void)context;
   const property_spec_t *spec = find(p->siid, p->piid);
   double v = 0;
-#if PURIFIER_COMPANION
   /* The extension module separately validates its negotiated payloads. */
-  if (!spec)
+  if (PURIFIER_COMPANION && !spec)
     return p->siid == 91;
-#endif
   return !spec || parse(spec, p->value, &v, wide_pm());
 }
 
@@ -214,21 +230,12 @@ static bool event(void *context, uint16_t siid, uint16_t eiid, const miot_proper
 #ifndef MIOT_HOST_TEST
   ESP_LOGI("miot_map", "MCU event %u:%u (%u arguments)", siid, eiid, (unsigned)count);
 #endif
-#if PURIFIER_COMPANION
-  if (count)
+  if (PURIFIER_MODERN) {
+    if (count || siid != 9 || eiid < 1 || eiid > 5 || (PURIFIER_MEB1 && (eiid == 3 || eiid == 4)))
+      return false;
+  } else if (PURIFIER_COMPANION &&
+             (count || !((siid == 8 && eiid == 1) || (siid == 9 && (eiid == 1 || eiid == 2)))))
     return false;
-#if PURIFIER_MODERN
-  if (siid != 9 || eiid < 1 || eiid > 5)
-    return false;
-#if PURIFIER_MEB1
-  if (eiid == 3 || eiid == 4)
-    return false;
-#endif
-#else
-  if (!((siid == 8 && eiid == 1) || (siid == 9 && (eiid == 1 || eiid == 2))))
-    return false;
-#endif
-#endif
   /* Events are delivered separately. No property cache or fault state is fabricated. */
   miot_map_event_sink_t sink = atomic_load(&event_sink);
   if (sink)
@@ -292,31 +299,25 @@ static void complete(void *context, const miot_request_t *request, miot_outcome_
 #endif
 }
 
-#if PURIFIER_COMPANION
+/* Always true on the 3H, which keeps the stock pass-through policy for unlisted addresses. */
 static bool validate_request(void *context, miot_operation_t op, const miot_property_t *p) {
   (void)context;
   return miot_map_refusal(op, p) == 0;
 }
-#else
-/* 10:8 and 10:9 read back the measured rpm; a write sets the target, not the measurement. */
+/* 3H: 10:8 and 10:9 read back the measured rpm; a write sets the target, not the measurement. */
 static bool set_is_value(void *context, const miot_property_t *property) {
   (void)context;
-  return !(property->siid == 10 && (property->piid == 8 || property->piid == 9));
+  return PURIFIER_COMPANION ||
+         !(property->siid == 10 && (property->piid == 8 || property->piid == 9));
 }
-
-#endif
 
 bool miot_map_init(void) {
   atomic_store(&core_readback_ok, false);
   atomic_store(&power_needs_readback, true);
   poll_phase = 0;
-  /* The 3H keeps the stock pass-through policy for unlisted addresses. */
   const miot_callbacks_t callbacks = {.validate = validate,
-#if PURIFIER_COMPANION
                                       .validate_request = validate_request,
-#else
                                       .set_is_value = set_is_value,
-#endif
                                       .event = event,
                                       .complete = complete,
                                       .session_reset = session_reset,
@@ -349,23 +350,32 @@ bool miot_map_get(uint16_t s, uint16_t i, miot_mb3_value_t *value) {
       return false;
     value->updated_ms = entry.updated_ms;
     strcpy(value->lexical, entry.property.value);
-  }
-#if !PURIFIER_COMPANION
-  else if (s == 3 && i == 6 && value->number > STOCK_PM_MAX) {
+  } else if (!PURIFIER_COMPANION && s == 3 && i == 6 && value->number > STOCK_PM_MAX) {
     value->number = STOCK_PM_MAX;
     snprintf(value->lexical, sizeof value->lexical, "%d", STOCK_PM_MAX);
   }
-#endif
   value->reference_ms = reference_ms;
   return true;
 }
 
-size_t miot_map_property_count(void) { return sizeof(specs) / sizeof(specs[0]); }
+#define SPECS (sizeof(specs) / sizeof(specs[0]))
+size_t miot_map_property_count(void) {
+  size_t count = 0;
+  for (size_t n = 0; n < SPECS; ++n)
+    count += here(&specs[n]);
+  return count;
+}
 bool miot_map_property_at(size_t index, uint16_t *siid, uint16_t *piid, miot_mb3_value_t *value) {
-  if (index >= miot_map_property_count() || !siid || !piid || !value)
+  size_t n = 0;
+  if (!siid || !piid || !value)
     return false;
-  *siid = specs[index].siid;
-  *piid = specs[index].piid;
+  for (; n < SPECS; ++n)
+    if (here(&specs[n]) && !index--)
+      break;
+  if (n == SPECS)
+    return false;
+  *siid = specs[n].siid;
+  *piid = specs[n].piid;
   return miot_map_get(*siid, *piid, value);
 }
 
@@ -391,91 +401,71 @@ bool miot_map_apply_favorite_level(uint8_t level) {
   return miot_uart_request(MIOT_SET, p, 2);
 }
 
+/* A periodic read. An address the model does not have is left out. */
+static bool read_batch(const miot_property_t *values, size_t count) {
+  miot_property_t batch[8];
+  size_t kept = 0;
+  for (size_t i = 0; i < count && kept < sizeof(batch) / sizeof(batch[0]); ++i)
+    if (values[i].siid)
+      batch[kept++] = values[i];
+  return miot_uart_request(MIOT_GET, batch, kept);
+}
+#define READ(values) read_batch(values, sizeof(values) / sizeof(values[0]))
+
 bool miot_map_poll(void) {
-  static const miot_property_t core[] = {
-      {PURIFIER_POWER, ""},  {PURIFIER_MODE, ""},     {PURIFIER_FAVORITE, ""},
-      {PURIFIER_PM25, ""},   {PURIFIER_HUMIDITY, ""}, {PURIFIER_TEMPERATURE, ""},
-      {PURIFIER_FAULT, ""},
-#if PURIFIER_HAS_MANUAL
-      {PURIFIER_PRESET, ""},
-#endif
-  };
-  static const miot_property_t extra[] = {
-#if !PURIFIER_COMPANION
-      {PURIFIER_FILTER_LIFE, ""},
-      {PURIFIER_FILTER_HOURS, ""},
-#endif
-      {PURIFIER_LOCK, ""},
-      {PURIFIER_BRIGHTNESS, ""},
-      {PURIFIER_RPM, ""},
-      {PURIFIER_BUZZER, ""},
-#if PURIFIER_COMPANION
-      {PURIFIER_UNITS, ""},
-#if PURIFIER_MB5 || PURIFIER_VB4
-      {9, 4, ""},
-      {PURIFIER_DOOR, ""},
-#endif
-#else
-      {15, 6, ""},         {PURIFIER_DOOR, ""},
-#endif
-  };
-#if PURIFIER_COMPANION
-  /* Elite and Smartmi controllers have no filter life snapshot. Preserve explicit
-   * GETs but keep their -4004 replies out of periodic status batches. */
-  static const miot_property_t product[] = {
-#if PURIFIER_ZA1
-      {3, 1, ""},
-      {15, 13, ""},
-#else
-      {2, 6, ""},
-#if PURIFIER_MEB1
-      {2, 7, ""},
-#endif
-#if PURIFIER_MEB1 || PURIFIER_VB4
-      {3, 8, ""},
-      {3, 9, ""},
-#endif
-#if PURIFIER_MB5 || PURIFIER_VB4
-      {9, 9, ""},
-#endif
-#if PURIFIER_FILTER_TAG
-      {PURIFIER_FILTER_LIFE, ""},
-      {PURIFIER_FILTER_HOURS, ""},
-      {PURIFIER_FILTER_DAYS, ""},
-#endif
-#if PURIFIER_VB4
-      {15, 1, ""},
-#endif
-#endif
-  };
-  if (poll_phase == 5) {
-    if (!miot_uart_request(MIOT_GET, product, sizeof(product) / sizeof(product[0])))
-      return false;
-    poll_phase = 0;
-    return true;
-  }
-#endif
-  bool extras = poll_phase == 2;
-#if !PURIFIER_COMPANION
-  /* The batch is full: the target speed takes the place of the reset cause every other time. */
   static bool target;
-  if (extras) {
-    miot_property_t batch[sizeof(extra) / sizeof(extra[0])];
-    memcpy(batch, extra, sizeof(extra));
-    if (target)
-      for (size_t i = 0; i < sizeof(batch) / sizeof(batch[0]); ++i)
-        if (matches(&batch[i], 15, 6))
-          batch[i] = (miot_property_t){PURIFIER_TARGET_RPM, ""};
-    if (!miot_uart_request(MIOT_GET, batch, sizeof(batch) / sizeof(batch[0])))
-      return false;
-    target = !target;
-    poll_phase = 0;
-    return true;
+  bool queued;
+  if (purifier_id == PURIFIER_ID_UNKNOWN)
+    return true; /* nothing is asked of a controller whose dialect is not known */
+  if (poll_phase == 5 && PURIFIER_COMPANION) {
+    /* Elite and Smartmi controllers have no filter life snapshot. Preserve explicit
+     * GETs but keep their -4004 replies out of periodic status batches. */
+    if (PURIFIER_ZA1) {
+      const miot_property_t product[] = {{3, 1, ""}, {15, 13, ""}};
+      queued = READ(product);
+    } else if (PURIFIER_MEB1) {
+      const miot_property_t product[] = {{2, 6, ""}, {2, 7, ""}, {3, 8, ""}, {3, 9, ""}};
+      queued = READ(product);
+    } else {
+      const uint8_t index = PURIFIER_VB4 ? 3 : 0;
+      const miot_property_t product[] = {{2, 6, ""},
+                                         {index, 8, ""},
+                                         {index, 9, ""},
+                                         {9, 9, ""},
+                                         {PURIFIER_FILTER_LIFE, ""},
+                                         {PURIFIER_FILTER_HOURS, ""},
+                                         {PURIFIER_FILTER_DAYS, ""},
+                                         {PURIFIER_VB4 ? 15 : 0, 1, ""}};
+      queued = READ(product);
+    }
+    if (queued)
+      poll_phase = 0;
+    return queued;
   }
-#endif
-  bool queued =
-      miot_uart_request(MIOT_GET, extras ? extra : core,
-                        extras ? sizeof(extra) / sizeof(extra[0]) : sizeof(core) / sizeof(core[0]));
+  if (poll_phase == 2 && !PURIFIER_COMPANION) {
+    /* The batch is full: the target speed takes the place of the reset cause every other time. */
+    const miot_property_t extra[] = {{PURIFIER_FILTER_LIFE, ""},
+                                     {PURIFIER_FILTER_HOURS, ""},
+                                     {PURIFIER_LOCK, ""},
+                                     {PURIFIER_BRIGHTNESS, ""},
+                                     {PURIFIER_RPM, ""},
+                                     {PURIFIER_BUZZER, ""},
+                                     {target ? 10 : 15, target ? 9 : 6, ""},
+                                     {PURIFIER_DOOR, ""}};
+    queued = READ(extra);
+    target ^= queued;
+  } else if (poll_phase == 2) {
+    const miot_property_t extra[] = {
+        {PURIFIER_LOCK, ""},  {PURIFIER_BRIGHTNESS, ""}, {PURIFIER_RPM, ""}, {PURIFIER_BUZZER, ""},
+        {PURIFIER_UNITS, ""}, {PURIFIER_TARGET_RPM, ""}, {PURIFIER_DOOR, ""}};
+    queued = READ(extra);
+  } else {
+    const miot_property_t core[] = {{PURIFIER_POWER, ""},    {PURIFIER_MODE, ""},
+                                    {PURIFIER_FAVORITE, ""}, {PURIFIER_PM25, ""},
+                                    {PURIFIER_HUMIDITY, ""}, {PURIFIER_TEMPERATURE, ""},
+                                    {PURIFIER_FAULT, ""},    {PURIFIER_PRESET, ""}};
+    queued = READ(core);
+  }
   if (queued)
     poll_phase = (poll_phase + 1) % (PURIFIER_COMPANION ? 6 : 3);
   return queued;
@@ -487,7 +477,8 @@ int32_t miot_map_refusal(miot_operation_t op, const miot_property_t *value) {
   if (op == MIOT_SET &&
       (!memchr(value->value, 0, sizeof(value->value)) || !miot_scalar_valid(value->value)))
     return -4005;
-#if PURIFIER_COMPANION
+  if (!PURIFIER_COMPANION)
+    return 0;
   /* Match the companion controller's error codes, including per-item errors
    * in mixed batches. Service 91 has its own validator in the controller. */
   if (op == MIOT_ACTION) {
@@ -507,6 +498,5 @@ int32_t miot_map_refusal(miot_operation_t op, const miot_property_t *value) {
     if (!parse(spec, value->value, &number, false))
       return -4005;
   }
-#endif
   return 0;
 }

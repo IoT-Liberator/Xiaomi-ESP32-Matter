@@ -96,11 +96,8 @@ uint8_t purifier_external_step(float pm25, uint8_t previous) {
   if (!isfinite(pm25) || pm25 < 0 || pm25 > PURIFIER_PM_MAX)
     return 0;
   const float limits[] = {15, 35, 55, 125, 225};
-#if PURIFIER_LEVELS == 12
-  const uint8_t steps[] = {1, 3, 5, 7, 10, 12};
-#else
-  const uint8_t steps[] = {1, 3, 6, 9, 12, 15};
-#endif
+  static const uint8_t of_12[] = {1, 3, 5, 7, 10, 12}, of_15[] = {1, 3, 6, 9, 12, 15};
+  const uint8_t *steps = PURIFIER_LEVELS == 12 ? of_12 : of_15;
   unsigned band = 0;
   while (band < 5 && pm25 > limits[band])
     ++band;
