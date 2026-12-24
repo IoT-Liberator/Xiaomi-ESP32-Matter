@@ -16,6 +16,7 @@ Provider or commission a physical device. The design and the limits are in
 | [esp_side.py](esp_side.py), [test_emu.py](test_emu.py) | The ESP32 image in esp-emu, with MIIO LAN: seven scenarios of boot, UART and update |
 | [test_paired.py](test_paired.py) | Elite, 4, 4 Pro and Smartmi with their own [controller firmware](../purifiers/README.md) |
 | [test_curve.py](test_curve.py) | [AutoCurve](../../docs/AUTO_CURVE.md) between the [image for all five purifiers](../../docs/UNIFIED_IMAGE.md) and each controller, with a restart of the controller |
+| [test_filter.py](test_filter.py) | Elite, 4, 4 Pro and Smartmi with a readable filter tag: life, used hours, reset, and the ionizer, plasma and UV outputs |
 | [test_harness.py](test_harness.py) | The harness itself, and that no scenario is missing |
 
 ## Pins
@@ -49,6 +50,7 @@ and the [diagnostic image](#diagnostic-3h-image) (`ESP_EMU`, `ESP_EMU_COSIM`,
 sim/cortexsim/run-emu.sh
 sim/cortexsim/run-paired.sh meb1 "$PWD/build-meb1"
 sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
+SCENARIO=filter sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
 ```
 
 A product whose board the pinned simulator does not have is a failure. Logs go
