@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# AutoCurve between the ESP32 image for all five purifiers and one controller (sim/cortexsim/test_curve.py).
+# The ESP32 image for all five purifiers with one controller: AutoCurve (sim/cortexsim/test_curve.py), or with
+# SCENARIO=filter the filter tag and the outputs (test_filter.py), with SCENARIO=restart a controller that hangs
+# (test_restart.py).
 #   run-curve.sh <mb3|meb1|mb5|vb4|za1> <directory of the PURIFIER_PROFILE=all build>
 # Needs what run-emu.sh needs, and the controller of the profile built with `cargo xtask build --board <profile>`.
 set -euo pipefail
@@ -19,4 +21,4 @@ if [[ $profile == mb3 ]]; then
 else
   require_boards "$profile"
 fi
-run_scenarios "${E2E_RESULTS:-$root/build/cortexsim/results-paired}/curve-$profile.log" sim.cortexsim.test_curve -k "test_$profile"
+run_scenarios "${E2E_RESULTS:-$root/build/cortexsim/results-paired}/${SCENARIO:-curve}-$profile.log" "sim.cortexsim.test_${SCENARIO:-curve}" -k "test_$profile"

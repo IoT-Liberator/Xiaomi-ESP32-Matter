@@ -19,6 +19,8 @@ ACTIVE = 4  # the field of 91:30 that says the sets are in use
 
 
 class CurvePair(Unit3H, EspSide):
+    fit = None  # what a scenario puts into the unit before its first instruction
+
     def start_pair(self, profile):
         build, work = Path(os.environ['E2E_ESP_BUILD']), Path(self.scratch.name)
         if profile == 'mb3':
@@ -27,10 +29,12 @@ class CurvePair(Unit3H, EspSide):
         else:
             vectors, link, _ = BOARDS[profile]
             image = Path(os.environ['MCU_ROOT']) / f'mcu/target/{profile}/thumbv7em-none-eabihf/release/app-purifier'
-            self.open_mcu(profile, [elf(image)], start=vectors, link_uart=link)
+            self.open_mcu(profile, [elf(image)], start=vectors, link_uart=link, after_reset='boot')
             self.mcu.eeprom_blank()
             if profile in ('mb5', 'vb4'):
                 self.mcu.eeprom_write(32, EEPROM_MARKER)
+        if self.fit:
+            self.fit(self.mcu)
         files = {key: build / name for key, name in unit.BUILD_FILES.items()}
         files['app'] = build / f"{application_name(profile, 'all')}.bin"
         flash, efuse = work / 'esp.bin', work / 'esp.efuse'

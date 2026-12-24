@@ -56,13 +56,14 @@ class Lockstep:
         self.close()
 
     # ------------------------------------------------------------------ the MCU
-    def open_mcu(self, board, image, *, start=None, link_uart=None, rx_fifo=None):
-        """Puts `image` on `board` and holds it at power-on. The clock of the pair starts here."""
+    def open_mcu(self, board, image, *, start=None, link_uart=None, rx_fifo=None, after_reset=None):
+        """Puts `image` on `board` and holds it at power-on. The clock of the pair starts here. `after_reset`:
+        'boot' for an application without its loader that has to start again after a reset of its own."""
         self.mcu = Cosim(os.environ['CORTEXSIM_COSIM'])
         boards = [known['name'] for known in self.mcu.server['boards']]
         if board not in boards:
             raise AssertionError('the pinned cortexsim-cosim has no board %r, only: %s' % (board, ', '.join(boards)))
-        opened = self.mcu.open(board, image, start=start, rx_fifo=rx_fifo)
+        opened = self.mcu.open(board, image, start=start, rx_fifo=rx_fifo, after_reset=after_reset)
         self.uart = opened['link_uart']
         assert link_uart in (None, self.uart), '%s: the ESP32 is on USART%s here, not on USART%s' % (
             board, self.uart, link_uart)
