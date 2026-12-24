@@ -58,9 +58,11 @@ typedef struct {
   bool has_faults, has_image, has_pm1, has_pm10;
   uint16_t faults; /* bit n = FaultCode n; this MCU sets 0, 1, 2, 3 and 5 only */
   uint32_t image_len, image_crc32;
-  char version[24]; /* "<major>.<minor>.<patch>+<build>", empty until read */
-  char uid[25];     /* 24 hex digits, empty until read */
-  char serial[21];  /* the particle sensor's 20 hex digits, empty while absent */
+  char version[24];   /* "<major>.<minor>.<patch>+<build>", empty until read */
+  char uid[25];       /* 24 hex digits, empty until read */
+  char sensor[4];     /* "H42", "H43" or "H44", empty until its first frame */
+  int32_t sensor_fan; /* 91:12 in the sensor's own units, -1 absent */
+  char serial[21];    /* the particle sensor's 20 hex digits, empty while absent */
   int32_t pm1, pm10;
 } miot_ext_info_t;
 

@@ -9,7 +9,7 @@
 | Function | What the firmware exposes | Requirement or limit |
 | --- | --- | --- |
 | Purifier power and fan | Standard On/Off, Fan Control with speed, percent, Step and Sleep Wind, and Mode Select | Five purifier profiles. The MCU enforces motor safety. |
-| Air and climate | Air Quality category, PM2.5 in µg/m³, temperature and relative humidity | All five. Air Quality follows the internal PM2.5 reading. |
+| Air and climate | Air Quality category, PM2.5, PM1 and PM10 in µg/m³, temperature and relative humidity | All five. PM1 and PM10 need a sensor and a controller that supply them. Air Quality follows the internal PM2.5 reading. |
 | Filter and faults | HEPA condition and warnings, Operational State and errors | All five expose the clusters. The 4 and 4 Pro read the filter tag, and report a missing one as an error. Elite and Smartmi controllers have no filter data. Faults and door contact depend on the controller. |
 | Power and energy | Active power and cumulative imported energy | Estimates from RPM. Energy restarts at zero on boot. |
 | External Auto | Standard Binding and PM2.5 client | One eligible unicast sensor, valid units and fresh reports. |
@@ -52,7 +52,7 @@ The four additional profiles run against simulated controllers. This table descr
 | --- | --- |
 | 0 | Root node, network commissioning, OTA Requestor and Time Synchronization with Time Zone. The controller supplies UTC, zone and DST tables. |
 | 1 | Air Purifier with On/Off, Fan Control, Mode Select, Identify, HEPA Filter Monitoring, Operational State, Groups, Binding and PM2.5 client. The vendor cluster also lives here. |
-| 2 | Air Quality and PM2.5. Only 3H registers PM1 and PM10. Values require a compatible sensor and MCU. The 3H extension reports an average only with an eligible AutoCurve peer. It remains null on the regular 0.9.1 MCU. |
+| 2 | Air Quality, PM2.5, PM1 and PM10. PM1 and PM10 stay null while the sensor or the MCU supplies no reading. The 3H controller supplies them with an H42 or H44 sensor. The 3H extension reports an average only with an eligible AutoCurve peer. It remains null on the regular 0.9.1 MCU. |
 | 3 and 4 | Temperature on 3, relative humidity on 4. |
 | 5 | Power Topology, Electrical Power Measurement and Electrical Energy Measurement. |
 | 6, 7, 10, 11, 12 | 3H [AutoCurve](AUTO_CURVE.md) selectors for home, sleep, away, custom gamma and custom offset. These require the extension build and are absent in safe mode. |
@@ -155,5 +155,12 @@ Cluster `0xFFF2FC00`, endpoint 1. The attribute numbers below are decimal. Sched
 | 26–35 | RO | [Transport counters, readback age and lifecycle state](LIFECYCLE_RECOVERY.md) |
 | 36–39 | RO | 3H AutoCurve desired and applied state, pending update and error |
 | 40–43 | u32 RW | 3H context rules, Manage access required |
+| 44 | string RO | Serial number of the particle sensor, 20 hexadecimal digits, empty while unknown |
+| 45 | string RO | Version of the project MCU firmware, empty with the original one |
+| 46 | string RO | Kind of the particle sensor, `H42`, `H43` or `H44`, empty while unknown |
+| 47 | nullable u16 RO | Speed of the particle sensor's own fan, in the sensor's units, H42 only |
+| 48 | nullable u16 RO | Target RPM on 3H, 4 and 4 Pro. The measured RPM is attribute 4. |
+| 49 | nullable u16 RO | Days until the filter is worn, on 4 and 4 Pro |
+| 50 | nullable bool RW | Ionizer setting on 4 and 4 Pro, plasma on Elite. Null on 3H and Smartmi, where a write is refused. |
 
 The [purifier schema](../main/vendor_contract.h) defines the numeric IDs. The robot shares the administrative command only. See [purifier registration](../main/matter_runtime.cpp), [feature handlers](../main/matter_features.cpp) and [robot registration](../robot/main/matter_rvc.cpp) for the corresponding implementations.

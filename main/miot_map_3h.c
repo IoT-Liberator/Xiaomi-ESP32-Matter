@@ -441,6 +441,7 @@ bool miot_map_poll(void) {
 #if PURIFIER_FILTER_TAG
       {PURIFIER_FILTER_LIFE, ""},
       {PURIFIER_FILTER_HOURS, ""},
+      {PURIFIER_FILTER_DAYS, ""},
 #endif
 #if PURIFIER_VB4
       {15, 1, ""},
@@ -455,6 +456,23 @@ bool miot_map_poll(void) {
   }
 #endif
   bool extras = poll_phase == 2;
+#if !PURIFIER_COMPANION
+  /* The batch is full: the target speed takes the place of the reset cause every other time. */
+  static bool target;
+  if (extras) {
+    miot_property_t batch[sizeof(extra) / sizeof(extra[0])];
+    memcpy(batch, extra, sizeof(extra));
+    if (target)
+      for (size_t i = 0; i < sizeof(batch) / sizeof(batch[0]); ++i)
+        if (matches(&batch[i], 15, 6))
+          batch[i] = (miot_property_t){PURIFIER_TARGET_RPM, ""};
+    if (!miot_uart_request(MIOT_GET, batch, sizeof(batch) / sizeof(batch[0])))
+      return false;
+    target = !target;
+    poll_phase = 0;
+    return true;
+  }
+#endif
   bool queued =
       miot_uart_request(MIOT_GET, extras ? extra : core,
                         extras ? sizeof(extra) / sizeof(extra[0]) : sizeof(core) / sizeof(core[0]));

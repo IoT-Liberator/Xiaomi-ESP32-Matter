@@ -81,6 +81,12 @@ static void identify(void) {
   miot_uart_ext_info(&info);
   assert(info.caps == 97 && !info.has_image);
   assert(strcmp(info.version, "0.9.0+00000000") == 0);
+  /* What did not fit: the sensor's fan and kind. An MCU without them says so, once a refresh. */
+  assert(!info.sensor[0] && info.sensor_fan == -1);
+  miot_uart_test_tick(now);
+  down("down get_properties 91 12 91 14", "result 91 12 -4004 91 14 0 \"H44\"");
+  miot_uart_ext_info(&info);
+  assert(!strcmp(info.sensor, "H44") && info.sensor_fan == -1);
 }
 
 static void core(void) {
@@ -123,10 +129,11 @@ static void polling(void) {
 #elif PURIFIER_MEB1
   down("down get_properties 2 6 2 7 3 8 3 9", "result 2 6 0 true 2 7 0 false 3 8 0 99 3 9 0 4");
 #elif PURIFIER_MB5
-  down("down get_properties 2 6 9 9 4 1 4 3", "result 2 6 0 true 9 9 0 1 4 1 0 79 4 3 0 1517");
+  down("down get_properties 2 6 9 9 4 1 4 3 4 4",
+       "result 2 6 0 true 9 9 0 1 4 1 0 79 4 3 0 1517 4 4 0 228");
 #else
-  down("down get_properties 2 6 3 8 3 9 9 9 4 1 4 3 15 1",
-       "result 2 6 0 true 3 8 0 99 3 9 0 4 9 9 0 1 4 1 0 79 4 3 0 1517 15 1 0 11");
+  down("down get_properties 2 6 3 8 3 9 9 9 4 1 4 3 4 4 15 1",
+       "result 2 6 0 true 3 8 0 99 3 9 0 4 9 9 0 1 4 1 0 79 4 3 0 1517 4 4 0 228 15 1 0 11");
 #endif
   purifier_snapshot_t s;
   mcu_link_snapshot(&s);

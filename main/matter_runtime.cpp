@@ -426,12 +426,21 @@ static void apply_snapshot(intptr_t) {
 #if CONFIG_MCU_MIIO_EXT
   identify_follow();
 #endif
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
+#if CONFIG_MCU_MIIO_EXT
   {
-    // PM1 and PM10 (91:10, 91:11) of the original sensor; a fault of the sensor (91:3) takes them
-    // with PM2.5.
+    // PM1 and PM10 (91:10, 91:11), where the sensor and the MCU supply them; a fault of the sensor
+    // (91:3) takes them with PM2.5.
     miot_ext_info_t info;
     miot_uart_ext_info(&info);
+    report(kPurifier, kVendor, vendor_contract::Attribute::SensorSerial,
+           esp_matter_char_str(info.serial, strlen(info.serial)));
+    report(kPurifier, kVendor, vendor_contract::Attribute::McuVersion,
+           esp_matter_char_str(info.version, strlen(info.version)));
+    report(kPurifier, kVendor, vendor_contract::Attribute::SensorType,
+           esp_matter_char_str(info.sensor, strlen(info.sensor)));
+    report(kPurifier, kVendor, vendor_contract::Attribute::SensorFan,
+           info.sensor_fan >= 0 ? esp_matter_nullable_uint16(info.sensor_fan)
+                                : esp_matter_nullable_uint16(nullable<uint16_t>()));
     report(kAir, Pm1ConcentrationMeasurement::Id,
            Pm1ConcentrationMeasurement::Attributes::MeasuredValue::Id,
            s.pm25.valid && info.has_pm1 ? esp_matter_nullable_float(static_cast<float>(info.pm1))
@@ -441,6 +450,8 @@ static void apply_snapshot(intptr_t) {
            s.pm25.valid && info.has_pm10 ? esp_matter_nullable_float(static_cast<float>(info.pm10))
                                          : esp_matter_nullable_float(nullable<float>()));
   }
+#endif
+#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   {
     float average;
     bool fresh = s.pm25.valid && matter_autocurve::pm_average(&average);
@@ -674,8 +685,7 @@ extern "C" bool matter_runtime_start() {
   auto *pm_cluster = cluster::pm25_concentration_measurement::create(ep, &pm, CLUSTER_FLAG_SERVER);
   if (!pm_cluster)
     return false;
-#if !PURIFIER_COMPANION
-  // The 3H controller with the original sensor reports PM1 and PM10.
+  // On every model: null while the sensor or the MCU supplies no reading.
   auto numeric = [&pm](auto &config) {
     config.feature_flags = pm.feature_flags;
     config.features.numeric_measurement.measured_value = nullptr;
@@ -690,7 +700,6 @@ extern "C" bool matter_runtime_start() {
   if (!cluster::pm1_concentration_measurement::create(ep, &pm1, CLUSTER_FLAG_SERVER) ||
       !cluster::pm10_concentration_measurement::create(ep, &pm10, CLUSTER_FLAG_SERVER))
     return false;
-#endif
 #if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
   // The MCU's 60 s mean (docs/AUTO_CURVE.md, "Information"); null until a fresh CurveState.
   cluster::concentration_measurement::feature::average_measurement::config_t average;

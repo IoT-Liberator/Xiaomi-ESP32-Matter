@@ -235,6 +235,15 @@ bool matter_features_step(uint8_t direction, bool wrap, bool lowest_off) {
 esp_err_t matter_features_attribute(uint32_t id, esp_matter_attr_val_t *v) {
   if (id == vendor_contract::Attribute::Buzzer && v->val.u8 > 1)
     return ESP_ERR_INVALID_ARG;
+  if (id == vendor_contract::Attribute::Ionizer) {
+#if PURIFIER_MODERN
+    return v->val.u8 > 1                                                 ? ESP_ERR_INVALID_ARG
+           : miot_map_set(PURIFIER_IONIZER, v->val.b ? "true" : "false") ? ESP_OK
+                                                                         : ESP_ERR_INVALID_STATE;
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+  }
   if (id == vendor_contract::Attribute::Buzzer)
     return mcu_link_set_buzzer(v->val.b) ? ESP_OK : ESP_ERR_INVALID_STATE;
   if (id == vendor_contract::Attribute::AirPolicy) {
@@ -366,6 +375,22 @@ void matter_features_update(const purifier_snapshot_t &s) {
   else
     report(1, Vendor, vendor_contract::Attribute::Buzzer,
            esp_matter_nullable_bool(nullable<bool>()));
+  auto fresh = [](uint16_t siid, uint16_t piid, miot_mb3_value_t *value) {
+    return siid && mcu_link_get(siid, piid, value) &&
+           value->reference_ms - value->updated_ms < 180000;
+  };
+  miot_mb3_value_t extra;
+  report(1, Vendor, vendor_contract::Attribute::TargetRPM,
+         fresh(PURIFIER_TARGET_RPM, &extra)
+             ? esp_matter_nullable_uint16(static_cast<uint16_t>(extra.number))
+             : esp_matter_nullable_uint16(nullable<uint16_t>()));
+  report(1, Vendor, vendor_contract::Attribute::FilterDays,
+         fresh(PURIFIER_FILTER_DAYS, &extra)
+             ? esp_matter_nullable_uint16(static_cast<uint16_t>(extra.number))
+             : esp_matter_nullable_uint16(nullable<uint16_t>()));
+  report(1, Vendor, vendor_contract::Attribute::Ionizer,
+         fresh(PURIFIER_IONIZER, &extra) ? esp_matter_nullable_bool(extra.number != 0)
+                                         : esp_matter_nullable_bool(nullable<bool>()));
   matter_binding_poll();
   static bool had_sntp;
   bool sntp = time_sync_sntp_valid();

@@ -74,6 +74,10 @@ static const char *next_request(uint32_t *now) {
       reply(result, *now);
       continue;
     }
+    if (!strcmp(line, "down get_properties 91 12 91 14")) { /* the sensor's fan and kind */
+      reply("result 91 12 -4004 91 14 -4004\r", *now);
+      continue;
+    }
     if (!strncmp(line, "down get_properties 91 ", 23) ||
         !strncmp(line, "down set_properties 91 ", 23))
       return line;
@@ -170,6 +174,9 @@ static int init(uint32_t now, unsigned caps) {
            "91 13 -4004\r",
            caps);
   reply(line, now);
+  now += 600;
+  CHECK(!strcmp(poll_line(now), "down get_properties 91 12 91 14"));
+  reply("result 91 12 -4004 91 14 -4004\r", now);
   clock_ms = now;
   return 0;
 }

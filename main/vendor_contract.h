@@ -48,6 +48,14 @@ inline constexpr uint32_t CurveApplied = 37;
 inline constexpr uint32_t CurvePending = 38;
 inline constexpr uint32_t CurveError = 39;
 inline constexpr uint32_t ContextRule0 = 40; /* to 43, write needs Manage */
+/* What the MCU says of itself and of its particle sensor over service 91. Empty while unknown. */
+inline constexpr uint32_t SensorSerial = 44; /* 91:13, 20 hex digits */
+inline constexpr uint32_t McuVersion = 45;   /* 91:5 */
+inline constexpr uint32_t SensorType = 46;   /* 91:14, "H42", "H43" or "H44" */
+inline constexpr uint32_t SensorFan = 47;    /* 91:12, the sensor's own units */
+inline constexpr uint32_t TargetRPM = 48;    /* null where the MCU has none */
+inline constexpr uint32_t FilterDays = 49;   /* null where the MCU has none */
+inline constexpr uint32_t Ionizer = 50;      /* plasma on Elite; null where the unit has none */
 } // namespace Attribute
 namespace Command {
 inline constexpr uint32_t Commission = 0, Restart = 1, ArmReset = 2, FactoryReset = 3,
