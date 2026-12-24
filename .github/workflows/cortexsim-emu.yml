@@ -260,6 +260,7 @@ jobs:
           # AutoCurve with each controller's own firmware (the loop above built the other four).
           for profile in mb3 meb1 mb5 vb4 za1; do
             ./sim/cortexsim/run-curve.sh "$profile" "$out"
+            SCENARIO=restart ./sim/cortexsim/run-curve.sh "$profile" "$out"
             [[ $profile == mb3 ]] || SCENARIO=filter ./sim/cortexsim/run-curve.sh "$profile" "$out"
           done
           python3 -B -m sim.purifiers.unknown --build "$out" --settings zhimi.unknown.x1 --profile vb4

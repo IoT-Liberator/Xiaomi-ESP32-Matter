@@ -29,7 +29,7 @@ class CurvePair(Unit3H, EspSide):
         else:
             vectors, link, _ = BOARDS[profile]
             image = Path(os.environ['MCU_ROOT']) / f'mcu/target/{profile}/thumbv7em-none-eabihf/release/app-purifier'
-            self.open_mcu(profile, [elf(image)], start=vectors, link_uart=link)
+            self.open_mcu(profile, [elf(image)], start=vectors, link_uart=link, after_reset='boot')
             self.mcu.eeprom_blank()
             if profile in ('mb5', 'vb4'):
                 self.mcu.eeprom_write(32, EEPROM_MARKER)

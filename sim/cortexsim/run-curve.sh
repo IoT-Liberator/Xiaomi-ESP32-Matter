@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The ESP32 image for all five purifiers with one controller: AutoCurve (sim/cortexsim/test_curve.py), or with
-# SCENARIO=filter the filter tag and the outputs (test_filter.py).
+# SCENARIO=filter the filter tag and the outputs (test_filter.py), with SCENARIO=restart a controller that hangs
+# (test_restart.py).
 #   run-curve.sh <mb3|meb1|mb5|vb4|za1> <directory of the PURIFIER_PROFILE=all build>
 # Needs what run-emu.sh needs, and the controller of the profile built with `cargo xtask build --board <profile>`.
 set -euo pipefail
