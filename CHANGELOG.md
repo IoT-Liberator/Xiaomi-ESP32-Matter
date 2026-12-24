@@ -4,6 +4,7 @@
 
 - Start on a partition table without an MD5 entry, as found on a 4 Pro, in the Elite, 4, 4 Pro and Smartmi applications. The 0.9.2 images of these four models restart without end on such a unit and never return to the original firmware.
 - Accept a saved station whose PMF capability is off, as the original 4 Pro firmware stores it. ESP-IDF always turns it on, and the readback check refused the Matter start.
+- Complete the startup of the original Elite, 4 and 4 Pro controller firmware, which waits for `ok` on `set_mcu_auto_ota on`.
 - Read the filter life and used hours of the 4 and 4 Pro periodically, accept their fault codes 3 and 4, and pass on the filter days `4:4`.
 
 ## 0.9.2

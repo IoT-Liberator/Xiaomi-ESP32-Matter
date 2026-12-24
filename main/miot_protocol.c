@@ -639,6 +639,12 @@ static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
   if (n == 2 && !strcmp(a[0], "echo") && !strcmp(a[1], "off"))
     return emit(p, "ok");
 #endif
+#if PURIFIER_MODERN
+  /* The original Elite, 4 and 4 Pro firmware repeats this line at start until it reads ok, and
+   * asks for a reboot otherwise. This application never updates the controller by itself. */
+  if (n == 2 && !strcmp(a[0], "set_mcu_auto_ota") && (!strcmp(a[1], "on") || !strcmp(a[1], "off")))
+    return emit(p, "ok");
+#endif
   if (!strcmp(a[0], "get_down"))
     return n == 1 && poll(p, now);
   if (!strcmp(a[0], "result"))

@@ -63,6 +63,8 @@ static void identify(void) {
 #endif
   uint16_t ble, version;
   miot_uart_ble_config(&ble, &version);
+  /* The original Elite, 4 and 4 Pro firmware waits for ok before it polls. */
+  exchange("set_mcu_auto_ota on", PURIFIER_MODERN ? "ok" : "error");
   assert(ble == PURIFIER_BLE_PID && version == (ble ? 900 : 0));
   down("down MIIO_net_change unprov", NULL);
   mcu_link_start_heartbeat();
