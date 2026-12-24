@@ -75,6 +75,7 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 #endif
 
 /* model, name, hardware, BLE product, RPM of the highest speed */
+// clang-format off
 #define PURIFIER_PRODUCT_MB3                                                                       \
   {"zhimi.airpurifier.mb3", "Mi Air Purifier 3H", "MB3 prototype", 0, 2150}
 #define PURIFIER_PRODUCT_MEB1                                                                      \
@@ -85,6 +86,7 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
   {"zhimi.airp.vb4", "Xiaomi Purifier 4 Pro", PURIFIER_BOARD_NAME("VB4"), 4589, 1650}
 #define PURIFIER_PRODUCT_ZA1                                                                       \
   {"zhimi.airpurifier.za1", "Smartmi Air Purifier", PURIFIER_BOARD_NAME("ZA1"), 0, 2150}
+// clang-format on
 typedef struct {
   const char *model, *name, *hardware;
   uint16_t ble_pid, full_rpm;
