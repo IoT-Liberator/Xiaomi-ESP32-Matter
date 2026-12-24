@@ -355,6 +355,18 @@ bool boot_health_may_return(void) { return health.pending && !health.alone; }
 
 bool boot_health_kept(void) { return health.pending && health.staying && !health.select_failed; }
 
+bool boot_health_from_stock(void) {
+#if RVC_SIGNED_ROLLBACK
+  return false;
+#else
+  char project[32];
+  const esp_partition_t *slot = previous_slot();
+  return health.pending && health.record.boots <= 1 && slot &&
+         esp_partition_read(slot, BOOT_IMAGE_PROJECT_OFFSET, project, sizeof(project)) == ESP_OK &&
+         strncmp(project, "airpurifier_", 12); /* every purifier image of this project */
+#endif
+}
+
 boot_health_wait_t boot_health_tick(const boot_health_evidence_t *evidence, unsigned seconds) {
   boot_health_wait_t now = boot_health_core_tick(&health, evidence, seconds);
   missing = (uint8_t)now;

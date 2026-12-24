@@ -133,3 +133,23 @@ bool stock_records_parse(stock_records_read_t read, void *context, uint32_t size
     wipe(out, sizeof(*out));
   return ok;
 }
+
+bool stock_records_forget(stock_records_read_t read, stock_records_retire_t retire, void *context,
+                          uint32_t size, const char *wanted) {
+  uint8_t header[HEADER];
+  char name[CHUNK];
+  for (uint32_t offset = 0; size - offset >= HEADER;) {
+    if (!read(context, offset, header, HEADER))
+      return false;
+    size_t length = header[8] | header[9] << 8, name_size = header[12];
+    if (header[0] != 0x55 || header[1] != 0xAA || !name_size || name_size > sizeof(name) ||
+        name_size > size - offset - HEADER || length > size - offset - HEADER - name_size)
+      return true; /* the end of the log */
+    if (!read(context, offset + HEADER, name, name_size))
+      return false;
+    if (header[2] == LIVE && named(name, name_size, wanted) && retire(offset) != 0)
+      return false;
+    offset += HEADER + (uint32_t)(name_size + length);
+  }
+  return true;
+}

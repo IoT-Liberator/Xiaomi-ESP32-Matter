@@ -23,6 +23,9 @@ bool boot_health_may_return(void);
 /* The running image is on trial, a way back was looked for and not taken: it keeps running, and
  * is confirmed if it ever shows what a trial asks for. */
 bool boot_health_kept(void);
+/* The first start of an image that the manufacturer's application installed: that application ran
+ * since this project's last did. */
+bool boot_health_from_stock(void);
 /* Once a second of the main loop while the image is on trial, with what the start has shown:
  * confirms the image, or at a deadline restarts or gives the unit back. Returns what is missing;
  * at a deadline it returns only when the image is kept. */

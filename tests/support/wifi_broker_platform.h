@@ -264,6 +264,10 @@ inline int nvs_get_blob(nvs_handle_t, const char *key, void *out, size_t *size) 
   auto found = fixture::xiaomi.find(key);
   if (found == fixture::xiaomi.end())
     return ESP_ERR_NVS_NOT_FOUND;
+  if (!out) { // As ESP-IDF: the length alone.
+    *size = found->second.size();
+    return 0;
+  }
   if (*size < found->second.size())
     return 3;
   memcpy(out, found->second.data(), found->second.size());

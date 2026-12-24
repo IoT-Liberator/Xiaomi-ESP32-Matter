@@ -176,10 +176,50 @@ static void damaged(void) {
   fail_at = -1;
 }
 
+static int retire_fails, retired;
+static int retire(uint32_t offset) {
+  if (retire_fails)
+    return -1;
+  assert(flash[offset] == 0x55 && flash[offset + 2] == 0xFF);
+  flash[offset + 2] = 0xFE;
+  ++retired;
+  return 0;
+}
+/* Deleting a value as the stock firmware does. */
+static void forgotten(void) {
+  bound_unit();
+  text("ot_config.uid", "77", 0xFF); /* a power cut between the new record and the old one's flag */
+  text("ot_config.uid", "88", 0xFE);
+  text("ot_config.uid2", "99", 0xFF);
+  uint8_t before[sizeof(flash)];
+  memcpy(before, flash, sizeof(flash));
+  assert(parse().account == 77);
+  retire_fails = 1;
+  assert(!stock_records_forget(read_flash, retire, NULL, sizeof(flash), "ot_config.uid"));
+  assert(!memcmp(before, flash, sizeof(flash)));
+  retire_fails = 0;
+  assert(stock_records_forget(read_flash, retire, NULL, sizeof(flash), "ot_config.uid"));
+  assert(retired == 2);
+  unsigned changed = 0;
+  for (size_t i = 0; i < sizeof(flash); ++i)
+    changed += before[i] != flash[i];
+  stock_records_t r = parse();
+  assert(changed == 2 && !r.account && r.token_present && r.model && !r.skipped);
+  /* Again, and on an empty log: nothing to do. A failed read is not "nothing left". */
+  assert(stock_records_forget(read_flash, retire, NULL, sizeof(flash), "ot_config.uid"));
+  assert(retired == 2);
+  reads = 0, fail_at = 3;
+  assert(!stock_records_forget(read_flash, retire, NULL, sizeof(flash), "ot_config.uid"));
+  fail_at = -1;
+  erase();
+  assert(stock_records_forget(read_flash, retire, NULL, sizeof(flash), "ot_config.uid"));
+}
+
 int main(void) {
   bound_unit();
   unbound_and_restored();
   damaged();
+  forgotten();
   puts("stock records: last live record per name, CRC, form and bounds checks pass");
   return 0;
 }

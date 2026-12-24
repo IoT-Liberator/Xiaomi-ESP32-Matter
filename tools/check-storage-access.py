@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep every partition access of the firmware inside the storage map, and `minvs` unwritten.
+"""Keep every partition access of the firmware inside the storage map, and `minvs` as it was.
 
 The storage map (main/storage_map.c) is the only source that may name a partition, look
 one up or initialise NVS on one. Everything else asks the map for a label. No source at all may
@@ -8,12 +8,13 @@ layout declares never-written (`minvs`) may only appear in the map as a read-onl
 that no function call receives; the map reads it, through a lookup of its own, for the one
 migration that may call that read.
 
-Three exceptions are spelled out call by call (EXCEPTIONS below) and nothing else passes:
+Four exceptions are spelled out call by call (EXCEPTIONS below) and nothing else passes:
 the map registers the unallocated range between `coredump` and `minvs` as a partition and
 erases exactly that range before its first use, with offset and size that this tool recomputes
 from the partition table; the map writes and erases the MCU image partition (`mimcu`), which it
 finds through its own table entry, and only the MCU image store may call those functions of the
-map; and the boot health check rewrites one sector of `otadata` to select the other application
+map; the map clears the one bit that makes a record of `minvs` live, for the account that its
+owner let go; and the boot health check rewrites one sector of `otadata` to select the other application
 slot.
 
 Updates of the application slots go through the esp_ota_* API with the slot that
@@ -63,6 +64,7 @@ STORE_ONLY = ('storage_map_mcu_images_read', 'storage_map_mcu_images_write', 'st
 # and the model's name, in the image that has to find it.
 STOCK_READER = ('main/wifi_broker_platform.cpp', 'main/purifier_select.c')
 STOCK_ONLY = ('storage_map_stock_records_read',)
+STOCK_WRITER = 'main/wifi_broker_platform.cpp'
 # NVS calls whose first argument is a partition label: it must come from the map.
 LABELLED = ('nvs_open_from_partition', 'nvs_get_stats', 'nvs_entry_find')
 LABEL_SOURCE = 'storage_map_nvs_label('
@@ -96,7 +98,9 @@ EXCEPTIONS = {
             r'\(esp_partition_subtype_t\)\1\.subtype,&' + REGISTERED),),
         'esp_partition_erase_range': (re.compile(REGISTERED + ',0,' + RANGE_BYTES),
                                       re.compile(MCU_PARTITION + ',offset,size')),
-        'esp_partition_write': (re.compile(MCU_PARTITION + ',offset,data,size'),),
+        # One bit of the stock settings: the record of a value its owner let go.
+        'esp_partition_write': (re.compile(MCU_PARTITION + ',offset,data,size'),
+                                re.compile(r'stock_partition,offset\+2,&retired,1')),
     },
     # Selecting the other application slot (docs/BOOT_HEALTH.md): one sector of `otadata`, found
     # by type and subtype, erased and written with the planned entry.
@@ -234,6 +238,8 @@ def findings(text, is_map, labels, protected, relative=None, expected_range=None
             for name in STORE_ONLY:
                 for offset, _ in _calls(code, name):
                     report(offset, f'{name}() belongs to the MCU image store ({MCU_STORE})')
+        if relative != STOCK_WRITER and re.search(r'\bstorage_map_stock_record_retire\b', code):
+            report(0, f'storage_map_stock_record_retire() belongs to the account in {STOCK_WRITER}')
         if relative not in STOCK_READER:
             for name in STOCK_ONLY:
                 for offset, _ in _calls(code, name):

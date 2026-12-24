@@ -78,6 +78,8 @@ extern "C" bool rvc_schedule_wifi_restart(void) {
 }
 #endif
 extern "C" bool boot_health_may_return(void) { return fixture::ota_pending; }
+static bool from_stock;
+extern "C" bool boot_health_from_stock(void) { return from_stock; }
 extern "C" bool matter_storage_room_for_commit(void) { return fixture::storage_room; }
 extern "C" bool matter_storage_read(matter_store_state_t *state, size_t *available) {
   state->fabrics = fixture::fabrics;
@@ -1644,6 +1646,7 @@ void XiaomiFailures() {
 }
 // A stock unit's `minvs`, as the stock firmware writes it; every value is made up.
 extern "C" const uint8_t *stub_minvs;
+extern "C" uint8_t *stub_minvs_writable;
 std::vector<uint8_t> minvs;
 void stock(const char *name, const std::string &value, uint8_t flags = 0xFF) {
   size_t n = strlen(name);
@@ -1785,6 +1788,145 @@ void StockMigration() {
        "another model, no minvs or a provisioned record leave it; the stock soft-AP mode is "
        "left for a station");
 }
+#if !(defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1)
+/* An account missing from the journal while the original settings have one. */
+void StockAccount() {
+  std::vector<uint8_t> image;
+  const auto original = [&](const char *uid, const char *token = Token, const char *region = "de") {
+    minvs.clear();
+    stock("ot_config.psm_model", MIOT_PRODUCT_MODEL);
+    stock("ot_config.uid", "5", 0xFE);
+    stock("ot_config.psm_token", token);
+    if (uid)
+      stock("ot_config.uid", uid);
+    stock("ot_config.gmt_offset", "7200");
+    stock("ot_config.country_domain", region);
+    stock("network.ssid", "stock-net");
+    stock("network.password", "stock-password");
+    image = minvs;
+    image.resize(STOCK_RECORDS_BYTES, 0xFF);
+  };
+  const auto start = [&](bool installed_by_stock = false) {
+    const auto journal = fixture::record;
+    const auto record = fixture::xiaomi;
+    const auto region = fixture::region;
+    reset("", false);
+    fixture::record = journal;
+    fixture::record_present = true;
+    fixture::xiaomi = record;
+    fixture::region = region;
+    fixture::factory = true;
+    stub_minvs = stub_minvs_writable = image.data();
+    from_stock = installed_by_stock;
+    assert(threeh_wifi_boot() == 0 && driver.Init(&status) == 0);
+    emit(WIFI_EVENT_STA_START);
+    from_stock = false;
+  };
+  const auto account = [] { return broker.CommittedState()->enrollment.account_uid; };
+  const auto token = [] { return broker.CommittedState()->enrollment.lan_token; };
+  const auto original_account = [&] {
+    stock_records_t r;
+    assert(stock_records_parse(
+        [](void *c, uint32_t at, void *out, size_t n) {
+          memcpy(out, static_cast<uint8_t *>(c) + at, n);
+          return true;
+        },
+        image.data(), STOCK_RECORDS_BYTES, MIOT_PRODUCT_MODEL, &r));
+    assert(r.model && r.token_present && r.ssid_size == 9 && !r.skipped);
+    return r.account;
+  };
+  XiaomiEnrollment::Snapshot snapshot;
+
+  // The unit that lost it: unbound by an older version, which left the original settings alone.
+  original("1234567890");
+  stock_boot();
+  emit(WIFI_EVENT_STA_START);
+  assert(account() == 1234567890);
+  assert(broker.ForgetAccount() == Result::Ok);
+  start();
+  assert(account() == 1234567890 && xiaomi_enrollment().Read(snapshot) &&
+         snapshot.data.account_uid == 1234567890 && snapshot.data.cloud_enabled &&
+         snapshot.data.gmt_offset_seconds == 7200 && snapshot.data.cloud_region[0] == 'd');
+  assert(broker.CommittedState()->wifi.ssid_size == 9 && staged.wifi.ssid_size == 9);
+
+  // A LAN token of another origin, such as Matter, is kept, and does not stand in the way.
+  original("1234567890", "ffeeddccbbaa99887766554433221100");
+  assert(broker.ForgetAccount() == Result::Ok);
+  start();
+  assert(account() == 1234567890 && token()[0] == 0x00 && token()[1] == 0x11);
+
+  // Unbound now: gone from both, with one bit of the original settings changed.
+  const auto before = image;
+  stub_minvs = stub_minvs_writable = image.data();
+  assert(wifi_broker_forget_account() && !account() && !original_account());
+  unsigned changed = 0;
+  for (size_t at = 0; at < image.size(); ++at)
+    if (image[at] != before[at]) {
+      assert(before[at] == 0xFF && image[at] == 0xFE);
+      ++changed;
+    }
+  assert(changed == 1);
+  start();
+  start(true);
+  assert(!account());
+  // Its owner binds it again under the original firmware.
+  original("42");
+  start(true);
+  assert(account() == 42);
+
+  // The original settings cannot be written: still bound, and the Cloud hears so.
+  stub_minvs_writable = nullptr;
+  assert(!wifi_broker_forget_account() && account() == 42);
+  // No such partition: nothing there to bind it again.
+  stub_minvs = nullptr;
+  assert(wifi_broker_forget_account() && !account());
+
+  // A factory reset: the account goes from both, the original token and network stay there.
+  original("42");
+  start();
+  assert(account() == 42);
+  threeh_wifi_factory_reset();
+  assert(!original_account());
+  start(true);
+  assert(!account() && token()[1] != 0x11);
+  // One by an older version left it there: not taken back, until the original firmware ran.
+  original("42");
+  start();
+  assert(!account());
+  start(true);
+  assert(account() == 42);
+
+  // An account of this firmware's own is never replaced.
+  assert(wifi_broker_set_account(77, "de", 0) == WIFI_BROKER_ACCOUNT_SET);
+  start(true);
+  assert(account() == 77);
+  // None there, none left there, or a region this image does not serve.
+  assert(broker.ForgetAccount() == Result::Ok);
+  for (const char *uid : {"", static_cast<const char *>(nullptr)}) {
+    original(uid);
+    start(true);
+    assert(!account());
+  }
+  original("42", Token, "zz");
+  start(true);
+  assert(!account());
+
+  // A unit without any token, set up with Matter alone and bound later under the original firmware.
+  stub_minvs = stub_minvs_writable = nullptr;
+  reset("saved", false);
+  fixture::factory = false;
+  fixture::xiaomi.clear();
+  assert(threeh_wifi_boot() == 0 && driver.Init(&status) == 0);
+  emit(WIFI_EVENT_STA_START);
+  assert(!broker.CommittedState()->enrollment.lan_token_present);
+  original("42");
+  start(true);
+  assert(account() == 42 && token()[1] == 0x11 && fixture::xiaomi["lan_token"][1] == 0x11);
+  stub_minvs = stub_minvs_writable = nullptr;
+  puts("Stock account: taken when missing, whatever the token; gone from both after an unbind or a "
+       "factory reset");
+}
+#endif
 void BenchStationMigration() {
   // Synthetic B6/J1 KVS layout. The board saves two fixed-size byte arrays.
   constexpr auto key = "rvc-sta-v1";
@@ -1905,6 +2047,9 @@ int main() {
   LastFabricLocalToken();
 #endif
   StockMigration();
+#if !(defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1)
+  StockAccount();
+#endif
   BenchStationMigration();
   XiaomiSetup();
 #ifdef RVC_SOFTAP_OWNER

@@ -1,7 +1,7 @@
 #pragma once
 /* The stock firmware's settings in `minvs`, read for the migration to this firmware
  * (docs/STORAGE_MAP.md, "What `minvs` holds"). Pure parsing: the caller reads the
- * flash. Nothing here writes. */
+ * flash, and retires a record. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -37,6 +37,13 @@ typedef struct {
  * failed; `out` is then wiped. */
 bool stock_records_parse(stock_records_read_t read, void *context, uint32_t size, const char *model,
                          stock_records_t *out);
+
+/* Deletes a value as the stock firmware does: the flag byte of its live records goes from 0xFF to
+ * 0xFE, one bit each, and nothing else changes. `retire` does that for the record at `offset`.
+ * True when no live record of that name is left. */
+typedef int (*stock_records_retire_t)(uint32_t offset);
+bool stock_records_forget(stock_records_read_t read, stock_records_retire_t retire, void *context,
+                          uint32_t size, const char *name);
 
 /* The raw CRC-32 of the log: reflected, polynomial 0xEDB88320, no initial or final inversion. */
 uint32_t stock_records_crc(uint32_t crc, const uint8_t *data, size_t size);
