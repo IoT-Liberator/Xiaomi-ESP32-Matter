@@ -48,8 +48,8 @@ typedef struct {
   int32_t min, max;
 } property_spec_t;
 
-/* The controllers' wire profiles, including their aliases. Some sensors can be unavailable at
- * runtime (filter life on the Elite and Smartmi). The 3H's rows are the curated core of
+/* The controllers' wire profiles, including their aliases. Some values can be unavailable at
+ * runtime (filter life without a readable tag). The 3H's rows are the curated core of
  * MB3_MIOT_RESEARCH_PROFILE.json: the types Matter and the cloud report read. Its favorite 10:10
  * is 15 while the favorite speed is not one of the list's. */
 static const property_spec_t specs[] = {
@@ -104,24 +104,24 @@ static const property_spec_t specs[] = {
     {9, 5, TAG, MB3_INTEGER, true, 0, 11},
     {9, 6, TAG, MB3_BOOL, false, 0, 1},
     {14, 1, TAG, MB3_INTEGER, true, 1, 2},
-    {9, 4, TAG, MB3_INTEGER, false, 0, 2000},        /* target RPM */
-    {9, 9, TAG, MB3_INTEGER, true, 1, 3},            /* manual level alias */
-    {4, 4, TAG, MB3_INTEGER, false, 0, 1000},        /* filter days left */
-    {9, 2, TAG, MB3_INTEGER, false, 0, 2000},        /* favorite RPM */
-    {9, 8, TAG, MB3_INTEGER, false, 0, 100},         /* why the controller started */
-    {9, 10, TAG, MB3_INTEGER, true, -1, INT32_MAX},  /* country, a dialling code */
-    {10, 1, TAG, MB3_INTEGER, false, 0, 65000},      /* used filter hours, original firmware */
-    {11, 1, TAG, MB3_INTEGER, false, -1, INT32_MAX}, /* cleaned air, original firmware */
+    {9, 4, TAG, MB3_INTEGER, false, 0, 2000},         /* target RPM */
+    {9, 9, TAG, MB3_INTEGER, true, 1, 3},             /* manual level alias */
+    {4, 4, TAG, MB3_INTEGER, false, 0, 1000},         /* filter days left */
+    {9, 2, TAG, MB3_INTEGER, true, 0, 2300},          /* favorite RPM, also one off the list */
+    {9, 8, TAG | MEB1, MB3_INTEGER, false, 0, 100},   /* why the controller started */
+    {9, 10, TAG, MB3_INTEGER, true, -1, INT32_MAX},   /* country, a dialling code */
+    {10, 1, TAG | MEB1, MB3_INTEGER, true, 0, 65000}, /* used filter hours; Elite: write only */
+    {11, 1, TAG, MB3_INTEGER, false, -1, INT32_MAX},  /* cleaned air in m3 */
     {11, 2, TAG, MB3_INTEGER, false, -1, INT32_MAX},
-    {11, 3, TAG, MB3_INTEGER, false, 0, 5},        /* band of PM2.5 alone */
-    {11, 4, TAG, MB3_INTEGER, true, 0, INT32_MAX}, /* countdown in seconds */
-    {12, 1, TAG, MB3_STRING, false, 0, 0},         /* filter tag: UID and pages */
+    {11, 3, TAG, MB3_INTEGER, false, 0, 5},               /* band of PM2.5 alone */
+    {11, 4, TAG | MEB1, MB3_INTEGER, true, 0, INT32_MAX}, /* countdown in seconds */
+    {12, 1, MODERN, MB3_STRING, false, 0, 0},             /* filter tag: UID and pages */
     {12, 2, TAG, MB3_STRING, false, 0, 0},
-    {12, 3, TAG, MB3_STRING, false, 0, 0},
+    {12, 3, MODERN, MB3_STRING, false, 0, 0},
     {12, 4, TAG, MB3_STRING, false, 0, 0},
     {12, 5, TAG, MB3_STRING, false, 0, 0},
-    {15, 1, VB4, MB3_INTEGER, true, 0, 11}, /* favorite alias */
-    {9, 12, VB4, MB3_STRING, false, 0, 0},  /* room areas of the favorite levels */
+    {15, 1, VB4, MB3_INTEGER, true, 0, 11},       /* favorite alias */
+    {9, 12, VB4 | MEB1, MB3_STRING, false, 0, 0}, /* room areas of the favorite levels */
 
     {2, 5, ZA1, MB3_INTEGER, true, 0, 2},
     {3, 1, ZA1, MB3_INTEGER, false, 0, 500}, /* gas index */
@@ -137,6 +137,19 @@ static const property_spec_t specs[] = {
     {10, 11, ZA1, MB3_INTEGER, false, 0, 3000},
     {15, 13, ZA1, MB3_BOOL, true, 0, 1}, /* gestures */
     {16, 1, ZA1, MB3_INTEGER, true, 1, 2},
+    {9, 1, ZA1, MB3_INTEGER, false, 0, 65000},       /* hours a filter lasts */
+    {9, 2, ZA1, MB3_INTEGER, true, 0, 65000},        /* used filter hours */
+    {12, 1, ZA1, MB3_INTEGER, false, -1, INT32_MAX}, /* seconds switched on */
+    {13, 1, ZA1, MB3_INTEGER, false, -1, INT32_MAX}, /* cleaned air in m3 */
+    {13, 2, ZA1, MB3_INTEGER, false, -1, INT32_MAX}, /* mean of the PM2.5 samples */
+    {13, 4, ZA1, MB3_STRING, false, 0, 0},           /* band limits of PM2.5 */
+    {13, 8, ZA1, MB3_INTEGER, false, 0, 5},
+    {14, 1, ZA1, MB3_STRING, false, 0, 0}, /* filter tag: UID and pages */
+    {14, 2, ZA1, MB3_STRING, false, 0, 0},
+    {14, 3, ZA1, MB3_STRING, false, 0, 0},
+    {14, 4, ZA1, MB3_STRING, false, 0, 0},
+    {14, 5, ZA1, MB3_STRING, false, 0, 0},
+    {15, 6, ZA1, MB3_INTEGER, false, 0, 100}, /* why the controller started */
 };
 static bool here(const property_spec_t *spec) { return spec->models & ON(purifier_id); }
 
@@ -418,13 +431,17 @@ bool miot_map_poll(void) {
   if (purifier_id == PURIFIER_ID_UNKNOWN)
     return true; /* nothing is asked of a controller whose dialect is not known */
   if (poll_phase == 5 && PURIFIER_COMPANION) {
-    /* Elite and Smartmi controllers have no filter life snapshot. Preserve explicit
-     * GETs but keep their -4004 replies out of periodic status batches. */
     if (PURIFIER_ZA1) {
-      const miot_property_t product[] = {{3, 1, ""}, {15, 13, ""}};
+      const miot_property_t product[] = {
+          {3, 1, ""}, {15, 13, ""}, {PURIFIER_FILTER_LIFE, ""}, {PURIFIER_FILTER_HOURS, ""}};
       queued = READ(product);
     } else if (PURIFIER_MEB1) {
-      const miot_property_t product[] = {{2, 6, ""}, {2, 7, ""}, {3, 8, ""}, {3, 9, ""}};
+      const miot_property_t product[] = {{2, 6, ""},
+                                         {2, 7, ""},
+                                         {3, 8, ""},
+                                         {3, 9, ""},
+                                         {PURIFIER_FILTER_LIFE, ""},
+                                         {PURIFIER_FILTER_HOURS, ""}};
       queued = READ(product);
     } else {
       const uint8_t index = PURIFIER_VB4 ? 3 : 0;
@@ -483,6 +500,8 @@ int32_t miot_map_refusal(miot_operation_t op, const miot_property_t *value) {
    * in mixed batches. Service 91 has its own validator in the controller. */
   if (op == MIOT_ACTION) {
     if (PURIFIER_MODERN && (matches(value, 2, 1) || matches(value, 9, 1) || matches(value, 9, 2)))
+      return 0;
+    if (PURIFIER_FILTER_TAG && matches(value, 4, 1)) /* filter use back to 0 */
       return 0;
     return -4003;
   }

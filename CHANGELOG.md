@@ -6,6 +6,8 @@
 - Publish the particle sensor (serial, kind and fan), the MCU version, the target RPM, the filter days and the ionizer setting in the vendor cluster, attributes 44 to 50.
 - AutoCurve on every purifier: endpoints 6 to 12, vendor attributes 36 to 43 and the 60 s PM2.5 average. The profiles act when the controller publishes the curve capability.
 - Build one image for all five purifiers with `PURIFIER_PROFILE=all`. It finds its model at the start, see [One image for five purifiers](docs/UNIFIED_IMAGE.md).
+- Pass on the filter reset (action `4:1`) of the 4 and 4 Pro, and the used filter hours, statistics and filter tag of the Elite and Smartmi. Read the filter life of these two periodically, for controllers that supply it.
+- Accept a factory reset at the panel right after a pairing request. It was refused for 30 seconds, while the controller had already restored its own defaults.
 - Take the Xiaomi account from the original settings whenever the purifier has none, whatever LAN token it has. A return from the original firmware no longer leaves it offline in Xiaomi Home.
 - Delete the account from the original settings too when it is removed in Xiaomi Home or by a factory reset.
 

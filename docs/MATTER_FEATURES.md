@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Purifier power and fan | Standard On/Off, Fan Control with speed, percent, Step and Sleep Wind, and Mode Select | Five purifier profiles. The MCU enforces motor safety. |
 | Air and climate | Air Quality category, PM2.5, PM1 and PM10 in µg/m³, temperature and relative humidity | All five. PM1 and PM10 need a sensor and a controller that supply them. Air Quality follows the internal PM2.5 reading. |
-| Filter and faults | HEPA condition and warnings, Operational State and errors | All five expose the clusters. The 4 and 4 Pro read the filter tag, and report a missing one as an error. Elite and Smartmi controllers have no filter data. Faults and door contact depend on the controller. |
+| Filter and faults | HEPA condition and warnings, Operational State and errors | All five expose the clusters. The 4 and 4 Pro read the filter tag, and report a missing one as an error. On Elite and Smartmi the filter data needs the project controller and a readable tag. Faults and door contact depend on the controller. |
 | Power and energy | Active power and cumulative imported energy | Estimates from RPM. Energy restarts at zero on boot. |
 | External Auto | Standard Binding and PM2.5 client | One eligible unicast sensor, valid units and fresh reports. |
 | Child lock, display and buzzer | Read and write through the purifier vendor cluster | A generic fan tile may not display these controls. |

@@ -29,7 +29,8 @@ For commissioning use the appliance’s own QR code or manual code. A compatible
 - `factory`: remains unsupported. In stock firmware this means manufacturing-network setup,
   not ordinary factory reset. `update_me` also remains unsupported without qualified MCU-update
   semantics. Extra arguments are rejected instead of silently interpreted.
-- Duplicate lifecycle admission is suppressed for 30 seconds. Failure to send the UART ACK
+- Duplicate lifecycle admission is suppressed for 30 seconds. A pairing
+  request does not hold back a factory reset. Failure to send the UART ACK
   cancels the reserved action. An ACK indicates admission; the later SDK action may fail.
 
 The purifier responds to a valid `restore` independently of uptime and Cloud connection. The button property and button event with ID `8:1` do not initiate a reset.
