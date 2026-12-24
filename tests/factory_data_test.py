@@ -202,13 +202,12 @@ class InstanceTest(unittest.TestCase):
         glue = code('matter_factory.cpp')
         text = lambda name: re.search(rf'constexpr char {name}\[\] = "([^"]*)";', glue).group(1)  # noqa: E731
         self.assertEqual(text('kVendorName'), 'Xiaomi Communications Co., Ltd.')
-        self.assertIn('kProductName[] = MIOT_PRODUCT_NAME;', glue)
-        self.assertIn('kHardwareVersionString[] = MIOT_HARDWARE_NAME;', glue)
-        profile = code('miot_product.h')
-        for product, board in (('Mi Air Purifier 3H', 'MB3 prototype'),
-                               ('Mi Robot Vacuum-Mop Essential', 'MJSTG1')):
-            self.assertIn(f'#define MIOT_PRODUCT_NAME "{product}"', profile)
-            self.assertIn(f'#define MIOT_HARDWARE_NAME "{board}"', profile)
+        self.assertIn('MIOT_PRODUCT_NAME,', glue)
+        self.assertIn('MIOT_HARDWARE_NAME,', glue)
+        self.assertIn('"Mi Air Purifier 3H", "MB3 prototype"', code('purifier_profile.h'))
+        robot = code('miot_product.h')
+        self.assertIn('#define MIOT_PRODUCT_NAME "Mi Robot Vacuum-Mop Essential"', robot)
+        self.assertIn('#define MIOT_HARDWARE_NAME "MJSTG1"', robot)
         self.assertEqual(re.search(r'kHardwareVersion = (\d+);', glue).group(1), '1')
         # Vendor and product id are the image's own configuration, as in the common attestation.
         self.assertRegex(glue, r'factory_instance_t instance = \{CONFIG_DEVICE_VENDOR_ID,\s*CONFIG_DEVICE_PRODUCT_ID,')

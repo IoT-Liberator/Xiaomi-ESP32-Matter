@@ -32,12 +32,15 @@ MODELS = {
     "vb4": "zhimi.airp.vb4",
     "za1": "zhimi.airpurifier.za1",
 }
+# One image for the five models (docs/UNIFIED_IMAGE.md).
+UNIFIED = ("zhimi.airpurifier.mb3", *MODELS.values())
 
 
 def verify(profile, build, key):
     version, number = repository_version()
-    model = MODELS[profile]
-    project = f"airpurifier_{profile}_matter"
+    unified = profile == "all"
+    models = UNIFIED if unified else (MODELS[profile],)
+    project = "airpurifier_matter" if unified else f"airpurifier_{profile}_matter"
     app = build / f"{project}.bin"
     ota = build / f"{project}-ota.bin"
     signed = app.read_bytes()
@@ -53,9 +56,9 @@ def verify(profile, build, key):
             raise ValueError(f"Missing firmware configuration: {setting}")
     if "CONFIG_PARTITION_TABLE_MD5=y\n" in config:
         raise ValueError("The application would refuse a partition table without an MD5 entry")
-    if model.encode() + b"\0" not in signed:
+    if any(model.encode() + b"\0" not in signed for model in models):
         raise ValueError("Missing selected model identity")
-    if (profile.upper() + " candidate").encode() + b"\0" not in signed:
+    if not unified and (profile.upper() + " candidate").encode() + b"\0" not in signed:
         raise ValueError("Missing candidate hardware identity")
     table = parse_binary((build / "partition_table/partition-table.bin").read_bytes())
     if table != STOCK_TABLE or table != parse_csv((REPO / LAYOUT.table).read_text()):
@@ -85,7 +88,7 @@ def verify(profile, build, key):
     sizes = parse_size_summary((build / "size.txt").read_text())
     return {
         **identity,
-        "model": model,
+        "model": ", ".join(models),
         "project": project,
         "profile": profile,
         "partition_table": LAYOUT.table,
@@ -105,7 +108,7 @@ def verify(profile, build, key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=MODELS, required=True)
+    parser.add_argument("--profile", choices=(*MODELS, "all"), required=True)
     parser.add_argument("--build", type=Path, required=True)
     parser.add_argument("--key", type=Path, required=True)
     args = parser.parse_args()

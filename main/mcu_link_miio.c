@@ -23,8 +23,8 @@
 /* A power or mode command of the user ends a context switch or a start of the curve that has not
  * been sent (docs/AUTO_CURVE.md). */
 static bool intent(bool queued) {
-#if !PURIFIER_COMPANION
-  if (queued) {
+#if PURIFIER_WITH_MB3
+  if (queued && !PURIFIER_COMPANION) {
     mcu_port_lock();
     autocurve_link_intent();
     mcu_port_unlock();
@@ -38,10 +38,9 @@ bool mcu_link_init(void) { return miot_map_init(); }
 bool mcu_link_start(void) { return miot_uart_start(); }
 #endif
 void mcu_link_start_heartbeat(void) {
-#if !PURIFIER_COMPANION
   /* The 13:9 keep-alive is only defined by the v17 dialect. */
-  miot_uart_start_heartbeat();
-#endif
+  if (!PURIFIER_COMPANION)
+    miot_uart_start_heartbeat();
 }
 void mcu_link_maintenance_blocked(bool blocked) { miot_uart_maintenance_blocked(blocked); }
 bool mcu_link_desynchronized(void) { return miot_uart_desynchronized(); }
@@ -57,11 +56,11 @@ bool mcu_link_set_favorite_level(uint8_t level) {
 }
 bool mcu_link_set_child_lock(bool on) { return miot_map_set(PURIFIER_LOCK, on ? "true" : "false"); }
 bool mcu_link_set_brightness(uint8_t level) {
-#if PURIFIER_MODERN
-  if (level > 2)
-    return false;
-  level = 2 - level;
-#endif
+  if (PURIFIER_MODERN) {
+    if (level > 2)
+      return false;
+    level = 2 - level;
+  }
   char value[8];
   snprintf(value, sizeof value, "%u", level);
   return miot_map_set(PURIFIER_BRIGHTNESS, value);
@@ -173,19 +172,16 @@ void mcu_link_snapshot(purifier_snapshot_t *out) {
   out->filter_hours = sample(&entries[9], out->reference_ms);
   out->child_lock = sample(&entries[10], out->reference_ms);
   out->brightness = sample(&entries[11], out->reference_ms);
-#if PURIFIER_MODERN
   /* The Matter bridge counts down from Bright. RPC reads retain the raw code. */
-  if (out->brightness.valid)
+  if (PURIFIER_MODERN && out->brightness.valid)
     out->brightness.value = 2 - out->brightness.value;
-#endif
   out->fault = sample(&entries[12], out->reference_ms);
   {
     /* Only declare an open door from a fresh reading of a supported contact. */
     purifier_sample_t door = sample(&entries[13], out->reference_ms);
     out->door_open = door.valid && door.value != 0;
   }
-  if (out->fault.valid) {
-#if PURIFIER_COMPANION
+  if (out->fault.valid && PURIFIER_COMPANION) {
     if (out->fault.value == (PURIFIER_MODERN ? 1 : 3))
       out->pm25.valid = false;
     /* The original 4 and 4 Pro firmware reports humidity as 3. One sensor supplies both. */
@@ -194,14 +190,13 @@ void mcu_link_snapshot(purifier_snapshot_t *out) {
       out->temperature.valid = false;
       out->humidity.valid = false;
     }
-#else
+  } else if (out->fault.valid) {
     if (out->fault.value == 3)
       out->pm25.valid = false;
     if (out->fault.value == 4)
       out->humidity.valid = false;
     if (out->fault.value == 5)
       out->temperature.valid = false;
-#endif
   }
 #if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_EXT_HOST_TEST)
   {

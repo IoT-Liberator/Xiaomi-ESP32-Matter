@@ -259,7 +259,7 @@ def main():
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--profile", required=True, choices=PRODUCTS)
     parser.add_argument(
-        "--variant", choices=("sim", "candidate"), default=os.getenv("PURIFIER_VARIANT", "sim")
+        "--variant", choices=("sim", "candidate", "all"), default=os.getenv("PURIFIER_VARIANT", "sim")
     )
     parser.add_argument(
         "--packaged", action="store_true", help="Stage both OTA payloads on synthetic flash"

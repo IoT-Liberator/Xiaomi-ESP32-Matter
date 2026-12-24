@@ -116,13 +116,16 @@ typedef struct {
 _Static_assert(sizeof(label_t) == 8 && sizeof(header_t) == 52, "on-flash layout");
 #define HEADER_SEALED offsetof(header_t, commit)
 
-_Static_assert(
-    STM32_UPDATE_APP_OFFSET == SECTOR &&
-        STM32_UPDATE_STOCK_OFFSET == STM32_UPDATE_APP_OFFSET + SECTOR + STM32_UPDATE_IMAGE_MAX &&
-        STM32_UPDATE_EEPROM_OFFSET == STM32_UPDATE_STOCK_OFFSET + SECTOR + STM32_UPDATE_IMAGE_MAX &&
-        STM32_UPDATE_STORE_END == STM32_UPDATE_EEPROM_OFFSET + SECTOR + STM32_UPDATE_EEPROM_BYTES &&
-        STM32_UPDATE_STORE_END + SECTOR <= STORAGE_MCU_IMAGES_BYTES,
-    "slots follow one another inside the partition");
+/* Slots follow one another inside the partition. */
+#define FITS(model)                                                                                \
+  (STM32_UPDATE_##model##_STOCK_OFFSET ==                                                          \
+       STM32_UPDATE_APP_OFFSET + SECTOR + STM32_UPDATE_##model##_IMAGE_MAX &&                      \
+   STM32_UPDATE_##model##_EEPROM_OFFSET ==                                                         \
+       STM32_UPDATE_##model##_STOCK_OFFSET + SECTOR + STM32_UPDATE_##model##_IMAGE_MAX &&          \
+   STM32_UPDATE_##model##_STORE_END ==                                                             \
+       STM32_UPDATE_##model##_EEPROM_OFFSET + SECTOR + STM32_UPDATE_EEPROM_BYTES &&                \
+   STM32_UPDATE_##model##_STORE_END + SECTOR <= STORAGE_MCU_IMAGES_BYTES)
+_Static_assert(STM32_UPDATE_APP_OFFSET == SECTOR && FITS(3H) && FITS(4PRO), "store layout");
 
 typedef struct {
   uint32_t header, minimum, maximum;
@@ -154,29 +157,25 @@ static uint32_t word(const uint8_t *bytes) {
   return bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
-#if PURIFIER_VB4
+/* 4 Pro */
 #define APP_BYTES (0x200u + STM32_UPDATE_RAW_BYTES)
-_Static_assert(APP_BYTES <= STM32_UPDATE_IMAGE_MAX, "a signed 4 Pro image fits its slot");
-static bool vectors_ok(const uint8_t *vectors) {
+_Static_assert(APP_BYTES <= STM32_UPDATE_4PRO_IMAGE_MAX, "a signed 4 Pro image fits its slot");
+static bool vectors_ok(const uint8_t *vectors, uint32_t ram_end, uint32_t first, uint32_t end) {
   uint32_t stack = word(vectors), reset = word(vectors + 4);
-  return !(stack & 3u) && stack > 0x20000000u && stack <= 0x2000C000u && (reset & 1u) &&
-         reset >= 0x08008008u && reset < 0x08008000u + STM32_UPDATE_RAW_CODE;
+  return !(stack & 3u) && stack > 0x20000000u && stack <= ram_end && (reset & 1u) &&
+         reset >= first && reset < end;
 }
 bool stm32_update_image_head(const uint8_t *head, uint32_t length) {
-  if (length == STM32_UPDATE_RAW_BYTES)
-    return vectors_ok(head);
-  return length == APP_BYTES && word(head + 4) == length && word(head) != 0 &&
-         vectors_ok(head + 0x200);
-}
-#else
-bool stm32_update_image_head(const uint8_t *head, uint32_t length) {
-  uint32_t stack = word(head + 0x200), reset = word(head + 0x204);
+  if (PURIFIER_VB4 && length == STM32_UPDATE_RAW_BYTES)
+    return vectors_ok(head, 0x2000C000u, 0x08008008u, 0x08008000u + STM32_UPDATE_RAW_CODE);
+  if (word(head + 4) != length || word(head) == 0)
+    return false;
+  if (PURIFIER_VB4)
+    return length == APP_BYTES &&
+           vectors_ok(head + 0x200, 0x2000C000u, 0x08008008u, 0x08008000u + STM32_UPDATE_RAW_CODE);
   return length >= STM32_UPDATE_IMAGE_MIN && length <= STM32_UPDATE_IMAGE_MAX &&
-         word(head + 4) == length && word(head) != 0 && !(stack & 3u) && stack > 0x20000000u &&
-         stack <= 0x20040000u && (reset & 1u) && reset >= 0x0800C208u &&
-         reset < 0x0800C000u + length;
+         vectors_ok(head + 0x200, 0x20040000u, 0x0800C208u, 0x0800C000u + length);
 }
-#endif
 
 #define SIGNED_MAGIC 0x4749534Du /* "MSIG" */
 #define SIGNED_FORMAT 1u
@@ -222,15 +221,12 @@ bool stm32_update_store_admit(stm32_update_kind_t kind, const uint8_t *head, uin
     return length == STM32_UPDATE_EEPROM_BYTES;
   if (kind != STM32_UPDATE_APP && kind != STM32_UPDATE_STOCK)
     return false;
-#if PURIFIER_VB4
-  if ((kind == STM32_UPDATE_APP) != (length == APP_BYTES))
+  if (PURIFIER_VB4 && (kind == STM32_UPDATE_APP) != (length == APP_BYTES))
     return false;
-#endif
   return stm32_update_image_head(head, length) &&
          (kind != STM32_UPDATE_APP || signed_by_us(head, length));
 }
 
-#if PURIFIER_VB4
 /* The checks inside a 4 Pro transfer file, over its bytes as they pass. */
 typedef struct {
   uint32_t at, crc, named;
@@ -253,7 +249,6 @@ static bool envelope_ok(const envelope_t *e) {
   return e->at == STM32_UPDATE_RAW_BYTES && e->sum == e->checks[0] && e->xor == e->checks[1] &&
          e->crc == e->named;
 }
-#endif
 
 static bool labelled(void) {
   label_t label;
@@ -272,18 +267,15 @@ static bool scan(stm32_update_kind_t kind, const slot_t *slot, uint32_t length,
   const bool app = kind == STM32_UPDATE_APP;
   bool ok = sha_begin(&sha), signed_ok = !app;
   bool payload_ok = app && sha_begin(&payload);
-#if PURIFIER_VB4
   envelope_t envelope = {0};
-#endif
   for (uint32_t offset = 0; ok && offset < length;) {
     size_t part = length - offset < sizeof(block) ? length - offset : sizeof(block);
     ok = storage_map_mcu_images_read(slot->header + SECTOR + offset, block, part) == 0 &&
          sha_add(&sha, block, part);
     if (ok && slot->image) {
-#if PURIFIER_VB4
       size_t skip = app && !offset ? VECTORS : 0;
-      envelope_add(&envelope, block + skip, part - skip);
-#endif
+      if (PURIFIER_VB4)
+        envelope_add(&envelope, block + skip, part - skip);
       if (!offset) {
         /* The first block is whole: the shortest image is longer than it. */
         ok = stm32_update_store_admit(kind, block, length);
@@ -303,13 +295,11 @@ static bool scan(stm32_update_kind_t kind, const slot_t *slot, uint32_t length,
   if (app)
     signed_ok =
         sha_end(&payload, payload_ok && ok, payload_digest) && !memcmp(payload_digest, named, 32);
-#if PURIFIER_VB4
-  /* The original image has no header: its own checks stand in for the slot CRC. */
-  if (slot->image && !envelope_ok(&envelope))
+  /* The original 4 Pro image has no header: its own checks stand in for the slot CRC. */
+  if (PURIFIER_VB4 && slot->image && !envelope_ok(&envelope))
     ok = false;
-  if (!app)
+  if (PURIFIER_VB4 && !app)
     crc = expected;
-#endif
   return sha_end(&sha, ok, digest) && (!slot->image || crc == expected) && signed_ok;
 }
 
@@ -410,15 +400,8 @@ bool stm32_update_store_offer(stm32_update_kind_t kind, bool without_backup, uin
 }
 
 uint32_t stm32_update_store_payload(stm32_update_kind_t kind, uint32_t length, uint32_t *offset) {
-#if PURIFIER_VB4
-  (void)length;
-  *offset = kind == STM32_UPDATE_APP ? VECTORS : 0;
-  return STM32_UPDATE_RAW_SENT;
-#else
-  (void)kind;
-  *offset = 0;
-  return length;
-#endif
+  *offset = PURIFIER_VB4 && kind == STM32_UPDATE_APP ? VECTORS : 0;
+  return PURIFIER_VB4 ? STM32_UPDATE_RAW_SENT : length;
 }
 
 bool stm32_update_store_source(void *context, uint32_t offset, uint8_t *data, size_t size) {
@@ -428,7 +411,7 @@ bool stm32_update_store_source(void *context, uint32_t offset, uint8_t *data, si
   return stm32_update_store_read(kind, start + offset, data, size);
 }
 
-#if PURIFIER_VB4
+#if PURIFIER_WITH_VB4
 #define PENDING_MAGIC 0x5055434Du /* "MCUP" */
 typedef struct {
   uint32_t magic, kind;

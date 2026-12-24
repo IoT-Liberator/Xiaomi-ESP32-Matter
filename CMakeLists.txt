@@ -22,9 +22,12 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 set(PURIFIER_PROFILE "mb3" CACHE STRING "Purifier controller profile")
 set(PURIFIER_VARIANT "sim" CACHE STRING "Additional models: sim or candidate")
 set_property(CACHE PURIFIER_VARIANT PROPERTY STRINGS sim candidate)
-set_property(CACHE PURIFIER_PROFILE PROPERTY STRINGS mb3 meb1 mb5 vb4 za1)
+set_property(CACHE PURIFIER_PROFILE PROPERTY STRINGS mb3 meb1 mb5 vb4 za1 all)
 if(PURIFIER_PROFILE STREQUAL "mb3")
     project(airpurifier_3h_matter)
+elseif(PURIFIER_PROFILE STREQUAL "all")
+    # One image for the five models, which finds the model at the start (docs/UNIFIED_IMAGE.md).
+    project(airpurifier_matter)
 elseif(PURIFIER_PROFILE MATCHES "^(meb1|mb5|vb4|za1)$")
     # The signed ESP application descriptor is the model boundary for OTA.
     if(PURIFIER_VARIANT STREQUAL "candidate")

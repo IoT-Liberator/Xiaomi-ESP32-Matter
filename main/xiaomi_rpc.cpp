@@ -12,7 +12,7 @@
 #include "sdkconfig.h"
 #endif
 // MCU images exist only for a product whose MCU runs this project's firmware.
-#if PURIFIER_MCU_UPDATE && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
+#if PURIFIER_WITH_MCU_UPDATE && (defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST))
 #define MCU_IMAGES 1
 #include "stm32_update.h"
 #endif
@@ -411,6 +411,11 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
     }
     return result(info);
   }
+  // The same methods on every purifier: on some the way into the bootloader is not known.
+  if (!PURIFIER_MCU_UPDATE && lan_peer &&
+      (!strcmp(method, "mcu.install") || !strcmp(method, "mcu.get_update") ||
+       (!strcmp(method, "miIO.ota") && field(params, "mcu_url"))))
+    return error(-32000, "MCU updates are not supported on this model");
 #ifdef MCU_IMAGES
   // MCU images (docs/MIIO_LAN.md): an authenticated LAN caller only, as the application's own.
   if (!strcmp(method, "miIO.ota") && field(params, "mcu_url")) {
@@ -468,11 +473,6 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
     }
     return result(report);
   }
-#elif PURIFIER_COMPANION
-  // The same methods on every purifier: here the way into the bootloader is not known.
-  if (lan_peer && (!strcmp(method, "mcu.install") || !strcmp(method, "mcu.get_update") ||
-                   (!strcmp(method, "miIO.ota") && field(params, "mcu_url"))))
-    return error(-32000, "MCU updates are not supported on this model");
 #endif
   const bool backup = lan_peer && !strcmp(method, "miIO.xdumper");
   if (backup || !strcmp(method, "miIO.ota")) {

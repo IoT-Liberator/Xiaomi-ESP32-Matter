@@ -222,10 +222,10 @@ class StorageLayoutTest(unittest.TestCase):
         # The partition the store writes ends where Matter's storage starts, far below `minvs`.
         self.assertEqual(mimcu.offset + mimcu.size, storage_layout.find(table, 'coredump').offset)
         mutants = (
-            header.replace('#define STM32_UPDATE_STOCK_OFFSET 0x36000u', '#define STM32_UPDATE_STOCK_OFFSET 0x35000u'),
-            header.replace('#define STM32_UPDATE_EEPROM_OFFSET 0x6B000u', '#define STM32_UPDATE_EEPROM_OFFSET 0x6B800u'),
-            header.replace('#define STM32_UPDATE_STORE_END 0x6E000u', '#define STM32_UPDATE_STORE_END 0x6D000u'),
-            header.replace('#define STM32_UPDATE_IMAGE_MAX 0x34000u', '#define STM32_UPDATE_IMAGE_MAX 0x40000u'),
+            header.replace('#define STM32_UPDATE_3H_STOCK_OFFSET 0x36000u', '#define STM32_UPDATE_3H_STOCK_OFFSET 0x35000u'),
+            header.replace('#define STM32_UPDATE_3H_EEPROM_OFFSET 0x6B000u', '#define STM32_UPDATE_3H_EEPROM_OFFSET 0x6B800u'),
+            header.replace('#define STM32_UPDATE_3H_STORE_END 0x6E000u', '#define STM32_UPDATE_3H_STORE_END 0x6D000u'),
+            header.replace('#define STM32_UPDATE_3H_IMAGE_MAX 0x34000u', '#define STM32_UPDATE_3H_IMAGE_MAX 0x40000u'),
             header.replace('#define STM32_UPDATE_APP_OFFSET 0x1000u', '#define STM32_UPDATE_APP_OFFSET 0x0u'),
             header.replace('#define STM32_UPDATE_EEPROM_BYTES', '#define STM32_UPDATE_EEPROM_SIZE'),
         )

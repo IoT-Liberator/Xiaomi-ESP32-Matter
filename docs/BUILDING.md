@@ -12,6 +12,7 @@ Updating the ESP32 leaves the appliance controller firmware in place.
 | 4 | [`mb5`](#additional-purifier-candidates) | `build-mb5-candidate/` |
 | 4 Pro | [`vb4`](#additional-purifier-candidates) | `build-vb4-candidate/` |
 | Smartmi | [`za1`](#additional-purifier-candidates) | `build-za1-candidate/` |
+| All five purifiers | [`all`](UNIFIED_IMAGE.md) | `build-all/` |
 | Mi Robot Vacuum-Mop Essential | [MJSTG1 FULL](#mjstg1-full) | `build-rvc-release/` |
 
 The four additional purifiers have [simulator coverage](../sim/purifiers/README.md).

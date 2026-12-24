@@ -11,14 +11,7 @@
 #define MIOT_HARDWARE_NAME "MJSTG1"
 #else
 #include "purifier_profile.h"
-#ifndef MIOT_PRODUCT_MODEL
-#define MIOT_PRODUCT_MODEL "zhimi.airpurifier.mb3"
-#endif
 #define MIOT_REQUEST_MCU_VERSION 1
 #define MIOT_TASK_NAME "xiaomi"
 #define MIOT_ASCII_STACK_BYTES 12288
-#if !PURIFIER_COMPANION
-#define MIOT_PRODUCT_NAME "Mi Air Purifier 3H"
-#define MIOT_HARDWARE_NAME "MB3 prototype"
-#endif
 #endif

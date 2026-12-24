@@ -195,13 +195,13 @@ def mcu_store_slots(header_text):
         if not match:
             raise ValueError(f'{MCU_STORE_HEADER} does not define {name}')
         return int(match.group(1), 0)
-    if (value('STM32_UPDATE_IMAGE_MAX'), value('STM32_UPDATE_IMAGE_MIN'), value('STM32_UPDATE_EEPROM_BYTES')) != (
+    if (value('STM32_UPDATE_3H_IMAGE_MAX'), value('STM32_UPDATE_3H_IMAGE_MIN'), value('STM32_UPDATE_EEPROM_BYTES')) != (
             MCU_IMAGE_MAX, MCU_IMAGE_MIN, MCU_EEPROM_BYTES):
         raise ValueError('The MCU image store does not hold what the MCU takes')
     return {'app': (value('STM32_UPDATE_APP_OFFSET'), MCU_IMAGE_MAX),
-            'stock': (value('STM32_UPDATE_STOCK_OFFSET'), MCU_IMAGE_MAX),
-            'eeprom': (value('STM32_UPDATE_EEPROM_OFFSET'), MCU_EEPROM_BYTES),
-            'end': (value('STM32_UPDATE_STORE_END'), 0)}
+            'stock': (value('STM32_UPDATE_3H_STOCK_OFFSET'), MCU_IMAGE_MAX),
+            'eeprom': (value('STM32_UPDATE_3H_EEPROM_OFFSET'), MCU_EEPROM_BYTES),
+            'end': (value('STM32_UPDATE_3H_STORE_END'), 0)}
 
 
 def mcu_store_problems(layout, table, header_text):

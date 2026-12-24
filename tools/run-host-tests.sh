@@ -183,6 +183,12 @@ LLVM_PROFILE_FILE="$out/stm32_link.profraw" "$out/stm32_update_link_test"
   $(pkg-config --cflags openssl) "${crypto_flags[@]}"
 LLVM_PROFILE_FILE="$out/stm32_vb4.profraw" "$out/stm32_update_vb4_test" \
   "$out/mcu-signature/signed.vb4.bin" "$(cat "$out/mcu-signature/point.hex")"
+# The same on the image that chooses its model at the start.
+if (( sanitizers )); then
+  bash tools/run-unified-tests.sh "$out/mcu-signature" --sanitize
+else
+  bash tools/run-unified-tests.sh "$out/mcu-signature"
+fi
 # The task that owns the UART, on a model of the driver's buffer and event queue.
 "$host_cc" "${flags[@]}" -Itests/support/mcu_port -o "$out/mcu_port_test" tests/mcu_port_test.c
 LLVM_PROFILE_FILE="$out/mcu_port.profraw" "$out/mcu_port_test"

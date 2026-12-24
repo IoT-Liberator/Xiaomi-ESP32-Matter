@@ -9,13 +9,13 @@
 #include "purifier_wire.h"
 #include "sdkconfig.h"
 #include "vendor_contract.h"
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
 #include "matter_autocurve.h"
 #endif
 extern "C" {
 #include "mcu_link.h"
 #include "time_sntp.h"
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
 #include "autocurve_link.h"
 #include "mcu_port.h"
 #endif
@@ -59,11 +59,11 @@ class AutomationAdapter final : public PurifierAutomationIO {
   bool ApplySpeed(uint8_t speed) override { return matter_bridge_speed(speed); }
   // Only the schedule's rules use it: none of it is sent after the rule's minute.
   bool ApplyPowerMode(bool on, uint8_t mode) override {
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
-    return matter_autocurve::program(on, mode, minute_end_ms);
-#else
-    return mcu_link_set_power_mode(on, mode);
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+    if (!PURIFIER_COMPANION)
+      return matter_autocurve::program(on, mode, minute_end_ms);
 #endif
+    return mcu_link_set_power_mode(on, mode);
   }
 } automation_adapter;
 PurifierAutomation automation(automation_adapter);
@@ -174,28 +174,27 @@ void update_operation(const purifier_snapshot_t &s) {
     return;
   previous = state;
   if (state >= 0x100) {
-#if PURIFIER_MODERN
-    const char *labels[] = {"None",
-                            "Particle sensor fault",
-                            "Climate sensor fault",
-                            "Humidity sensor fault",
-                            "Filter missing",
-                            "Unknown",
-                            "Filter door open"};
-#elif PURIFIER_ZA1
-    const char *labels[] = {"None", "Fan stall", "Fan stopped", "Particle sensor fault",
-                            "Climate sensor fault"};
-#else
-    const char *labels[] = {"None",
-                            "m1_run",
-                            "m1_stuck",
-                            "no_sensor",
-                            "Humidity sensor fault",
-                            "Temperature sensor fault",
-                            "Filter door open"};
-#endif
+    static const char *const modern[] = {"None",
+                                         "Particle sensor fault",
+                                         "Climate sensor fault",
+                                         "Humidity sensor fault",
+                                         "Filter missing",
+                                         "Unknown",
+                                         "Filter door open"};
+    static const char *const smartmi[] = {"None", "Fan stall", "Fan stopped",
+                                          "Particle sensor fault", "Climate sensor fault"};
+    static const char *const mb3[] = {"None",
+                                      "m1_run",
+                                      "m1_stuck",
+                                      "no_sensor",
+                                      "Humidity sensor fault",
+                                      "Temperature sensor fault",
+                                      "Filter door open"};
+    const char *const *labels = PURIFIER_MODERN ? modern : PURIFIER_ZA1 ? smartmi : mb3;
+    const size_t count = PURIFIER_ZA1 ? std::size(smartmi) : std::size(mb3);
+    static_assert(std::size(modern) == std::size(mb3));
     unsigned index = static_cast<unsigned>(state - 0x100);
-    const char *label = index < sizeof(labels) / sizeof(labels[0]) ? labels[index] : "fault";
+    const char *label = index < count ? labels[index] : "fault";
     OperationalState::GenericOperationalError error(static_cast<uint8_t>(0x80 + state - 0x100),
                                                     MakeOptional(CharSpan::fromCharString(label)));
     instance->OnOperationalErrorDetected(error);
@@ -236,13 +235,12 @@ esp_err_t matter_features_attribute(uint32_t id, esp_matter_attr_val_t *v) {
   if (id == vendor_contract::Attribute::Buzzer && v->val.u8 > 1)
     return ESP_ERR_INVALID_ARG;
   if (id == vendor_contract::Attribute::Ionizer) {
-#if PURIFIER_MODERN
-    return v->val.u8 > 1                                                 ? ESP_ERR_INVALID_ARG
-           : miot_map_set(PURIFIER_IONIZER, v->val.b ? "true" : "false") ? ESP_OK
-                                                                         : ESP_ERR_INVALID_STATE;
-#else
-    return ESP_ERR_NOT_SUPPORTED;
-#endif
+    if (!PURIFIER_MODERN)
+      return ESP_ERR_NOT_SUPPORTED;
+    if (v->val.u8 > 1)
+      return ESP_ERR_INVALID_ARG;
+    return miot_map_set(PURIFIER_IONIZER, v->val.b ? "true" : "false") ? ESP_OK
+                                                                       : ESP_ERR_INVALID_STATE;
   }
   if (id == vendor_contract::Attribute::Buzzer)
     return mcu_link_set_buzzer(v->val.b) ? ESP_OK : ESP_ERR_INVALID_STATE;
@@ -318,8 +316,8 @@ void time_needs() {
   bool rules = false;
   for (uint32_t rule : settings.rules)
     rules = rules || (rule >> 31 && purifier_schedule_valid(rule));
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
-  rules = rules || matter_autocurve::rules_active();
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+  rules = rules || (!PURIFIER_COMPANION && matter_autocurve::rules_active());
 #endif
   // A zone a controller wrote in this start, or one it stored before (read once): the cluster's
   // own default is a single unnamed zone at offset 0, and is not stored.
@@ -346,9 +344,10 @@ void time_needs() {
 void matter_features_update(const purifier_snapshot_t &s) {
   uint64_t now = now_ms();
   time_needs();
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
-  automation.observe(
-      s, now, s.mode.valid && matter_autocurve::context_mode(static_cast<uint8_t>(s.mode.value)));
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+  automation.observe(s, now,
+                     !PURIFIER_COMPANION && s.mode.valid &&
+                         matter_autocurve::context_mode(static_cast<uint8_t>(s.mode.value)));
 #else
   automation.observe(s, now);
 #endif
@@ -414,8 +413,9 @@ void matter_features_update(const purifier_snapshot_t &s) {
   minute_end_ms = now + (local_valid ? 60000 - local_time.val.u64 / 1000 % 60000 : 0);
   automation.tick(now, local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0,
                   settings.rules);
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
-  matter_autocurve::tick(local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0);
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
+  if (!PURIFIER_COMPANION)
+    matter_autocurve::tick(local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0);
 #endif
   if (filter.IsConstructed())
     filter.Cluster().update(s.filter_life);
@@ -440,13 +440,13 @@ void matter_features_update(const purifier_snapshot_t &s) {
          source ? esp_matter_nullable_float(pm) : esp_matter_nullable_float(nullable<float>()));
   report(1, Vendor, vendor_contract::Attribute::ExternalAuto,
          esp_matter_bool(automation.external_enabled()));
-#if CONFIG_MCU_MIIO_EXT && !PURIFIER_COMPANION
+#if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_MB3
   // A context switch never overrides the external Auto (docs/AUTO_CURVE.md).
   mcu_port_lock();
   autocurve_link_external(automation.external_enabled());
   mcu_port_unlock();
   autocurve_attrs_t curve;
-  if (matter_autocurve::attrs(&curve)) {
+  if (!PURIFIER_COMPANION && matter_autocurve::attrs(&curve)) {
     using namespace vendor_contract::Attribute;
     report(1, Vendor, CurveDesired, esp_matter_uint8(curve.desired));
     report(1, Vendor, CurveApplied,

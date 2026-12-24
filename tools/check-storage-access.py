@@ -59,8 +59,9 @@ MAP_ONLY = (
 # The raw flash of the MCU image partition: the MCU image store only.
 MCU_STORE = 'main/stm32_update_store.c'
 STORE_ONLY = ('storage_map_mcu_images_read', 'storage_map_mcu_images_write', 'storage_map_mcu_images_erase')
-# The read of `minvs`: the migration of the stock settings, at the Wi-Fi broker's first start only.
-STOCK_READER = 'main/wifi_broker_platform.cpp'
+# The read of `minvs`: the migration of the stock settings, at the Wi-Fi broker's first start only,
+# and the model's name, in the image that has to find it.
+STOCK_READER = ('main/wifi_broker_platform.cpp', 'main/purifier_select.c')
 STOCK_ONLY = ('storage_map_stock_records_read',)
 # NVS calls whose first argument is a partition label: it must come from the map.
 LABELLED = ('nvs_open_from_partition', 'nvs_get_stats', 'nvs_entry_find')
@@ -233,10 +234,10 @@ def findings(text, is_map, labels, protected, relative=None, expected_range=None
             for name in STORE_ONLY:
                 for offset, _ in _calls(code, name):
                     report(offset, f'{name}() belongs to the MCU image store ({MCU_STORE})')
-        if relative != STOCK_READER:
+        if relative not in STOCK_READER:
             for name in STOCK_ONLY:
                 for offset, _ in _calls(code, name):
-                    report(offset, f'{name}() belongs to the migration in {STOCK_READER}')
+                    report(offset, f'{name}() belongs to the migration in {STOCK_READER[0]}')
         for match in STRING.finditer(code):
             if match.group(1) in labels:
                 report(match.start(), f'partition label "{match.group(1)}" outside the storage map')

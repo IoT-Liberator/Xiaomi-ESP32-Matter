@@ -30,4 +30,6 @@
 
 The ESP32 handles Wi-Fi, Matter and OTA. The separate controller operates the appliance. The [UART protocol](MIOT_PROTOCOL.md), [transport modules](TRANSPORT_IMPLEMENTATION.md) and [service 91 extensions](MIIO_EXTENSIONS.md) describe their interface. See the [stock UART contract](STOCK_UART_CONTRACT.md), [compatibility limits](STOCK_UART_GAPS.md) and [external references](EXTERNAL_UART_RESEARCH.md) for the original 3H controller.
 
+[One image for five purifiers](UNIFIED_IMAGE.md) explains the build that finds its model at the start.
+
 The [3H update guide](MCU_UPDATE.md) describes the ESP32 side of sending a signed controller image. For controller firmware, drivers, board layouts and the simulator scenarios, use the [Xiaomi STM32 Embassy documentation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/README.md).

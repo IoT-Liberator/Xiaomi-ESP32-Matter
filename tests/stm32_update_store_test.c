@@ -10,7 +10,7 @@
 #define KINDS 3
 static const stm32_update_kind_t kinds[KINDS] = {STM32_UPDATE_APP, STM32_UPDATE_STOCK,
                                                  STM32_UPDATE_EEPROM};
-static uint8_t scratch[STM32_UPDATE_IMAGE_MAX];
+static uint8_t scratch[STM32_UPDATE_3H_IMAGE_MAX];
 
 /* The slot verifies and holds exactly this content. */
 static bool present(stm32_update_kind_t kind, const uint8_t *content, uint32_t length) {
@@ -73,8 +73,8 @@ static void empty_and_foreign(void) {
   assert(absent(STM32_UPDATE_APP));
   flash_model_fill(0xFF);
   assert(store(STM32_UPDATE_EEPROM, image, STM32_UPDATE_EEPROM_BYTES, 256));
-  memcpy(flash_model + STM32_UPDATE_STOCK_OFFSET, other, 0x1000);
-  memcpy(flash_model + STM32_UPDATE_STOCK_OFFSET + 0x1000, image, sizeof(image));
+  memcpy(flash_model + STM32_UPDATE_3H_STOCK_OFFSET, other, 0x1000);
+  memcpy(flash_model + STM32_UPDATE_3H_STOCK_OFFSET + 0x1000, image, sizeof(image));
   assert(absent(STM32_UPDATE_STOCK)); /* an application header in the stock slot */
   assert(present(STM32_UPDATE_EEPROM, image, STM32_UPDATE_EEPROM_BYTES));
 
@@ -84,7 +84,8 @@ static void empty_and_foreign(void) {
   assert(store(STM32_UPDATE_STOCK, image, sizeof(image), 1024));
   assert(flash_model_state.erased_sectors == 256 + 1 + 2);
   for (uint32_t i = 8; i < FLASH_MODEL_BYTES; ++i)
-    if (i < STM32_UPDATE_STOCK_OFFSET || i >= STM32_UPDATE_STOCK_OFFSET + 0x1000 + sizeof(image))
+    if (i < STM32_UPDATE_3H_STOCK_OFFSET ||
+        i >= STM32_UPDATE_3H_STOCK_OFFSET + 0x1000 + sizeof(image))
       assert(flash_model[i] == 0xFF);
   assert(present(STM32_UPDATE_STOCK, image, sizeof(image)) && absent(STM32_UPDATE_APP) &&
          absent(STM32_UPDATE_EEPROM));
@@ -95,7 +96,7 @@ static void empty_and_foreign(void) {
 }
 
 static void three_slots(void) {
-  static uint8_t app[STM32_UPDATE_IMAGE_MAX], stock[0x32204], eeprom[STM32_UPDATE_EEPROM_BYTES];
+  static uint8_t app[STM32_UPDATE_3H_IMAGE_MAX], stock[0x32204], eeprom[STM32_UPDATE_EEPROM_BYTES];
   flash_model_power_on();
   flash_model_random(5);
   flash_model_image(app, sizeof(app), 0x11); /* the largest image the MCU's slot takes */
@@ -109,7 +110,7 @@ static void three_slots(void) {
   assert(present(STM32_UPDATE_STOCK, stock, sizeof(stock)));
   assert(present(STM32_UPDATE_EEPROM, eeprom, sizeof(eeprom)));
   /* Nothing is written past the end of the store. */
-  for (uint32_t i = STM32_UPDATE_STORE_END; i < FLASH_MODEL_BYTES; ++i)
+  for (uint32_t i = STM32_UPDATE_3H_STORE_END; i < FLASH_MODEL_BYTES; ++i)
     assert(flash_model[i] == 0xFF);
   /* Replacing one slot leaves the two others as they are. */
   flash_model_image(app, 0x1004, 0x33);
@@ -117,15 +118,15 @@ static void three_slots(void) {
   assert(present(STM32_UPDATE_STOCK, stock, sizeof(stock)));
   assert(present(STM32_UPDATE_EEPROM, eeprom, sizeof(eeprom)));
   /* A single changed bit anywhere in a slot makes it absent, and only it. */
-  static const uint32_t places[] = {STM32_UPDATE_STOCK_OFFSET,          /* magic */
-                                    STM32_UPDATE_STOCK_OFFSET + 6,      /* kind */
-                                    STM32_UPDATE_STOCK_OFFSET + 8,      /* length */
-                                    STM32_UPDATE_STOCK_OFFSET + 20,     /* digest */
-                                    STM32_UPDATE_STOCK_OFFSET + 44,     /* header CRC */
-                                    STM32_UPDATE_STOCK_OFFSET + 48,     /* commit marker */
-                                    STM32_UPDATE_STOCK_OFFSET + 0x1000, /* first byte */
-                                    STM32_UPDATE_STOCK_OFFSET + 0x1000 + 0x209,
-                                    STM32_UPDATE_STOCK_OFFSET + 0x1000 + sizeof(stock) - 1};
+  static const uint32_t places[] = {STM32_UPDATE_3H_STOCK_OFFSET,          /* magic */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 6,      /* kind */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 8,      /* length */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 20,     /* digest */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 44,     /* header CRC */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 48,     /* commit marker */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 0x1000, /* first byte */
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 0x1000 + 0x209,
+                                    STM32_UPDATE_3H_STOCK_OFFSET + 0x1000 + sizeof(stock) - 1};
   for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); ++i)
     for (int bit = 0; bit < 8; ++bit) {
       flash_model[places[i]] ^= (uint8_t)(1u << bit);
@@ -140,7 +141,7 @@ static void three_slots(void) {
     assert(absent(kinds[k]));
   flash_model[0] ^= 1;
   /* Reads and appends stay inside the slot. */
-  assert(!stm32_update_store_read(STM32_UPDATE_APP, STM32_UPDATE_IMAGE_MAX, scratch, 1));
+  assert(!stm32_update_store_read(STM32_UPDATE_APP, STM32_UPDATE_3H_IMAGE_MAX, scratch, 1));
   assert(!stm32_update_store_read(STM32_UPDATE_EEPROM, STM32_UPDATE_EEPROM_BYTES - 1, scratch, 2));
   assert(!stm32_update_store_read((stm32_update_kind_t)0, 0, scratch, 1));
   assert(!stm32_update_store_read((stm32_update_kind_t)4, 0, scratch, 1));
@@ -156,8 +157,8 @@ static void refused(void) {
   flash_model_image(image, sizeof(image), 9);
   stm32_update_writer_t writer;
   /* Lengths outside the slot. */
-  assert(!stm32_update_store_begin(&writer, STM32_UPDATE_APP, STM32_UPDATE_IMAGE_MIN - 1));
-  assert(!stm32_update_store_begin(&writer, STM32_UPDATE_STOCK, STM32_UPDATE_IMAGE_MAX + 1));
+  assert(!stm32_update_store_begin(&writer, STM32_UPDATE_APP, STM32_UPDATE_3H_IMAGE_MIN - 1));
+  assert(!stm32_update_store_begin(&writer, STM32_UPDATE_STOCK, STM32_UPDATE_3H_IMAGE_MAX + 1));
   assert(!stm32_update_store_begin(&writer, STM32_UPDATE_EEPROM, STM32_UPDATE_EEPROM_BYTES - 1));
   assert(!stm32_update_store_begin(&writer, STM32_UPDATE_EEPROM, STM32_UPDATE_EEPROM_BYTES + 1));
   assert(!stm32_update_store_begin(&writer, (stm32_update_kind_t)0, 0x2000));
@@ -269,8 +270,8 @@ static void recrc(uint8_t *image, uint32_t length) {
  * marker over whatever content is given. */
 static void plant(stm32_update_kind_t kind, const uint8_t *content, uint32_t length) {
   uint32_t offset = kind == STM32_UPDATE_APP     ? STM32_UPDATE_APP_OFFSET
-                    : kind == STM32_UPDATE_STOCK ? STM32_UPDATE_STOCK_OFFSET
-                                                 : STM32_UPDATE_EEPROM_OFFSET;
+                    : kind == STM32_UPDATE_STOCK ? STM32_UPDATE_3H_STOCK_OFFSET
+                                                 : STM32_UPDATE_3H_EEPROM_OFFSET;
   uint8_t header[52];
   memset(header, 0, sizeof(header));
   put32(header, 0x4955434Du);
@@ -387,7 +388,7 @@ static void signatures(void) {
       reference = (reference & 1u) ? (reference >> 1) ^ 0x82F63B78u : reference >> 1;
   }
   assert(stm32_update_store_eeprom_crc32c(&crc32c) && crc32c == ~reference);
-  flash_model[STM32_UPDATE_EEPROM_OFFSET + 0x1000 + 5] ^= 1;
+  flash_model[STM32_UPDATE_3H_EEPROM_OFFSET + 0x1000 + 5] ^= 1;
   assert(!stm32_update_store_eeprom_crc32c(&crc32c));
 }
 
@@ -446,11 +447,11 @@ static void power_cuts(void) {
           assert(present(STM32_UPDATE_STOCK, stock, sizeof(stock)));
         /* Outside the slot being written not one byte changed. */
         uint32_t from = kind == STM32_UPDATE_APP     ? STM32_UPDATE_APP_OFFSET
-                        : kind == STM32_UPDATE_STOCK ? STM32_UPDATE_STOCK_OFFSET
-                                                     : STM32_UPDATE_EEPROM_OFFSET;
-        uint32_t to = kind == STM32_UPDATE_APP     ? STM32_UPDATE_STOCK_OFFSET
-                      : kind == STM32_UPDATE_STOCK ? STM32_UPDATE_EEPROM_OFFSET
-                                                   : STM32_UPDATE_STORE_END;
+                        : kind == STM32_UPDATE_STOCK ? STM32_UPDATE_3H_STOCK_OFFSET
+                                                     : STM32_UPDATE_3H_EEPROM_OFFSET;
+        uint32_t to = kind == STM32_UPDATE_APP     ? STM32_UPDATE_3H_STOCK_OFFSET
+                      : kind == STM32_UPDATE_STOCK ? STM32_UPDATE_3H_EEPROM_OFFSET
+                                                   : STM32_UPDATE_3H_STORE_END;
         assert(!memcmp(flash_model, before, from));
         assert(!memcmp(flash_model + to, before + to, FLASH_MODEL_BYTES - to));
         /* Repeating the write over the air is the whole recovery. */
@@ -484,7 +485,7 @@ static void power_cuts(void) {
 /* An image signed by tools/sign-mcu-image.py, with the point of its key (130 hexadecimal digits):
  * the firmware's code takes what the tool signs, and only with that key. */
 static void signed_by_the_tool(const char *path, const char *point) {
-  static uint8_t image[STM32_UPDATE_IMAGE_MAX];
+  static uint8_t image[STM32_UPDATE_3H_IMAGE_MAX];
   uint8_t key[STM32_UPDATE_KEY_BYTES];
   FILE *file = fopen(path, "rb");
   assert(file);
