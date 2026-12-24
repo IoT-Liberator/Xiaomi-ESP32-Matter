@@ -255,6 +255,7 @@ jobs:
           )
           for profile in mb3 meb1 mb5 vb4 za1; do
             python3 -B -m sim.purifiers.run --profile "$profile" --build "$out" --variant all
+            python3 -B -m sim.purifiers.run --profile "$profile" --build "$out" --variant all --curve
           done
           python3 -B -m sim.purifiers.unknown --build "$out" --settings zhimi.unknown.x1 --profile vb4
           python3 -B -m sim.purifiers.unknown --build "$out" --settings zhimi.airpurifier.mb3 --profile vb4
