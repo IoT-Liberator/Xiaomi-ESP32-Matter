@@ -54,6 +54,7 @@ capability mask is 97 (1 + 32 + 64). Sensor availability can change the mask.
 | 91:4 | Running image | R | 3H slot header `"<length>,<crc32>"`, decimal length and eight lowercase hex digits |
 | 91:5 | Firmware version | R | `"<major>.<minor>.<patch>+<build>"`, build in eight hex digits. Falls back to package version and build zero. |
 | 91:6 | MCU unique ID | R | 3H only, 24 lowercase hex digits |
+| 91:7 | Last stop | R | `"<cause>,<step>,<stop>"`, how the run before this start ended. The [MCU reference](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/MIIO_EXTENSIONS.md#last-stop) explains the numbers. Read on request only. |
 | 91:10 | PM1.0 | R N | µg/m³ on a compatible 3H sensor |
 | 91:11 | PM10 | R N | µg/m³ on a compatible 3H sensor |
 | 91:12 | Particle sensor fan | R | H42 sensor units, independent of the purifier motor RPM |
