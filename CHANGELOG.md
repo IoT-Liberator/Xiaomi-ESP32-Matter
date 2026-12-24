@@ -6,6 +6,8 @@
 - Publish the particle sensor (serial, kind and fan), the MCU version, the target RPM, the filter days and the ionizer setting in the vendor cluster, attributes 44 to 50.
 - AutoCurve on every purifier: endpoints 6 to 12, vendor attributes 36 to 43 and the 60 s PM2.5 average. The profiles act when the controller publishes the curve capability.
 - Build one image for all five purifiers with `PURIFIER_PROFILE=all`. It finds its model at the start, see [One image for five purifiers](docs/UNIFIED_IMAGE.md).
+- Take the Xiaomi account from the original settings whenever the purifier has none, whatever LAN token it has. A return from the original firmware no longer leaves it offline in Xiaomi Home.
+- Delete the account from the original settings too when it is removed in Xiaomi Home or by a factory reset.
 
 ## 0.9.3
 

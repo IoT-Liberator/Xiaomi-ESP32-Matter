@@ -859,14 +859,9 @@ static bool core_previous_bootable(void *context) {
   return core_bootable;
 }
 static void rule(void) {
-  static const boot_health_port_t port = {NULL,
-                                          core_load,
-                                          core_store,
-                                          core_previous_bootable,
-                                          core_previous_is,
-                                          core_no,
-                                          core_yes,
-                                          core_restart};
+  static const boot_health_port_t port = {
+      NULL,    core_load, core_store,  core_previous_bootable, core_previous_is,
+      core_no, core_yes,  core_restart};
   static const uint8_t image[BOOT_HEALTH_ID_BYTES] = {0x11};
   for (int update = 0; update < 2; ++update)
     for (unsigned bits = 0; bits < 128; ++bits) {
@@ -936,14 +931,9 @@ static void rule(void) {
 /* No way back from the start (a one-slot table, or an empty other slot): the image is alone at
  * once, never restarted at a deadline, still on trial and confirmed when it earns it. */
 static void alone_at_start(void) {
-  static const boot_health_port_t port = {NULL,
-                                          core_load,
-                                          core_store,
-                                          core_previous_bootable,
-                                          core_previous_is,
-                                          core_no,
-                                          core_yes,
-                                          core_restart};
+  static const boot_health_port_t port = {
+      NULL,    core_load, core_store,  core_previous_bootable, core_previous_is,
+      core_no, core_yes,  core_restart};
   static const uint8_t image[BOOT_HEALTH_ID_BYTES] = {0x11};
   const boot_health_evidence_t waiting = {true, true, true, false, true, false, false};
   const boot_health_evidence_t all = {true, true, true, true, true, true, true};
@@ -973,8 +963,7 @@ static void alone_at_start(void) {
   boot_health_core_begin(&state, &port, &rtc, image);
   boot_health_core_storage_ready(&state);
   assert(state.pending && !state.alone && !state.staying);
-  assert(boot_health_core_tick(&state, &waiting, BOOT_HEALTH_REACH_SECONDS) ==
-         BOOT_HEALTH_REQUEST);
+  assert(boot_health_core_tick(&state, &waiting, BOOT_HEALTH_REACH_SECONDS) == BOOT_HEALTH_REQUEST);
   assert(core_restarts == 1);
   puts("alone at start: kept from the first start, confirmed when it earns it");
 }
@@ -1445,6 +1434,37 @@ static void plans(void) {
 
 /* The owner asks for the other slot (docs/BOOT_HEALTH.md, "Back to the other image on
  * request"): only from a confirmed image, only to a bootable one, by the same otadata plan. */
+/* The first start after the manufacturer's application, and no other. */
+static void from_stock(void) {
+  first_healthy();
+  running = bootloader(otadata, false);
+  boot_health_begin();
+  boot_health_storage_ready();
+  assert(boot_health_pending() && boot_health_from_stock());
+  /* The same image again, still on trial: the original firmware did not run in between. */
+  boot_health_begin();
+  boot_health_storage_ready();
+  assert(boot_health_pending() && !boot_health_from_stock());
+  /* Confirmed. */
+  first_healthy();
+  assert(run().outcome == CONFIRMED && !boot_health_from_stock());
+  boot_health_begin();
+  boot_health_storage_ready();
+  assert(!boot_health_pending() && !boot_health_from_stock());
+  /* Sent to the manufacturer's application on request, and installed again from there. */
+  assert(boot_health_select_other(true));
+  first_healthy();
+  boot_health_begin();
+  boot_health_storage_ready();
+  assert(boot_health_from_stock());
+  /* On trial after an image of this project: an update, not a visit. */
+  first_healthy();
+  install(0, IMAGE_P, true);
+  boot_health_begin();
+  boot_health_storage_ready();
+  assert(boot_health_pending() && !boot_health_from_stock());
+}
+
 static void on_request(void) {
   char version[33];
   result_t result;
@@ -1735,6 +1755,7 @@ int main(void) {
   alone_at_start();
   scenarios();
   reachability();
+  from_stock();
   on_request();
   failures_of_the_way_back();
   update_steps();

@@ -63,11 +63,14 @@ int storage_map_mcu_images_read(uint32_t offset, void *data, size_t size);
 int storage_map_mcu_images_write(uint32_t offset, const void *data, size_t size);
 int storage_map_mcu_images_erase(uint32_t offset, size_t size);
 
-/* `minvs` read, and nothing else, for the migration of the stock firmware's settings
- * (main/stock_records.h), from the Wi-Fi broker's first start alone. Same rules as above: an
- * esp_err_t value, a range inside the partition, the partition where the stock table has it. */
+/* `minvs` read, for the migration of the stock firmware's settings (main/stock_records.h). Same
+ * rules as above: an esp_err_t value, a range inside the partition, the partition where the stock
+ * table has it. */
 #define STORAGE_STOCK_RECORDS_BYTES 0x4000u
 int storage_map_stock_records_read(uint32_t offset, void *data, size_t size);
+/* The only write to `minvs`: clears one bit, the one that makes the record at `offset` live.
+ * Refused unless a live record starts there. */
+int storage_map_stock_record_retire(uint32_t offset);
 
 #ifdef __cplusplus
 }

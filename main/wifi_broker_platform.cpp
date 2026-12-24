@@ -402,6 +402,64 @@ void load_stock(WB::State &state) {
   WB::Wipe(&stock, sizeof(stock));
 }
 
+#if !(defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1)
+// The original settings forget the account as their own firmware deletes a value (main/
+// stock_records.h), so that neither firmware binds the unit again after its owner let it go.
+bool release_stock_account() {
+  uint8_t first;
+  if (!read_stock(nullptr, 0, &first, 1))
+    return true; // No such partition, and nothing that could be taken from it.
+  return stock_records_forget(read_stock, storage_map_stock_record_retire, nullptr,
+                              STOCK_RECORDS_BYTES, "ot_config.uid");
+}
+// A factory reset by a version that left the account in `minvs`: the enrollment record has a
+// token, and the reset removed its account key.
+bool reset_before() {
+  nvs_handle_t h;
+  uint64_t account;
+  size_t length = 0;
+  if (nvs_open_from_partition(storage_map_nvs_label(STORAGE_XIAOMI), "xiaomi", NVS_READONLY, &h) !=
+      ESP_OK)
+    return false;
+  bool token = nvs_get_blob(h, "lan_token", nullptr, &length) == ESP_OK;
+  bool key = nvs_get_u64(h, "account_uid", &account) == ESP_OK;
+  nvs_close(h);
+  return token && !key;
+}
+// The original firmware has an account and the journal has none: taken, with its region and time
+// offset. The LAN token says nothing here: Matter can have given one, and the unit keeps its own.
+// Without one the original token comes along. Called when the journal is steady, before the
+// enrollment is published.
+void adopt_stock_account() {
+  if (staged.enrollment.account_uid || (reset_before() && !boot_health_from_stock()))
+    return;
+  stock_records_t stock;
+  if (stock_records_parse(read_stock, nullptr, STOCK_RECORDS_BYTES, MIOT_PRODUCT_MODEL, &stock) &&
+      stock.model && stock.account && stock.region[0]) {
+    const auto *region = deployment_region::Find(
+        {{static_cast<uint8_t>(stock.region[0]), static_cast<uint8_t>(stock.region[1])}});
+    WB::Enrollment next = staged.enrollment;
+    next.account_uid = stock.account;
+    next.cloud_enabled = true;
+    bool ok = region != nullptr;
+    if (ok && !next.lan_token_present) {
+      next.cloud_region = region->cloud;
+      memcpy(next.lan_token.data(), stock.token, next.lan_token.size());
+      next.lan_token_present = stock.token_present;
+      ok = stock.token_present && WB::UsableToken(next.lan_token) && write_record(next) &&
+           broker.ProvisionLanToken(next.lan_token) == Result::Ok;
+    }
+    if (ok && broker.SetAccount(stock.account, *region, stock.gmt_present ? stock.gmt_offset : 0) ==
+                  Result::Ok) {
+      staged = *broker.CommittedState();
+      ESP_LOGE("wifi_broker", "Account taken from the original settings");
+    }
+    WB::Wipe(&next, sizeof(next));
+  }
+  WB::Wipe(&stock, sizeof(stock));
+}
+#endif
+
 // A factory reset gives the unit a new LAN token, and the enrollment record in the device records
 // is brought in line first: it is what a start without a journal imports, so neither the old token
 // nor the old owner's account can come back from it. Returns false when the record could not be
@@ -600,6 +658,9 @@ private:
         return; // Deferred boot fabric cleanup still owns the receipt.
       if (!checked(broker.FinishRecovery(generation_, staged)))
         uncertain();
+#if !(defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1)
+      adopt_stock_account();
+#endif
       Publish();
     } else if (!checked(broker.Applied(owner_, generation_, staged))) {
       uncertain();
@@ -1112,7 +1173,13 @@ public:
   // published: the Cloud session that carries the request must still answer it, and the restart
   // that follows applies it (docs/XIAOMI_CLOUD.md, "Unbinding").
   bool ForgetAccount() {
-    if (!initialized_ || connect_ || scan_ || !checked(broker.ForgetAccount()))
+    if (!initialized_ || connect_ || scan_)
+      return false;
+#if !(defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1)
+    if (!release_stock_account()) // first: with it the next start would bind the unit again
+      return false;
+#endif
+    if (!checked(broker.ForgetAccount()))
       return false;
     WB::ForgetOwner(staged.enrollment);
     return true;
@@ -1335,6 +1402,13 @@ extern "C" void threeh_wifi_factory_reset() {
   WB::State retained = empty.phase == WB::Phase::Prepared ? empty.previous : empty.candidate;
   retained.wifi = WB::Wifi{};
   WB::ForgetOwner(retained.enrollment);
+#if !(defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1)
+  // The original settings too, and first: a cut from here on leaves an account to nobody.
+  if (!release_stock_account()) {
+    WB::Wipe(&retained, sizeof(retained));
+    uncertain();
+  }
+#endif
   // A new LAN token, so that whoever held the old one has no access after the reset. Record
   // first, journal second: a cut in between leaves the old token in use and the reset not done,
   // and the next reset draws again.

@@ -206,16 +206,35 @@ int storage_map_mcu_images_erase(uint32_t offset, size_t size) {
   return mcu_partition ? esp_partition_erase_range(mcu_partition, offset, size) : error;
 }
 
-/* `minvs`: read only, through its own table entry, where the stock table has it. */
-int storage_map_stock_records_read(uint32_t offset, void *data, size_t size) {
+/* `minvs`: through its own table entry, where the stock table has it. */
+static const esp_partition_t *stock_records_at(uint32_t offset, size_t size, esp_err_t *error) {
   const storage_place_t *place = storage_map_place(STORAGE_STOCK_RECORDS);
-  const esp_partition_t *stock_partition = esp_partition_find_first(
+  const esp_partition_t *found = esp_partition_find_first(
       (esp_partition_type_t)place->type, (esp_partition_subtype_t)place->subtype, place->label);
+  *error = !found                                                         ? ESP_ERR_NOT_FOUND
+           : found->address != MINVS_OFFSET || found->size != MINVS_BYTES ? ESP_ERR_NOT_SUPPORTED
+           : offset > MINVS_BYTES || size > MINVS_BYTES - offset          ? ESP_ERR_INVALID_SIZE
+                                                                          : ESP_OK;
+  return *error == ESP_OK ? found : NULL;
+}
+int storage_map_stock_records_read(uint32_t offset, void *data, size_t size) {
+  esp_err_t error;
+  const esp_partition_t *stock_partition = stock_records_at(offset, size, &error);
+  return stock_partition ? esp_partition_read(stock_partition, offset, data, size) : error;
+}
+int storage_map_stock_record_retire(uint32_t offset) {
+  static const uint8_t live[3] = {0x55, 0xAA, 0xFF}, retired = 0xFF & ~1;
+  uint8_t head[3];
+  esp_err_t error;
+  const esp_partition_t *stock_partition = stock_records_at(offset, sizeof(head), &error);
   if (!stock_partition)
-    return ESP_ERR_NOT_FOUND;
-  if (stock_partition->address != MINVS_OFFSET || stock_partition->size != MINVS_BYTES)
-    return ESP_ERR_NOT_SUPPORTED;
-  if (offset > MINVS_BYTES || size > MINVS_BYTES - offset)
-    return ESP_ERR_INVALID_SIZE;
-  return esp_partition_read(stock_partition, offset, data, size);
+    return error;
+  if ((error = esp_partition_read(stock_partition, offset, head, sizeof(head))) != ESP_OK)
+    return error;
+  if (memcmp(head, live, sizeof(head)))
+    return ESP_ERR_INVALID_STATE;
+  if ((error = esp_partition_write(stock_partition, offset + 2, &retired, 1)) != ESP_OK ||
+      (error = esp_partition_read(stock_partition, offset, head, sizeof(head))) != ESP_OK)
+    return error;
+  return head[2] == retired ? ESP_OK : ESP_FAIL;
 }

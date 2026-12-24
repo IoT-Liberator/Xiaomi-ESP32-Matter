@@ -97,7 +97,7 @@ Xiaomi Home account removal and local factory reset have different effects.
 
 | Request | Effect |
 | --- | --- |
-| `miIO.restore` from Cloud | Request a restart in four seconds and ask the broker to clear the Xiaomi account, Cloud opt-in, BLE registration and UTC offset. Preserve Wi-Fi, region, LAN token and Matter fabrics. |
+| `miIO.restore` from Cloud | Request a restart in four seconds and ask the broker to clear the Xiaomi account, Cloud opt-in, BLE registration and UTC offset. Purifiers also [delete the account from the original settings](STORAGE_MAP.md#what-minvs-holds). Preserve Wi-Fi, region, LAN token and Matter fabrics. |
 | `miIO.restore` from LAN | Reject with `-30020` on builds implementing Cloud unbind. |
 | `miIO.reboot` on a purifier | Schedule a restart without clearing enrollment. |
 | [Local factory reset](LIFECYCLE_RECOVERY.md) | Remove Wi-Fi, fabrics and account enrollment locally. Replace an existing LAN token. This sends no account-removal request to Cloud. |

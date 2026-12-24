@@ -224,18 +224,29 @@ class StorageAccessTest(unittest.TestCase):
             self.assertTrue(map_problems(mutant), number)
 
     def test_the_protected_partition_is_read_and_never_written(self):
-        read = '  return esp_partition_read(stock_partition, offset, data, size);'
+        read = 'esp_partition_read(stock_partition, offset, data, size)'
         self.assertEqual(MAP_SOURCE.count(read), 1)
         mutants = (
-            MAP_SOURCE.replace(read, '  return esp_partition_write(stock_partition, offset, data, size);'),
-            MAP_SOURCE.replace(read, '  return esp_partition_erase_range(stock_partition, offset, size);'),
-            MAP_SOURCE.replace(read, '  return esp_partition_write_raw(stock_partition, offset, data, size);'),
-            MAP_SOURCE.replace(read, '  return nvs_flash_init_partition_ptr(stock_partition);'
-                                     ' + nvs_flash_erase_partition_ptr(stock_partition);'),
+            MAP_SOURCE.replace(read, 'esp_partition_write(stock_partition, offset, data, size)'),
+            MAP_SOURCE.replace(read, 'esp_partition_erase_range(stock_partition, offset, size)'),
+            MAP_SOURCE.replace(read, 'esp_partition_write_raw(stock_partition, offset, data, size)'),
+            MAP_SOURCE.replace(read, 'nvs_flash_init_partition_ptr(stock_partition)'
+                                     ' + nvs_flash_erase_partition_ptr(stock_partition)'),
         )
         for number, mutant in enumerate(mutants):
             self.assertNotEqual(mutant, MAP_SOURCE, number)
             self.assertTrue(map_problems(mutant), number)
+        # The one write clears the flag of one record: no other byte, value or length.
+        write = 'esp_partition_write(stock_partition, offset + 2, &retired, 1)'
+        self.assertEqual(MAP_SOURCE.count(write), 1)
+        for other in ('esp_partition_write(stock_partition, offset, &retired, 1)',
+                      'esp_partition_write(stock_partition, offset + 2, &retired, 2)',
+                      'esp_partition_write(stock_partition, offset + 2, head, 1)',
+                      'esp_partition_erase_range(stock_partition, 0, 0x1000)'):
+            self.assertTrue(map_problems(MAP_SOURCE.replace(write, other)), other)
+        retire = 'storage_map_stock_record_retire(0);'
+        self.assertEqual(problems(retire, False, check.STOCK_WRITER), [])
+        self.assertEqual(len(problems(retire, False, 'main/purifier_select.c')), 1)
         # The read belongs to the migration and to no other source.
         call = 'storage_map_stock_records_read(0, data, 16);'
         self.assertEqual(problems(call, False, check.STOCK_READER[0]), [])

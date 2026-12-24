@@ -30,7 +30,7 @@ for the exact checks applied to this layout.
 | `0x2E3000` | `0x100000` | `mimcu` | [3H MCU image store](#mcu-image-store) for the separate STM32 updater. |
 | `0x3E3000` | `0x010000` | `coredump` | Matter operational data. Flash crash dumps are disabled in these builds. |
 | `0x3F3000` | `0x005000` | `devrec` | Device records. Registered at runtime in the gap between table entries. |
-| `0x3F8000` | `0x004000` | `minvs` | Original Xiaomi settings. Read-only here. |
+| `0x3F8000` | `0x004000` | `minvs` | Original Xiaomi settings. Read here. One write exists, see [below](#what-minvs-holds). |
 
 The `test` entry uses the build description's app/test subtype.
 A matching flash capacity alone cannot establish that an appliance has
@@ -83,8 +83,20 @@ token, a supported region and an account.
 A valid network can still be imported when enrollment cannot be persisted.
 Once the journal exists it is authoritative. An unreadable or corrupt journal
 does not trigger fresh import. A reset writes an empty network configuration
-so the original network cannot silently return on reboot. This firmware
-provides no write or erase path to `minvs`.
+so the original network cannot silently return on reboot.
+
+The Xiaomi account is the exception on purifiers. When the journal has none
+and `minvs` has one, the next start takes it with its region and UTC offset.
+The appliance keeps its own LAN token, which Matter can have given. This is
+how an account bound under the original firmware arrives after a return from
+it. An appliance that an older version reset is left alone until the original
+firmware has run again, so a former owner's account does not come back.
+
+Removing the account, in Xiaomi Home or by a factory reset, also deletes it
+from `minvs`. The original firmware deletes a value by clearing the lowest bit
+of the record's flag byte, `0xFF` to `0xFE`. This firmware does the same to
+the live `ot_config.uid` record and writes nothing else there. A power cut
+leaves the old state or the new one. The original token and network stay.
 
 ## What a Matter factory reset erases
 
@@ -99,7 +111,8 @@ It operates on individual namespaces, with no whole-flash erase.
 | Xiaomi enrollment | Clears account ID, Cloud opt-in, BLE registration and UTC offset. Preserves region and radio country. |
 | Primary miIO token | Replaces the existing token when present. A tokenless device stays tokenless at reset. |
 | Matter onboarding payload, factory identity and eFuses | Preserved. |
-| ESP32 application slots, PHY calibration, boot records, `minvs` and 3H MCU backups | Preserved. |
+| ESP32 application slots, PHY calibration, boot records and 3H MCU backups | Preserved. |
+| `minvs` | On purifiers the Xiaomi account is deleted. The rest is preserved. |
 | Purifier preferences | Reset clears schedules and air-quality policy. Calibration and the esp-matter attribute namespaces survive. |
 
 Token renewal writes and checks the Xiaomi record before committing the
@@ -211,7 +224,8 @@ make writes across namespaces or partitions atomic.
 
 ## Returning to Xiaomi firmware
 
-The original application can still use its own settings from `minvs`.
+The original application can still use its own settings from `minvs`, without
+the account when that was removed under this firmware.
 It can also reinitialize system NVS if it encounters an incompatible
 format. Its crash handler can write to `coredump`, overwriting Matter
 data and reducing the capacity available on a subsequent installation.

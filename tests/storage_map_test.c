@@ -125,8 +125,17 @@ esp_err_t esp_partition_read(const esp_partition_t *partition, size_t offset, vo
   memcpy(destination, &top[partition->address - TOP_OFFSET + offset], size);
   return ESP_OK;
 }
+static unsigned minvs_writes;
+static bool minvs_write_lost;
 esp_err_t esp_partition_write(const esp_partition_t *partition, size_t offset, const void *source,
                               size_t size) {
+  if (partition != &registered && !strcmp(partition->label, "minvs")) {
+    ++minvs_writes;
+    assert(partition->address == 0x3F8000 && size == 1 && offset < 0x4000);
+    if (!minvs_write_lost)
+      top[0x5000 + offset] &= *(const uint8_t *)source;
+    return ESP_OK;
+  }
   ++mimcu_writes;
   memcpy(mimcu_at(partition, offset, size), source, size);
   return ESP_OK;
@@ -747,11 +756,26 @@ static void stock_records(void) {
     flash = refused[i].table;
     flash_count = 1;
     assert(storage_map_stock_records_read(0, back, 16) == refused[i].expected);
+    assert(storage_map_stock_record_retire(0) == refused[i].expected);
   }
-  assert(minvs_reads == 2);
+  assert(minvs_reads == 2 && !minvs_writes);
   flash = stock_flash;
   flash_count = sizeof(stock_flash) / sizeof(stock_flash[0]);
   expect_minvs_untouched();
+  /* The one write: the flag of a live record, and only where one starts. */
+  assert(storage_map_stock_record_retire(0x100) == ESP_ERR_INVALID_STATE);
+  assert(storage_map_stock_record_retire(0x3FFE) == ESP_ERR_INVALID_SIZE && !minvs_writes);
+  uint8_t kept[0x4000];
+  memcpy(&top[0x5100], (const uint8_t[]){0x55, 0xAA, 0xFF}, 3);
+  memcpy(kept, &top[0x5000], sizeof(kept));
+  minvs_write_lost = true;
+  assert(storage_map_stock_record_retire(0x100) == ESP_FAIL && minvs_writes == 1);
+  minvs_write_lost = false;
+  assert(storage_map_stock_record_retire(0x100) == ESP_OK && minvs_writes == 2);
+  kept[0x102] = 0xFE;
+  assert(!memcmp(kept, &top[0x5000], sizeof(kept)));
+  assert(storage_map_stock_record_retire(0x100) == ESP_ERR_INVALID_STATE && minvs_writes == 2);
+  fill_top(0x77);
 }
 
 int main(int argc, char **argv) {
