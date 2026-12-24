@@ -21,6 +21,12 @@
 #else
 #define PURIFIER_LEVELS 15
 #endif
+/* 4 and 4 Pro read the filter tag, and report a missing one as fault 4. */
+#if PURIFIER_MB5 || PURIFIER_VB4
+#define PURIFIER_FILTER_TAG 1
+#else
+#define PURIFIER_FILTER_TAG 0
+#endif
 #if PURIFIER_ZA1
 #define PURIFIER_HAS_MANUAL 0
 #else

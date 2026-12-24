@@ -156,6 +156,8 @@ inline int esp_wifi_set_config(int, const wifi_config_t *c) {
   // wifi_sta_config_t.listen_interval: "Defaults to 3 if set to 0"; read back as 3.
   if (!fixture::config.sta.listen_interval)
     fixture::config.sta.listen_interval = 3;
+  // wifi_sta_config_t.pmf_cfg.capable is deprecated: the driver always reads it back as set.
+  fixture::config.sta.pmf_cfg.capable = true;
   return fixture::wifi_error;
 }
 inline int esp_wifi_get_config(int, wifi_config_t *c) {

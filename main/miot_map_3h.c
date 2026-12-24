@@ -44,7 +44,7 @@ typedef struct {
  * be unavailable at runtime (for example filter life on the simulated boards). */
 static const property_spec_t specs[] = {
     {PURIFIER_POWER, MB3_BOOL, 0, 1, true},
-    {PURIFIER_FAULT, MB3_INTEGER, 0, PURIFIER_MODERN ? 2 : 4, false},
+    {PURIFIER_FAULT, MB3_INTEGER, 0, PURIFIER_MODERN && !PURIFIER_FILTER_TAG ? 2 : 4, false},
     {PURIFIER_MODE, MB3_INTEGER, 0, PURIFIER_HAS_MANUAL ? 3 : 2, true},
     {PURIFIER_FAVORITE, MB3_INTEGER, 0, PURIFIER_LEVELS - 1, true},
     {PURIFIER_PM25, MB3_INTEGER, 0, PURIFIER_MODERN ? 1000 : 600, false},
@@ -74,7 +74,8 @@ static const property_spec_t specs[] = {
 #if PURIFIER_MB5 || PURIFIER_VB4
     {9, 4, MB3_INTEGER, 0, 2000, false}, // target RPM
     {PURIFIER_DOOR, MB3_BOOL, 0, 1, false},
-    {9, 9, MB3_INTEGER, 1, 3, true}, // manual level alias
+    {9, 9, MB3_INTEGER, 1, 3, true},     // manual level alias
+    {4, 4, MB3_INTEGER, 0, 1000, false}, // filter days left
 #endif
 #if PURIFIER_VB4
     {15, 1, MB3_INTEGER, 0, 11, true}, // favorite alias
@@ -405,8 +406,8 @@ bool miot_map_poll(void) {
 #endif
   };
 #if PURIFIER_COMPANION
-  /* Simulated controllers have no filter life snapshot. Preserve explicit
-   * GETs but keep -4004 replies out of periodic status batches. */
+  /* Elite and Smartmi controllers have no filter life snapshot. Preserve explicit
+   * GETs but keep their -4004 replies out of periodic status batches. */
   static const miot_property_t product[] = {
 #if PURIFIER_ZA1
       {3, 1, ""},
@@ -417,10 +418,15 @@ bool miot_map_poll(void) {
       {2, 7, ""},
 #endif
 #if PURIFIER_MEB1 || PURIFIER_VB4
-      {3, 8, ""},  {3, 9, ""},
+      {3, 8, ""},
+      {3, 9, ""},
 #endif
 #if PURIFIER_MB5 || PURIFIER_VB4
       {9, 9, ""},
+#endif
+#if PURIFIER_FILTER_TAG
+      {PURIFIER_FILTER_LIFE, ""},
+      {PURIFIER_FILTER_HOURS, ""},
 #endif
 #if PURIFIER_VB4
       {15, 1, ""},

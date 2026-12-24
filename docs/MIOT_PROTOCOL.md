@@ -113,7 +113,9 @@ properties have a Matter mapping.
 
 Elite, 4, 4 Pro and Smartmi cycle through **core, core, extra, core, core,
 product** with [profile-specific IDs](../main/purifier_wire.h). Their periodic
-batches omit filter counters. The 4 and 4 Pro have 12 Favorite levels.
+batches omit filter counters, except on the 4 and 4 Pro, which read `4:1` and `4:3`
+from the filter tag. The 4 and 4 Pro have 12 Favorite levels. Their fault `2:2` is 1 for
+the particle sensor, 2 for temperature, 3 for humidity and 4 for a missing filter tag.
 Elite and Smartmi have 15. Smartmi omits Manual mode (Preset in Matter). The robot uses its own
 [read and action schedule](../robot/docs/MIOT_RPC.md).
 

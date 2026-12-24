@@ -175,9 +175,13 @@ void update_operation(const purifier_snapshot_t &s) {
   previous = state;
   if (state >= 0x100) {
 #if PURIFIER_MODERN
-    const char *labels[] = {
-        "None",    "Particle sensor fault", "Climate sensor fault", "Unknown", "Unknown",
-        "Unknown", "Filter door open"};
+    const char *labels[] = {"None",
+                            "Particle sensor fault",
+                            "Climate sensor fault",
+                            "Humidity sensor fault",
+                            "Filter missing",
+                            "Unknown",
+                            "Filter door open"};
 #elif PURIFIER_ZA1
     const char *labels[] = {"None", "Fan stall", "Fan stopped", "Particle sensor fault",
                             "Climate sensor fault"};
