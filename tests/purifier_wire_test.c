@@ -132,9 +132,11 @@ static void polling(void) {
   core();
   assert(mcu_link_poll());
 #if (TEST_ID == PURIFIER_ID_ZA1)
-  down("down get_properties 3 1 15 13", "result 3 1 0 360 15 13 0 true");
+  down("down get_properties 3 1 15 13 4 3 4 5",
+       "result 3 1 0 360 15 13 0 true 4 3 0 79 4 5 0 1517");
 #elif (TEST_ID == PURIFIER_ID_MEB1)
-  down("down get_properties 2 6 2 7 3 8 3 9", "result 2 6 0 true 2 7 0 false 3 8 0 99 3 9 0 4");
+  down("down get_properties 2 6 2 7 3 8 3 9 4 1 4 3",
+       "result 2 6 0 true 2 7 0 false 3 8 0 99 3 9 0 4 4 1 0 79 4 3 0 1517");
 #elif (TEST_ID == PURIFIER_ID_MB5)
   down("down get_properties 2 6 9 9 4 1 4 3 4 4",
        "result 2 6 0 true 9 9 0 1 4 1 0 79 4 3 0 1517 4 4 0 228");
@@ -152,12 +154,8 @@ static void polling(void) {
   assert(s.favorite.valid && s.favorite.value == PURIFIER_LEVELS - 1);
   assert(s.brightness.valid && s.brightness.value == 0 && s.child_lock.value == 1);
   assert(s.rpm.valid && s.rpm.value == 1100 && s.door_open == (PURIFIER_LEVELS == 12));
-#if TEST_ID == PURIFIER_ID_MB5 || TEST_ID == PURIFIER_ID_VB4
   assert(s.filter_life.valid && s.filter_life.value == 79);
   assert(s.filter_hours.valid && s.filter_hours.value == 1517);
-#else
-  assert(!s.filter_life.valid && !s.filter_hours.valid);
-#endif
   miot_mb3_value_t value;
 #if TEST_ID <= PURIFIER_ID_VB4
   assert(mcu_link_get(13, 2, &value) && value.number == 2);
@@ -222,6 +220,18 @@ static void requests(void) {
   assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){2, 2, "1"}) == -4002);
   assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){2, 1, "1"}) == -4005);
   assert(mcu_link_refusal(MIOT_ACTION, &(miot_property_t){8, 1, ""}) == -4003);
+  /* Filter reset is an action of 4 and 4 Pro alone. */
+  assert(mcu_link_refusal(MIOT_ACTION, &(miot_property_t){4, 1, ""}) ==
+         (PURIFIER_LEVELS == 12 ? 0 : -4003));
+  /* Used filter hours have three addresses, statistics two. */
+  const int32_t modern = PURIFIER_MODERN ? 0 : -4003, smartmi = PURIFIER_MODERN ? -4001 : 0;
+  assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){10, 1, "0"}) == modern);
+  assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){9, 2, "0"}) == (PURIFIER_MEB1 ? -4003 : 0));
+  assert(mcu_link_refusal(MIOT_GET, &(miot_property_t){13, 1, ""}) == smartmi);
+  assert(mcu_link_refusal(MIOT_GET, &(miot_property_t){11, 1, ""}) ==
+         (PURIFIER_LEVELS == 12 ? 0 : -4001));
+  assert(mcu_link_refusal(MIOT_SET, &(miot_property_t){PURIFIER_MODERN ? 9 : 15,
+                                                       PURIFIER_MODERN ? 8 : 6, "1"}) == -4002);
   assert(mcu_link_set_brightness(2));
 #if (TEST_ID == PURIFIER_ID_ZA1)
   down("down set_properties 6 1 2", "result 6 1 0");

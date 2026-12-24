@@ -88,7 +88,7 @@ and accepted ranges depend on the controller and product profile.
 | 0 | accepted; for a read, the value follows |
 | -4001 | read of a property the controller does not list |
 | -4002 | write of PM2.5 `3:6`, or of the filter use `9:2` without a filter tag |
-| -4003 | write or action the controller does not handle (the filter reset `4:1` included) |
+| -4003 | write or action the controller does not handle (the filter reset `4:1` on 3H, Elite and Smartmi included) |
 | -4004 | the controller has no value now, or no matched answer came within 5 seconds |
 | -4005 | value refused; also given by the ESP32 to a value the UART line cannot carry (not a JSON scalar, or longer than 127 characters) |
 
@@ -125,8 +125,11 @@ controller's. Check client-specific methods against the inventory below.
   properties; without it the answer carries the device identifier.
 - `in` may be left out or be an empty array. An action with arguments is refused with
   `-32602`: the UART engine sends argument-free actions only, and no published action has any.
-- The 3H controller handles `8:1` toggle and `8:2` toggle-mode. Unsupported
-  actions, including filter reset `4:1`, return `-4003`.
+- The 3H controller handles `8:1` toggle and `8:2` toggle-mode. Elite, 4 and
+  4 Pro have `2:1` toggle, `9:1` next mode and `9:2` next manual level. Filter
+  reset `4:1` exists on 4 and 4 Pro and needs a readable filter tag. Other
+  actions return `-4003`. The other models set the used filter hours to 0
+  instead, on `10:1` for the Elite and `9:2` for 3H and Smartmi.
 - A relayed action is one UART transaction (`down action 8 1`). `code` is the status the
   STM32 matched to it, 0 for success; `-4004` when no matched answer came within 5 seconds.
   `out` is always empty: the published actions have no output values, and values an MCU
