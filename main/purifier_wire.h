@@ -14,6 +14,7 @@ typedef struct {
   purifier_address_t target_rpm, filter_days, ionizer;
 } purifier_wire_t;
 
+// clang-format off
 #define PURIFIER_WIRE_MB3                                                                          \
   {{2, 2}, {2, 1},  {2, 5}, {2, 4},   {3, 6},  {3, 7},   {3, 8},  {4, 3}, {4, 5}, {5, 1},          \
    {7, 1}, {10, 8}, {6, 1}, {10, 10}, {15, 5}, {15, 12}, {10, 9}, {0, 0}, {0, 0}}
@@ -27,6 +28,7 @@ typedef struct {
 #define PURIFIER_WIRE_ZA1                                                                          \
   {{2, 1}, {2, 2},   {2, 5}, {0, 0},   {3, 6}, {3, 7},  {3, 8}, {4, 3}, {4, 5}, {5, 1},            \
    {7, 1}, {10, 11}, {6, 1}, {10, 10}, {0, 0}, {16, 1}, {0, 0}, {0, 0}, {0, 0}}
+// clang-format on
 
 #if PURIFIER_UNIFIED
 #ifdef __cplusplus
