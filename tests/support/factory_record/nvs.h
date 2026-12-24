@@ -5,7 +5,9 @@
 #include "esp_partition.h"
 #include <stdbool.h>
 
+#ifndef ESP_FAIL
 #define ESP_FAIL (-1)
+#endif
 #define ESP_ERR_NVS_NOT_FOUND 0x1102
 #define ESP_ERR_NVS_TYPE_MISMATCH 0x1103
 #define ESP_ERR_NVS_NOT_ENOUGH_SPACE 0x1105
