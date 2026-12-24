@@ -21,6 +21,19 @@ int main(void) {
   miot_lifecycle_finish(&s, true);
   assert(miot_lifecycle_take(&s, 60349) == MIOT_LIFE_NONE);
   assert(miot_lifecycle_take(&s, 60350) == MIOT_LIFE_COMMISSION);
+  /* A factory reset soon after a pairing request, not while that one is still to run, and
+   * nothing else that soon. */
+  s = (miot_lifecycle_t){0};
+  assert(miot_lifecycle_reserve(&s, MIOT_LIFE_COMMISSION, 1000));
+  miot_lifecycle_finish(&s, true);
+  assert(!miot_lifecycle_reserve(&s, MIOT_LIFE_FACTORY_RESET, 1100));
+  assert(miot_lifecycle_take(&s, 1250) == MIOT_LIFE_COMMISSION);
+  assert(!miot_lifecycle_reserve(&s, MIOT_LIFE_COMMISSION, 9000));
+  assert(!miot_lifecycle_reserve(&s, MIOT_LIFE_REBOOT, 9000));
+  assert(miot_lifecycle_reserve(&s, MIOT_LIFE_FACTORY_RESET, 9000));
+  miot_lifecycle_finish(&s, true);
+  assert(miot_lifecycle_take(&s, 13000) == MIOT_LIFE_FACTORY_RESET);
+  assert(!miot_lifecycle_reserve(&s, MIOT_LIFE_FACTORY_RESET, 14000));
   s = (miot_lifecycle_t){0};
   assert(miot_lifecycle_reserve(&s, MIOT_LIFE_FACTORY_RESET, UINT32_MAX - 2000));
   miot_lifecycle_finish(&s, true);

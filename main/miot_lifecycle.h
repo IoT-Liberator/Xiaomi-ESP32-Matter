@@ -9,7 +9,7 @@ typedef enum {
 } miot_lifecycle_action_t;
 typedef enum { MIOT_LIFE_RESERVE, MIOT_LIFE_COMMIT, MIOT_LIFE_CANCEL } miot_lifecycle_phase_t;
 typedef struct {
-  miot_lifecycle_action_t action;
+  miot_lifecycle_action_t action, last;
   uint32_t due_ms, last_ms;
   bool committed, seen;
 } miot_lifecycle_t;

@@ -1,9 +1,12 @@
 #include "miot_lifecycle.h"
 bool miot_lifecycle_reserve(miot_lifecycle_t *s, miot_lifecycle_action_t action, uint32_t now) {
-  if (action < MIOT_LIFE_COMMISSION || action > MIOT_LIFE_FACTORY_RESET || s->action ||
-      (s->seen && now - s->last_ms < 30000u))
+  /* One action in 30 s. A pairing request does not hold back a factory reset: at the panel both
+   * are holds of the same keys, and the MCU has already set its own defaults when it asks. */
+  bool too_soon = s->seen && now - s->last_ms < 30000u &&
+                  !(action == MIOT_LIFE_FACTORY_RESET && s->last == MIOT_LIFE_COMMISSION);
+  if (action < MIOT_LIFE_COMMISSION || action > MIOT_LIFE_FACTORY_RESET || s->action || too_soon)
     return false;
-  s->action = action;
+  s->action = s->last = action;
   s->last_ms = now;
   s->seen = true;
   s->committed = false;
