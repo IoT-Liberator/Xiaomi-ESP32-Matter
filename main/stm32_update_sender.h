@@ -31,6 +31,10 @@ extern "C" {
 #define STM32_UPDATE_TOTAL_MS (PURIFIER_COMPANION ? 300000u : 180000u) /* the whole transfer */
 #define STM32_UPDATE_RETRIES (PURIFIER_COMPANION ? 25u : 8u) /* of one block, and of the end */
 #define STM32_UPDATE_OFFERS 3u /* the application, then the bootloader, and one spare */
+/* The original Smartmi application takes 2.2 s from the offer to its restart and goes on polling
+ * meanwhile. After the first three, all but the 3H get a few more offers this far apart. */
+#define STM32_UPDATE_LATE_OFFERS (PURIFIER_COMPANION ? 3u : 0u)
+#define STM32_UPDATE_LATE_OFFER_MS 3000u
 /* A poll sooner than this after an offer was on its way before the offer: polls queued while
  * the image was being checked, read in one go. Only a later poll answers the offer. */
 #define STM32_UPDATE_STALE_POLL_MS 100u

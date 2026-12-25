@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Bring the controller firmware that belongs with the application. A purifier with the original or an older controller firmware fetches the signed file from `ota.iot-liberator.org` and installs it. An image that the owner installed over the LAN stays.
+- Wait for the original controller firmware of the Smartmi, which restarts only two seconds after it has taken the offer of an update.
+- Take the image for all five purifiers over an image for one model. `tools/rename-image.py` makes the file for that step.
 - Register PM1 and PM10 in Matter only when the particle sensor of the unit supplies them. A 3H with an H43 sensor has neither. With an H42 or H44 sensor the unit restarts once and then has both.
 - Publish the particle sensor (serial, kind and fan), the MCU version, the target RPM, the filter days and the ionizer setting in the vendor cluster, attributes 44 to 50.
 - AutoCurve on every purifier: endpoints 6 to 12, vendor attributes 36 to 43 and the 60 s PM2.5 average. The profiles act when the controller publishes the curve capability.

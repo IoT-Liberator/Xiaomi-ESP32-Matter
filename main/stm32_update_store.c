@@ -400,9 +400,14 @@ bool stm32_update_store_commit(stm32_update_writer_t *writer, const uint8_t sha2
       HEADER_MAGIC, STM32_UPDATE_STORE_FORMAT, (uint8_t)writer->kind, 0, writer->length, {0}, 0, 0};
   const uint32_t committed = COMMITTED;
   uint8_t digest[32];
+  static const uint8_t any[32];
+  uint8_t appended[32];
   bool whole = sha256 && writer->written == writer->length;
-  if (!sha_end(&writer->sha, whole, digest) || memcmp(digest, sha256, 32) ||
-      !slot_of(writer->kind, &slot) || !labelled() ||
+  if (!sha_end(&writer->sha, whole, appended))
+    return false;
+  if (writer->kind == STM32_UPDATE_APP && !memcmp(sha256, any, 32))
+    sha256 = appended;
+  if (memcmp(appended, sha256, 32) || !slot_of(writer->kind, &slot) || !labelled() ||
       !scan(writer->kind, &slot, writer->length, digest) || memcmp(digest, sha256, 32))
     return false;
   memcpy(header.sha256, digest, 32);

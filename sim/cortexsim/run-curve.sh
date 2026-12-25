@@ -15,9 +15,13 @@ source "$(dirname "$0")/common.sh"
 build_simulator
 if [[ $profile == mb3 ]]; then
   require_boards 3h
-  keys=$(umask 077 && mktemp -d)
-  trap 'rm -rf "$keys"' EXIT
-  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$keys/mcu.pem" 2>/dev/null
+  # SCENARIO=release needs the key that the ESP32 image was built with.
+  keys=${E2E_KEYS:-}
+  if [[ -z $keys ]]; then
+    keys=$(umask 077 && mktemp -d)
+    trap 'rm -rf "$keys"' EXIT
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$keys/mcu.pem" 2>/dev/null
+  fi
   build_mcu_images "$keys/mcu.pem"
 else
   require_boards "$profile"

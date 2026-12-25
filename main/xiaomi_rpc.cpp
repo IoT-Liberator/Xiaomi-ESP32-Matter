@@ -14,6 +14,7 @@
 // MCU images exist only for a product whose MCU runs this project's firmware.
 #if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_HOST_TEST)
 #define MCU_IMAGES 1
+#include "mcu_auto.h"
 #include "stm32_update.h"
 #endif
 #ifdef MIOT_HOST_TEST
@@ -434,6 +435,8 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
       return error(-32602, "Require mcu_url alone, file_sha256 and install");
     if (!xiaomi_lan_ota_target(url->valuestring, lan_peer))
       return error(-32602, "OTA requires an authenticated LAN caller hosting its own image");
+    if (install)
+      mcu_auto_keep();
     return stm32_update_start(url->valuestring, sha->valuestring, kind, install != 0,
                               cJSON_IsTrue(field(params, "replace")),
                               cJSON_IsTrue(field(params, "without_backup")))
@@ -445,6 +448,7 @@ cJSON *dispatch(uint64_t did, const char *method, const cJSON *params, const cha
     bool stock = cJSON_IsString(name) && !strcmp(name->valuestring, "stock");
     if (!stock && (!cJSON_IsString(name) || strcmp(name->valuestring, "app")))
       return error(-32602, "image is app or stock");
+    mcu_auto_keep();
     return stm32_update_start(nullptr, nullptr, stock ? STM32_UPDATE_STOCK : STM32_UPDATE_APP, true,
                               false, cJSON_IsTrue(field(params, "without_backup")))
                ? one_string("ok")

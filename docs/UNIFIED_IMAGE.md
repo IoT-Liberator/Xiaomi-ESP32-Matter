@@ -26,11 +26,21 @@ that model and restarts once. If it cannot be stored there is no restart.
 The original Elite controller firmware does not contain `MIIO_model_req`. It is recognized from the
 stored settings, or from the line it sends when it starts.
 
+## Over an image for one model
+
+An installed image for one model accepts updates only under its own name, such as
+`airpurifier_vb4_matter`. [rename-image.py](../tools/rename-image.py) gives this image that name and signs it again:
+
+```sh
+python3 tools/rename-image.py build-all/airpurifier_matter-ota.bin airpurifier_vb4_matter \
+  "$OTA_SIGNING_KEY" vb4-to-unified-ota.bin
+```
+
+The code inside is the same. Once it runs, it accepts `airpurifier_matter`, and `airpurifier_matter` accepts only
+itself. No model's image can take its place again over the network.
+
 ## Limits
 
-- An installed image for one model does not accept this one over the LAN or as a Matter update. The
-  ESP32 compares the application name, which differs. It can be installed over a
-  cable, or by the original firmware from the Xiaomi cloud.
 - The verifier below prints the room left in the 1,441,792-byte slot. Every model's code takes part of
   it on every unit.
 - The image is tested in the emulator only.

@@ -53,6 +53,9 @@ sim/cortexsim/run-paired.sh meb1 "$PWD/build-meb1"
 sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
 SCENARIO=filter sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
 SCENARIO=particles sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
+# An older controller replaced by itself. The image needs -DMCU_RELEASE_URL=http://10.0.2.1:18480/stm32
+# and the public half of $E2E_KEYS/mcu.pem.
+SCENARIO=release sim/cortexsim/run-curve.sh mb3 "$PWD/build-all"
 ```
 
 A product whose board the pinned simulator does not have is a failure. Logs go

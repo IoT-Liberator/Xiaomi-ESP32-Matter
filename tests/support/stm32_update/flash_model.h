@@ -33,6 +33,7 @@ void flash_model_image(uint8_t *image, uint32_t length, uint8_t marker);
  * P-256: the one whose public key the store trusts (stm32_update_signing_key), and another. */
 enum { FLASH_MODEL_TRUSTED_KEY = 0, FLASH_MODEL_OTHER_KEY = 1 };
 void flash_model_sign(uint8_t *image, uint32_t length, int key);
+void flash_model_sign_version(uint8_t *image, uint32_t length, int key, uint8_t patch); /* 1.2.x */
 /* The store trusts this public key from now on (65 bytes, uncompressed point). */
 void flash_model_trust(const uint8_t key[65]);
 /* The store trusts a new key that nothing has signed with: what a firmware with another key

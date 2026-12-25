@@ -5,6 +5,7 @@ extern "C" {
 #include "mcu_link.h"
 }
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -238,6 +239,31 @@ void run(void *opaque) {
   state.store(result == STM32_UPDATE_DONE ? Idle : Failed);
   vTaskDelete(nullptr);
 }
+// Takes the job over, also when it cannot start.
+bool launch(Job *job) {
+  State previous = state.load();
+  job->fetch = job->url[0] != 0;
+  if ((previous != Idle && previous != Failed) ||
+      !state.compare_exchange_strong(previous, job->fetch ? Downloading : Installing)) {
+    delete job;
+    return false;
+  }
+  // The maintenance lease is the one the application's own updates take: one update at a time.
+  if (!mcu_link_begin_maintenance()) {
+    state.store(previous);
+    delete job;
+    return false;
+  }
+  percent.store(0);
+  if (xTaskCreate(run, "mcu_update", 8192, job, 4, nullptr) != pdPASS) {
+    mcu_link_maintenance_blocked(false);
+    last.store(STM32_UPDATE_E_BUSY);
+    state.store(Failed);
+    delete job;
+    return false;
+  }
+  return true;
+}
 } // namespace
 
 extern "C" bool stm32_update_start(const char *url, const char *sha256_hex,
@@ -262,34 +288,23 @@ extern "C" bool stm32_update_start(const char *url, const char *sha256_hex,
     }
     job->digest[i / 2] = (uint8_t)(job->digest[i / 2] << 4 | digit);
   }
-  State previous = state.load();
-  if ((previous != Idle && previous != Failed) ||
-      !state.compare_exchange_strong(previous, url ? Downloading : Installing)) {
-    delete job;
-    return false;
-  }
-  // The maintenance lease is the one the application's own updates take: one update at a time.
-  if (!mcu_link_begin_maintenance()) {
-    state.store(previous);
-    delete job;
-    return false;
-  }
   if (url)
     strcpy(job->url, url);
-  job->fetch = url != nullptr;
   job->kind = kind;
   job->install = install;
   job->replace = replace;
   job->without_backup = without_backup;
-  percent.store(0);
-  if (xTaskCreate(run, "mcu_update", 8192, job, 4, nullptr) != pdPASS) {
-    mcu_link_maintenance_blocked(false);
-    last.store(STM32_UPDATE_E_BUSY);
-    state.store(Failed);
-    delete job;
+  return launch(job);
+}
+extern "C" bool stm32_update_start_release(void) {
+  auto *job = new (std::nothrow) Job{};
+  if (!job)
     return false;
-  }
-  return true;
+  // The digest stays zero: any, as long as it is signed (main/stm32_update_store.h).
+  snprintf(job->url, sizeof job->url, MCU_RELEASE_URL "/v" MCU_RELEASE "/%s.signed.bin",
+           strrchr(MIOT_PRODUCT_MODEL, '.') + 1);
+  job->kind = STM32_UPDATE_APP;
+  return launch(job);
 }
 extern "C" void stm32_update_resume(void) {
 #if PURIFIER_WITH_RAW_LOADER

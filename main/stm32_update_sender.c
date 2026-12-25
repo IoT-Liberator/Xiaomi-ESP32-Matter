@@ -187,7 +187,10 @@ static size_t text(stm32_update_sender_t *sender, uint8_t byte, uint32_t now, ui
     return 0;
   /* A poll after an offer: the peer that took the offer has restarted into its bootloader, or
    * the peer does not know the offer. A few offers tell the two apart. */
-  if (sender->offers >= STM32_UPDATE_OFFERS)
+  if (PURIFIER_COMPANION && sender->offers >= STM32_UPDATE_OFFERS &&
+      (uint32_t)(now - sender->offered_at) < STM32_UPDATE_LATE_OFFER_MS)
+    return 0;
+  if (sender->offers >= STM32_UPDATE_OFFERS + STM32_UPDATE_LATE_OFFERS)
     return stop(sender, STM32_UPDATE_NOT_ACCEPTED, tx);
   ++sender->offers;
   sender->phase = STM32_UPDATE_OFFERED;

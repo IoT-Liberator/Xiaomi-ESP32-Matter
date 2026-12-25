@@ -250,7 +250,9 @@ jobs:
           (
             . "$RUNNER_TEMP/3h-sdk/esp-idf/export.sh"
             . "$ESP_MATTER_PATH/export.sh"
-            PURIFIER_PROFILE=all MATTER_BUILD_OUT="$out" ./tools/build-firmware.sh
+            # The release server of this image is the simulation (sim/cortexsim/test_release.py).
+            PURIFIER_PROFILE=all MATTER_BUILD_OUT="$out" ./tools/build-firmware.sh \
+              -DMCU_RELEASE_URL=http://10.0.2.1:18480/stm32
             python3 tools/verify-purifier-candidate.py --profile all --build "$out" --key "$public_key"
           )
           for profile in mb3 meb1 mb5 vb4 za1; do
@@ -264,6 +266,7 @@ jobs:
             SCENARIO=particles ./sim/cortexsim/run-curve.sh "$profile" "$out"
             [[ $profile == mb3 ]] || SCENARIO=filter ./sim/cortexsim/run-curve.sh "$profile" "$out"
           done
+          E2E_KEYS="$RUNNER_TEMP/keys" SCENARIO=release ./sim/cortexsim/run-curve.sh mb3 "$out"
           python3 -B -m sim.purifiers.unknown --build "$out" --settings zhimi.unknown.x1 --profile vb4
           python3 -B -m sim.purifiers.unknown --build "$out" --settings zhimi.airpurifier.mb3 --profile vb4
       - name: Upload results

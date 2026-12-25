@@ -137,6 +137,9 @@ void flash_model_image(uint8_t *image, uint32_t length, uint8_t marker) {
   flash_model_sign(image, length, FLASH_MODEL_TRUSTED_KEY);
 }
 void flash_model_sign(uint8_t *image, uint32_t length, int key) {
+  flash_model_sign_version(image, length, key, 3);
+}
+void flash_model_sign_version(uint8_t *image, uint32_t length, int key, uint8_t patch) {
   uint8_t *block = image + STM32_UPDATE_SIGNED_OFFSET, point[65], hash[32], der[80];
   const unsigned char *cursor = der;
   const BIGNUM *r, *s;
@@ -146,12 +149,12 @@ void flash_model_sign(uint8_t *image, uint32_t length, int key) {
   memset(block, 0, STM32_UPDATE_SIGNED_BYTES);
   memset(image + STM32_UPDATE_SIGNED_OFFSET + STM32_UPDATE_SIGNED_BYTES, 0xFF,
          0x200 - STM32_UPDATE_SIGNED_OFFSET - STM32_UPDATE_SIGNED_BYTES);
-  put(block, 0x4749534Du);                    /* "MSIG" */
-  block[4] = 1;                               /* format */
-  block[6] = STM32_UPDATE_SIGNED_KIND;        /* the product */
-  block[7] = 1;                               /* ECDSA P-256 */
-  block[8] = 1, block[10] = 2, block[12] = 3; /* 1.2.3 */
-  put(block + 0x10, 4);                       /* build */
+  put(block, 0x4749534Du);                        /* "MSIG" */
+  block[4] = 1;                                   /* format */
+  block[6] = STM32_UPDATE_SIGNED_KIND;            /* the product */
+  block[7] = 1;                                   /* ECDSA P-256 */
+  block[8] = 1, block[10] = 2, block[12] = patch; /* 1.2.x */
+  put(block + 0x10, 4);                           /* build */
   put(block + 0x14, length);
   flash_model_sha256(point, sizeof(point), hash);
   memcpy(block + 0x18, hash, 8);

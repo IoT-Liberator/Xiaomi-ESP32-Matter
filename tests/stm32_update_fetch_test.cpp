@@ -18,6 +18,7 @@ extern "C" {
 
 namespace {
 unsigned last_percent, progress_calls;
+const char *server_name = "127.0.0.1";
 void progress(unsigned percent) {
   assert(percent >= last_percent && percent <= 100);
   last_percent = percent;
@@ -56,7 +57,7 @@ stm32_update_result_t fetch(const std::vector<uint8_t> &body, size_t announced,
     close(peer);
   });
   char url[80];
-  snprintf(url, sizeof(url), "http://127.0.0.1:%u/mcu.bin", ntohs(address.sin_port));
+  snprintf(url, sizeof(url), "http://%s:%u/mcu.bin", server_name, ntohs(address.sin_port));
   last_percent = progress_calls = 0;
   stm32_update_result_t result = stm32_update_fetch(url, kind, digest, replace, progress);
   // A fetch that never connected leaves the server waiting: wake it.
@@ -167,6 +168,24 @@ int main() {
   assert(absent(STM32_UPDATE_APP));
   assert(fetch(damaged, damaged.size(), STM32_UPDATE_APP, other) == STM32_UPDATE_E_VERIFY);
   assert(absent(STM32_UPDATE_APP));
+  // From the release server: any content that is signed, of the version wanted. The images here are
+  // signed as 1.2.3.
+  static const uint8_t any[32]{};
+  server_name = "localhost"; // by its name
+  assert(fetch(damaged, damaged.size(), STM32_UPDATE_APP, any) == STM32_UPDATE_E_VERIFY);
+  assert(absent(STM32_UPDATE_APP));
+  assert(fetch(foreign, foreign.size(), STM32_UPDATE_APP, any) == STM32_UPDATE_E_SIGNATURE);
+  assert(fetch(next, next.size(), STM32_UPDATE_APP, any) == STM32_UPDATE_DONE);
+  assert(holds(STM32_UPDATE_APP, next));
+  auto older = image((uint32_t)next.size(), 0x33);
+  flash_model_sign_version(older.data(), (uint32_t)older.size(), FLASH_MODEL_TRUSTED_KEY, 2);
+  flash_model_state.writes = flash_model_state.erased_sectors = 0;
+  assert(fetch(older, older.size(), STM32_UPDATE_APP, any) == STM32_UPDATE_E_FORMAT);
+  assert(!flash_model_state.writes && !flash_model_state.erased_sectors);
+  assert(holds(STM32_UPDATE_APP, next));
+  server_name = "127.0.0.1";
+  // A backup always needs its digest.
+  assert(fetch(next, next.size(), STM32_UPDATE_STOCK, any, true) != STM32_UPDATE_DONE);
   // Repeating the download is the recovery.
   assert(fetch(next, next.size(), STM32_UPDATE_APP, other) == STM32_UPDATE_DONE);
   assert(holds(STM32_UPDATE_APP, next));

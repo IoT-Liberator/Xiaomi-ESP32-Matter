@@ -39,6 +39,9 @@ stm32_update_result_t stm32_update_fetch(const char *url, stm32_update_kind_t ki
  * taken now or is malformed. */
 bool stm32_update_start(const char *url, const char *sha256_hex, stm32_update_kind_t kind,
                         bool install, bool replace, bool without_backup);
+/* Fetches the controller firmware of this application's release for this purifier into the slot
+ * `app`. The signature, the product kind and the version decide, not a digest. */
+bool stm32_update_start_release(void);
 /* 4 Pro: takes up an update that a restart or a power cut interrupted. Call once the MCU link
  * runs. Does nothing without a record of one, or when the MCU has a running application. */
 void stm32_update_resume(void);
