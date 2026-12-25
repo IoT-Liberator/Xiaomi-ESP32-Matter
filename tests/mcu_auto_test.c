@@ -133,6 +133,16 @@ int main(void) {
   assert(fetches == 1);
   run("1.2.2+1", false, true, 300);
   assert(fetches == 2 && !installs && !record);
+  /* From then on once a day. A model without a published file is no fault: the job ends idle, and
+   * the original controller stays. */
+  for (unsigned day = 0; day < 3; ++day) {
+    last = STM32_UPDATE_E_DOWNLOAD;
+    state = NULL;
+    run("1.2.2+1", false, true, 86000);
+    assert(fetches == day + 2);
+    run("1.2.2+1", false, true, 600);
+    assert(fetches == day + 3 && !installs && !record);
+  }
 
   /* Not during a pairing, without a network or on trial, and the minute starts over after it. */
   fresh();

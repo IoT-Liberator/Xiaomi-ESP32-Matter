@@ -36,6 +36,7 @@ struct Job {
   stm32_update_kind_t kind;
   bool fetch, install, replace, without_backup;
   bool resumed;
+  bool release; // from the release server: what it does not have is no fault of the unit
   stm32_update_link_t link;
 };
 void progress(unsigned value) { percent.store(value); }
@@ -234,9 +235,10 @@ void run(void *opaque) {
   mcu_link_maintenance_blocked(false);
   if (!PURIFIER_RAW_LOADER && result == STM32_UPDATE_DONE && job->install)
     watch_boot(job);
+  const State end = result == STM32_UPDATE_DONE || job->release ? Idle : Failed;
   delete job;
   last.store(result);
-  state.store(result == STM32_UPDATE_DONE ? Idle : Failed);
+  state.store(end);
   vTaskDelete(nullptr);
 }
 // Takes the job over, also when it cannot start.
@@ -304,6 +306,7 @@ extern "C" bool stm32_update_start_release(void) {
   snprintf(job->url, sizeof job->url, MCU_RELEASE_URL "/v" MCU_RELEASE "/%s.signed.bin",
            strrchr(MIOT_PRODUCT_MODEL, '.') + 1);
   job->kind = STM32_UPDATE_APP;
+  job->release = true;
   return launch(job);
 }
 extern "C" void stm32_update_resume(void) {

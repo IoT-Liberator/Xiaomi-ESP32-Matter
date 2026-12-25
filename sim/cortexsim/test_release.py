@@ -105,6 +105,9 @@ class TheApplicationBringsItsController(unittest.TestCase):
             self.assertEqual(len(pair.asked), 1, file)
             self.assertNotIn(b'update_fw', bytes(pair.heard), file)
             self.assertFalse(pair.mcu.resets, file)
+            self.assertEqual(pair.installed(), OLDER, file)
+            update = pair.miio_call('mcu.get_update')  # nothing the owner has to look after
+            self.assertEqual((update['state'], update['boot'], update['app']), ('idle', 0, 0), file)
             pair.close()
 
     def test_mb3_the_right_controller_asks_for_nothing(self):

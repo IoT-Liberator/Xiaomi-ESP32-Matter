@@ -237,7 +237,7 @@ controller, and here it does not ask for a backup. If you want the way back,
 | Situation | What happens |
 | --- | --- |
 | The same or a newer version runs | Nothing |
-| No network, no file, or the wrong file | The controller is not touched. Next try after half an hour |
+| No network, no file for this model, or the wrong file | The controller stays as it is, and `mcu.get_update` reports no failure. Next try after half an hour, then once a day |
 | The controller does not take the file | Three tries, half an hour apart, counted across restarts. Then no more for this version |
 | A pairing, an update or a trial image | It waits |
 | You installed a controller image over the LAN | It stays, also an older one or the original, until an application wants another version |

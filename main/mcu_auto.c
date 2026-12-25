@@ -9,9 +9,10 @@
 #define TRIES 3u
 #define SETTLE_S 60u /* the controller has said the same for this long */
 #define AGAIN_S 1800u
+#define DAY_S 86400u
 
 static unsigned since, next;
-static bool counting, loading;
+static bool counting, loading, missed;
 
 static uint32_t wanted(void) {
   uint32_t number = 0;
@@ -70,9 +71,12 @@ void mcu_auto_tick(const mcu_auto_seen_t *seen, bool quiet, unsigned seconds) {
   }
   if (loading) {
     loading = false;
-    /* No network, no such file, or one that is not for this purifier: later again. */
-    if (stm32_update_last_result() != STM32_UPDATE_DONE)
-      next = seconds + AGAIN_S;
+    /* No network, no such file, or one that is not for this purifier. The controller stays as it
+     * is. Once more soon, then once a day: a model may have no published file at all. */
+    if (stm32_update_last_result() != STM32_UPDATE_DONE) {
+      next = seconds + (missed ? DAY_S : AGAIN_S);
+      missed = true;
+    }
   }
   if (seconds - since < SETTLE_S || seconds < next)
     return;
