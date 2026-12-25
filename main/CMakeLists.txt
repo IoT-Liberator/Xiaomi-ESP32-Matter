@@ -50,7 +50,7 @@ if(CONFIG_MCU_MIIO_EXT)
          "autocurve_link.c"
          "matter_autocurve.cpp" "matter_autocurve_check.cpp")
 endif()
-if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|vb4|all)$")
+if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|mb5|vb4|za1|all)$")
     # MCU images (main/stm32_update.h): the store in `mimcu`, the download, the hand-over and the
     # sender to the stock bootloader. Only where the MCU runs this project's firmware: an image
     # for a stock MCU must contain none of it (tools/check-mcu-link-symbols.py).
@@ -97,7 +97,7 @@ if(CONFIG_MCU_MIIO_EXT AND NOT PURIFIER_PROFILE MATCHES "^(za1|all)$")
     # "Information"); the MIIO-only image keeps 600.
     target_compile_definitions(${COMPONENT_LIB} PRIVATE PURIFIER_PM_MAX=1000)
 endif()
-if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|vb4|all)$")
+if(CONFIG_MCU_MIIO_EXT AND PURIFIER_PROFILE MATCHES "^(mb3|mb5|vb4|za1|all)$")
     # The public key that this project's MCU firmware must be signed with (docs/MCU_UPDATE.md,
     # "Who made the image"): a P-256 key in PEM, which tools/build-firmware.sh puts beside the
     # project. The image links it as 65 bytes of constant data.

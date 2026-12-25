@@ -13,10 +13,10 @@ Use the signed 3H application **`app-3h.signed.slot.bin`** from
 Keep the original bootloader. The unsigned `app-3h.slot.bin` is an intermediate
 output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
 
-The 3H ESP32 build includes the updater when `PURIFIER_PROFILE=mb3` and
-`CONFIG_MCU_MIIO_EXT=y`. The Elite (`meb1`), 4 (`mb5`), 4 Pro (`vb4`) and Smartmi
-(`za1`) ESP32 candidates support the UART peer in simulation. Only the 4 Pro has
-[its own updater](#the-4-pro-controller). The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
+Every ESP32 build with `CONFIG_MCU_MIIO_EXT=y` includes the updater, except the
+one for the Elite (`meb1`) alone. The 4 (`mb5`), 4 Pro (`vb4`) and Smartmi (`za1`)
+take [files of their own](#the-4-4-pro-and-smartmi-controllers). The Elite is
+refused. The [controller transfers](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/IMAGE_FORMAT.md)
 in `mcu-simulator-0.9.1.zip` are for the simulator only, including the Matter OTA
 containers. MJSTG1 uses an Amicro controller and has no MCU update path
 in this project.
@@ -211,13 +211,24 @@ an STM32 update and return to stock before release 0.9.0. That result
 predates the ESP32 0.9.2 and STM32 0.9.1 pair. See [validation](VALIDATION.md)
 for test scope.
 
-## The 4 Pro controller
+## The 4, 4 Pro and Smartmi controllers
 
-The 4 Pro (`zhimi.airp.vb4`) uses the same LAN methods, store and signing key.
-Three things differ from the 3H.
+These three use the same LAN methods, store and signing key. **This updater has not
+run on a real unit of any of them, and an update that fails can leave the
+appliance without controller firmware.** On a 4 Pro the original ESP32 firmware
+has sent files of this format to the same bootloader. For 4 and Smartmi the format
+comes from original files, and the bootloader's part was never seen.
 
-**The file.** The original transfer file has 227,330 bytes: the padded
-application, its 8-bit sum and XOR, and a CRC over all of that. Sign it with
+**The file.** An original transfer file is the padded application, its 8-bit sum
+and XOR, and a CRC over all of that.
+
+| Product | Selector | Bytes | Kind |
+| --- | --- | ---: | ---: |
+| 4 | `mb5` | 227,330 | 3 |
+| 4 Pro | `vb4` | 227,330 | 4 |
+| Smartmi | `za1` | 236,695 | 5 |
+
+Sign it with
 
 ```sh
 python3 tools/sign-mcu-image.py sign --product vb4 --key mcu-bench.pem \
@@ -225,16 +236,20 @@ python3 tools/sign-mcu-image.py sign --product vb4 --key mcu-bench.pem \
 ```
 
 The result has the 512-byte signed header of the 3H in front of the complete
-file, with product kind 4. Neither ESP32 application accepts the other
-product's image. The original firmware is stored as it is, with `mcu_kind`
-set to `stock`. The ESP32 checks the header, the signature and all three
-checks of the file before the first offer.
+file, with the kind of the product. The original firmware is stored as it is,
+with `mcu_kind` set to `stock`. The ESP32 checks the header, the signature and
+all three checks of the file before the first offer.
+
+**The wrong model.** Files for 4 and 4 Pro have the same length, address and
+checks. The signing tool takes a file only when the board name inside it matches
+`--product`, and the ESP32 takes a signed file only with its own kind. An
+original file must name the appliance's model, such as `zhimi.airp.mb5`.
 
 **The transfer.** The bootloader gets the file without its last four bytes,
-in 1,776 XMODEM blocks. The ESP32 answers `result "ready"` with `ok`, and
+in 1,776 XMODEM blocks, or 1,850 on the Smartmi. The ESP32 answers `result "ready"` with `ok`, and
 fills the last block with one `0x1A` and then `0xFF`, as the original ESP32
 firmware does. After the transfer the application is confirmed by its version
-in 91:5. It reports no image in 91:4.
+in 91:5.
 
 **No second copy.** The bootloader writes over the application. A transfer
 that breaks leaves the controller without one, and the panel and fan stay off

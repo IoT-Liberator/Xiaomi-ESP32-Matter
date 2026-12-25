@@ -1,6 +1,7 @@
-/* The 4 Pro controller update: the store with its transfer file, the sender as the original ESP32
- * firmware behaves, and a bootloader that writes over the application in place. The model takes
- * nothing for granted: length, padding, the `ok` line and the order of the blocks are checked. */
+/* The controller update of 4, 4 Pro and Smartmi (TEST_ID): the store with its transfer file, the
+ * sender as the original ESP32 firmware behaves, and a bootloader that writes over the application
+ * in place. The model takes nothing for granted: length, padding, the `ok` line and the order of
+ * the blocks are checked. */
 #include "stm32_update_link.h"
 #include "support/stm32_update/flash_model.h"
 
@@ -8,8 +9,15 @@
 #include <stdio.h>
 #include <string.h>
 
-#define FILE_BYTES STM32_UPDATE_RAW_BYTES
-#define SENT STM32_UPDATE_RAW_SENT
+#if TEST_ID == PURIFIER_ID_ZA1
+#define FILE_BYTES 236695u
+#define RESET 0x0803B53Du
+#else
+#define FILE_BYTES 227330u
+#define RESET 0x080333A5u
+#endif
+#define SENT (FILE_BYTES - 4u)
+#define BLOCKS ((SENT + 127u) / 128u)
 #define SIGNED (0x200u + FILE_BYTES)
 static uint8_t original[FILE_BYTES], ours[SIGNED], scratch[SIGNED];
 static uint32_t now;
@@ -28,11 +36,18 @@ static void seal(uint8_t *file) {
   file[FILE_BYTES - 5] = xor;
   put(file + SENT, flash_model_crc(file, SENT));
 }
+/* An original file names its model somewhere in the application, here across two reads of a scan.
+ */
+static const char *purifier_model;
+static void name(uint8_t *file, const char *model) {
+  memcpy(file + 5u * 0x240u - 7u, model, strlen(model));
+}
 static void make(uint8_t *file, uint8_t marker) {
   for (uint32_t i = 0; i < FILE_BYTES; ++i)
     file[i] = (uint8_t)(marker + i * 11u + (i >> 9));
   put(file, 0x20000930u);
-  put(file + 4, 0x080333A5u);
+  put(file + 4, RESET);
+  name(file, purifier_model);
   seal(file);
 }
 static bool save(stm32_update_kind_t kind, const uint8_t *data, uint32_t length) {
@@ -53,10 +68,24 @@ static void images(void) {
   assert(!stm32_update_store_admit(STM32_UPDATE_APP, original, FILE_BYTES));
   assert(!stm32_update_store_admit(STM32_UPDATE_STOCK, ours, SIGNED));
   assert(!stm32_update_store_admit(STM32_UPDATE_STOCK, original, FILE_BYTES - 4));
-  /* An image signed for the 3H is refused although its key is right. */
-  memcpy(scratch, ours, SIGNED);
-  scratch[STM32_UPDATE_SIGNED_OFFSET + 6] = 1;
-  assert(!stm32_update_store_admit(STM32_UPDATE_APP, scratch, SIGNED));
+  /* An image signed for another purifier is refused although its key is right. */
+  assert(ours[STM32_UPDATE_SIGNED_OFFSET + 6] == TEST_ID);
+  for (uint8_t kind = 0; kind < 8; ++kind) {
+    memcpy(scratch, ours, SIGNED);
+    scratch[STM32_UPDATE_SIGNED_OFFSET + 6] = kind;
+    assert(stm32_update_store_admit(STM32_UPDATE_APP, scratch, SIGNED) == (kind == TEST_ID));
+  }
+  /* An original file has no such mark. It has to name this model: those of 4 and 4 Pro are alike in
+   * length, address and checks. */
+  for (unsigned i = 0; i < 4; ++i) {
+    static const char *const names[] = {"zhimi.airp.mb5", "zhimi.airp.vb4", "zhimi.airpurifier.za1",
+                                        "zhimi.airp.xxx"};
+    memcpy(scratch, original, FILE_BYTES);
+    memset(scratch + 5u * 0x240u - 7u, 0x55, 24);
+    name(scratch, names[i]);
+    seal(scratch);
+    assert(save(STM32_UPDATE_STOCK, scratch, FILE_BYTES) == !strcmp(names[i], purifier_model));
+  }
   memcpy(scratch, ours, SIGNED);
   flash_model_sign(scratch, SIGNED, FLASH_MODEL_OTHER_KEY);
   assert(!stm32_update_store_admit(STM32_UPDATE_APP, scratch, SIGNED));
@@ -104,8 +133,8 @@ static void records(void) {
 
 /* The controller. */
 static struct {
-  enum { APP, RESET, WINDOW, READY, RECEIVE, SILENT } state;
-  uint8_t flash[1776 * 128 + 128];
+  enum { APP, RESTART, WINDOW, READY, RECEIVE, SILENT } state;
+  uint8_t flash[BLOCKS * 128 + 128];
   bool whole, by_sum;
   uint32_t next, waits, blocks, at;
   uint8_t packet[133];
@@ -131,7 +160,7 @@ static bool runs(const uint8_t *file) { return mcu.whole && !memcmp(mcu.flash, f
 static void tick(void) {
   if ((int32_t)(now - mcu.next) < 0)
     return;
-  if (mcu.state == RESET)
+  if (mcu.state == RESTART)
     window();
   else if (mcu.state == APP || mcu.state == WINDOW) {
     say("get_down\r", 9);
@@ -152,7 +181,7 @@ static void tick(void) {
   }
 }
 static void receive(uint8_t byte) {
-  if (mcu.state == RESET || mcu.state == SILENT)
+  if (mcu.state == RESTART || mcu.state == SILENT)
     return;
   if (mcu.state != RECEIVE) {
     if (byte != '\r') {
@@ -165,7 +194,7 @@ static void receive(uint8_t byte) {
     if (!strcmp(mcu.line, "down update_fw")) {
       ++mcu.offers;
       if (mcu.state == APP) { /* no answer: a mark, then a reset */
-        mcu.state = RESET;
+        mcu.state = RESTART;
         mcu.next = now + 1200;
       } else if (mcu.busy) {
         --mcu.busy;
@@ -187,7 +216,7 @@ static void receive(uint8_t byte) {
     return window();
   if (!mcu.have && byte == 0x04) {
     uint8_t sum = 0, xor = 0;
-    assert(mcu.blocks == 1776);
+    assert(mcu.blocks == BLOCKS);
     for (uint32_t i = 0; i < SENT - 2; ++i) {
       sum = (uint8_t)(sum + mcu.flash[i]);
       xor ^= mcu.flash[i];
@@ -214,7 +243,7 @@ static void receive(uint8_t byte) {
     say("\x06", 1);
     return;
   }
-  assert(number == (uint8_t)(mcu.blocks + 1) && mcu.blocks < 1776);
+  assert(number == (uint8_t)(mcu.blocks + 1) && mcu.blocks < BLOCKS);
   memcpy(mcu.flash + 128u * mcu.blocks++, mcu.packet + 3, 128);
   mcu.waits = 0;
   if (mcu.lost_ack && mcu.blocks == mcu.lost_ack) {
@@ -325,6 +354,12 @@ static void verdicts(void) {
 }
 
 int main(int argc, char **argv) {
+#if PURIFIER_UNIFIED
+  purifier_id = TEST_ID;
+#endif
+  purifier_model = MIOT_PRODUCT_MODEL;
+  assert(purifier_id == TEST_ID && FILE_BYTES == STM32_UPDATE_RAW_BYTES &&
+         SENT == STM32_UPDATE_RAW_SENT);
   make(original, 0x20);
   make(ours + 0x200, 0x70);
   put(ours + 4, SIGNED);
@@ -343,5 +378,6 @@ int main(int argc, char **argv) {
     flash_model_trust(key);
     assert(save(STM32_UPDATE_APP, scratch, SIGNED));
   }
-  puts("stm32_update_vb4: images, record, transfers, power cuts and verdicts pass");
+  printf("stm32_update_raw %s: images, record, transfers, power cuts and verdicts pass\n",
+         purifier_model);
 }

@@ -68,10 +68,11 @@ stm32_update_boot_t stm32_update_link_observe(stm32_update_link_t *update,
     if (update->way_back)
       return update->boot = STM32_UPDATE_BOOT_MISMATCH; /* this project's firmware still runs */
     /* The 4 Pro application reports no image (91:4), only its version. */
-    if ((!PURIFIER_VB4 && !mcu->has_image) || !mcu->version[0])
+    if ((!PURIFIER_RAW_LOADER && !mcu->has_image) || !mcu->version[0])
       return update->boot = STM32_UPDATE_BOOT_OBSERVED; /* its report is still being read */
     stm32_update_version_text(begin, want, sizeof want);
-    if ((!PURIFIER_VB4 && (mcu->image_len != begin->len || mcu->image_crc32 != begin->crc32)) ||
+    if ((!PURIFIER_RAW_LOADER &&
+         (mcu->image_len != begin->len || mcu->image_crc32 != begin->crc32)) ||
         (begin->has_version && strcmp(mcu->version, want)))
       return update->boot = STM32_UPDATE_BOOT_MISMATCH;
     return update->boot = STM32_UPDATE_BOOT_CONFIRMED;

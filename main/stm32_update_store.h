@@ -41,26 +41,38 @@ typedef enum {
 #define STM32_UPDATE_3H_STOCK_OFFSET 0x36000u
 #define STM32_UPDATE_3H_EEPROM_OFFSET 0x6B000u
 #define STM32_UPDATE_3H_STORE_END 0x6E000u
-/* 4 Pro. A transfer file is the padded application, its 8-bit sum and XOR, and a CRC that covers
- * all of it. The original ESP32 firmware checks that CRC and does not send it to the bootloader.
- * This project's application has the 3H's 512-byte signed header in front of the same file. */
-#define STM32_UPDATE_RAW_BYTES 227330u
+/* 4, 4 Pro and Smartmi. A transfer file is the padded application, its 8-bit sum and XOR, and a CRC
+ * that covers all of it. The original ESP32 firmware checks that CRC and does not send it to the
+ * bootloader. This project's application has the 3H's 512-byte signed header in front of the same
+ * file. An original file names its model in the application, the header names it by its kind. */
+#define STM32_UPDATE_RAW_BYTES (PURIFIER_ZA1 ? 236695u : 227330u)
 #define STM32_UPDATE_RAW_SENT (STM32_UPDATE_RAW_BYTES - 4u)
 #define STM32_UPDATE_RAW_CODE (STM32_UPDATE_RAW_BYTES - 6u)
+#define STM32_UPDATE_RAW_BASE (PURIFIER_ZA1 ? 0x08002000u : 0x08008000u)
+#define STM32_UPDATE_RAW_RAM_END (PURIFIER_ZA1 ? 0x20010000u : 0x2000C000u)
+/* 4 and 4 Pro */
 #define STM32_UPDATE_4PRO_IMAGE_MAX 0x38000u
 #define STM32_UPDATE_4PRO_STOCK_OFFSET 0x3A000u
 #define STM32_UPDATE_4PRO_EEPROM_OFFSET 0x73000u
 #define STM32_UPDATE_4PRO_STORE_END 0x76000u
+/* Smartmi */
+#define STM32_UPDATE_ZA1_IMAGE_MAX 0x3A000u
+#define STM32_UPDATE_ZA1_STOCK_OFFSET 0x3C000u
+#define STM32_UPDATE_ZA1_EEPROM_OFFSET 0x77000u
+#define STM32_UPDATE_ZA1_STORE_END 0x7A000u
 /* Of the unit at hand. */
 #define STM32_UPDATE_BY_MODEL(name)                                                                \
-  (PURIFIER_VB4 ? STM32_UPDATE_4PRO_##name : STM32_UPDATE_3H_##name)
+  (PURIFIER_ZA1          ? STM32_UPDATE_ZA1_##name                                                 \
+   : PURIFIER_RAW_LOADER ? STM32_UPDATE_4PRO_##name                                                \
+                         : STM32_UPDATE_3H_##name)
 #define STM32_UPDATE_IMAGE_MAX STM32_UPDATE_BY_MODEL(IMAGE_MAX)
-#define STM32_UPDATE_IMAGE_MIN (PURIFIER_VB4 ? STM32_UPDATE_RAW_BYTES : STM32_UPDATE_3H_IMAGE_MIN)
+#define STM32_UPDATE_IMAGE_MIN                                                                     \
+  (PURIFIER_RAW_LOADER ? STM32_UPDATE_RAW_BYTES : STM32_UPDATE_3H_IMAGE_MIN)
 #define STM32_UPDATE_STOCK_OFFSET STM32_UPDATE_BY_MODEL(STOCK_OFFSET)
 #define STM32_UPDATE_EEPROM_OFFSET STM32_UPDATE_BY_MODEL(EEPROM_OFFSET)
 #define STM32_UPDATE_STORE_END STM32_UPDATE_BY_MODEL(STORE_END)
-#define STM32_UPDATE_SIGNED_KIND (PURIFIER_VB4 ? 4u : 1u)
-#define STM32_UPDATE_EEPROM_BYTES 0x2000u /* FT24C64A */
+#define STM32_UPDATE_SIGNED_KIND ((uint8_t)purifier_id) /* 1 is the 3H */
+#define STM32_UPDATE_EEPROM_BYTES 0x2000u               /* FT24C64A */
 #define STM32_UPDATE_APP_OFFSET 0x1000u
 
 /* CRC of the stock bootloader's slot header: reflected 0xEDB88320, no final inversion. Start
@@ -76,13 +88,13 @@ bool stm32_update_image_head(const uint8_t *head, uint32_t length);
 /* The signature of this project's MCU firmware (docs/MCU_UPDATE.md, "Who made the image"). It
  * lives in the reserved bytes of the slot header, which the stock bootloader's CRC covers and
  * nothing else reads: at 0x008 a block of 0x80 bytes, little-endian,
- *   0x00 magic "MSIG", 0x04 format (16 bits) 1, 0x06 kind 1 (3H) or 4 (4 Pro), 0x07 algorithm 1,
- *   0x08 version: major, minor, patch (16 bits each) and a zero half-word, 0x10 build (32 bits),
- *   0x14 length of the slot image, 0x18 key id (the first 8 bytes of the SHA-256 of the public
- *   key), 0x20 SHA-256 of the image from 0x200 to its end, 0x40 signature r, s;
- * and from 0x088 to 0x1FF nothing but 0xFF. Algorithm 1 is ECDSA over P-256 of the SHA-256 of the
- * first 0x40 bytes of the block, r and s as 32 bytes each, big-endian. With the CRC, which is a
- * function of the rest, every byte of a signed image is fixed by the signature.
+ *   0x00 magic "MSIG", 0x04 format (16 bits) 1, 0x06 kind 1 (3H), 3 (4), 4 (4 Pro) or 5 (Smartmi),
+ * 0x07 algorithm 1, 0x08 version: major, minor, patch (16 bits each) and a zero half-word, 0x10
+ * build (32 bits), 0x14 length of the slot image, 0x18 key id (the first 8 bytes of the SHA-256 of
+ * the public key), 0x20 SHA-256 of the image from 0x200 to its end, 0x40 signature r, s; and from
+ * 0x088 to 0x1FF nothing but 0xFF. Algorithm 1 is ECDSA over P-256 of the SHA-256 of the first 0x40
+ * bytes of the block, r and s as 32 bytes each, big-endian. With the CRC, which is a function of
+ * the rest, every byte of a signed image is fixed by the signature.
  *
  * The public key is compiled into the image: 65 bytes, the uncompressed point. The stock backup
  * carries no such block and needs none: its trust is the digest named when it was stored. */
@@ -145,11 +157,11 @@ bool stm32_update_store_source(void *context, uint32_t offset, uint8_t *data, si
 /* The first byte of a stored image that goes to the MCU, and how many follow it. */
 uint32_t stm32_update_store_payload(stm32_update_kind_t kind, uint32_t length, uint32_t *offset);
 
-#if PURIFIER_WITH_VB4
-/* The 4 Pro's bootloader has no second copy: a transfer that breaks leaves the MCU without an
+#if PURIFIER_WITH_RAW_LOADER
+/* These bootloaders have no second copy: a transfer that breaks leaves the MCU without an
  * application. The record of an update that may have started, in the sector after the store,
  * outlives a power cut. It names the image, and is void when that image no longer verifies. */
-#define STM32_UPDATE_PENDING_OFFSET STM32_UPDATE_4PRO_STORE_END
+#define STM32_UPDATE_PENDING_OFFSET STM32_UPDATE_STORE_END
 bool stm32_update_store_pending_set(stm32_update_kind_t kind, const uint8_t sha256[32]);
 /* A record is there. Cheap, without looking at the image. */
 bool stm32_update_store_pending_recorded(void);

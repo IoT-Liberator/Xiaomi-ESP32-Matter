@@ -8,6 +8,7 @@ it is a path given to `openssl`, and nothing here prints key material.
 import hashlib
 import os
 from pathlib import Path
+import re
 import struct
 import subprocess
 import tempfile
@@ -17,8 +18,11 @@ SLOT_MIN, SLOT_MAX, SLOT_BASE = 0x1001, 0x34000, 0x0800C000
 VECTORS = 0x200
 OFFSET, BYTES, MESSAGE = 0x008, 0x80, 0x40
 MAGIC, FORMAT, KIND_APP, ECDSA_P256 = b'MSIG', 1, 1, 1
-# 4 Pro: the complete transfer file behind the same header (main/stm32_update_store.h).
-KIND_VB4, VB4_FILE, VB4_BASE = 4, 227330, 0x08008000
+# 4, 4 Pro and Smartmi: the complete transfer file behind the same header (main/stm32_update_store.h).
+# Product: kind, length of the file, load address, end of the RAM.
+RAW = {'mb5': (3, 227330, 0x08008000, 0x2000C000), 'vb4': (4, 227330, 0x08008000, 0x2000C000),
+       'za1': (5, 236695, 0x08002000, 0x20010000)}
+RAW_KINDS = {values[0]: product for product, values in RAW.items()}
 KEY_BYTES = 65
 # DER SubjectPublicKeyInfo of a P-256 key, up to the uncompressed point (RFC 5480).
 P256_SPKI = bytes.fromhex('3059301306072a8648ce3d020106082a8648ce3d030107034200')
@@ -87,44 +91,46 @@ def key_id(point):
     return hashlib.sha256(point).digest()[:8]
 
 
-def check_vb4_file(data):
-    """A 4 Pro transfer file: vectors, its sum and XOR, and the CRC over everything before it."""
-    if len(data) != VB4_FILE:
-        raise SignatureError(f'{len(data)} bytes: a 4 Pro file has {VB4_FILE}')
+def check_raw_file(product, data):
+    """A transfer file: vectors, its sum and XOR, the CRC over everything before it, and the board's name that this
+    project's images carry. 4 and 4 Pro files differ in nothing else."""
+    _, size, base, ram = RAW[product]
+    if len(data) != size:
+        raise SignatureError(f'{len(data)} bytes: a file for {product} has {size}')
     stack, reset = struct.unpack_from('<II', data)
-    if stack & 3 or not 0x20000000 < stack <= 0x2000C000:
+    if stack & 3 or not 0x20000000 < stack <= ram:
         raise SignatureError('the initial stack pointer is not in RAM')
-    if not reset & 1 or not VB4_BASE + 8 <= reset < VB4_BASE + VB4_FILE - 6:
+    if not reset & 1 or not base + 8 <= reset < base + size - 6:
         raise SignatureError('the reset vector is not inside the application')
     body, xor = data[:-6], 0
     for byte in body:
         xor ^= byte
     if data[-6:-4] != bytes((sum(body) & 0xFF, xor)) or struct.unpack('<I', data[-4:])[0] != crc(data[:-4]):
-        raise SignatureError('the checks inside the 4 Pro file are wrong')
+        raise SignatureError('the checks inside the file are wrong')
+    named = {match.decode() for match in re.findall(rb'(meb1|mb5|vb4|za1) stock-loader', body)}
+    if named != {product}:
+        raise SignatureError(f'the file is not for {product}: it names {", ".join(sorted(named)) or "no board"}')
 
 
-def wrap_vb4(data):
-    """The unsigned container of a 4 Pro file: what sign() takes."""
-    check_vb4_file(data)
+def wrap_raw(product, data):
+    """The container of a transfer file with its kind and nothing signed: what sign() takes."""
+    check_raw_file(product, data)
     image = bytearray(b'\xff' * VECTORS + data)
     struct.pack_into('<I', image, 4, len(image))
     struct.pack_into('<I', image, 0, crc(bytes(image[8:])))
     return bytes(image)
 
 
-def kind_of(image):
-    return KIND_VB4 if len(image) == VECTORS + VB4_FILE else KIND_APP
-
-
-def check_slot(image):
-    """Check the 3H slot length, CRC and startup vectors described in docs/MCU_UPDATE.md."""
-    if kind_of(image) != KIND_VB4 and not SLOT_MIN <= len(image) <= SLOT_MAX:
+def check_slot(image, kind=KIND_APP):
+    """Check the 3H slot length, CRC and startup vectors described in docs/MCU_UPDATE.md, or the container of
+    another product's file."""
+    if kind == KIND_APP and not SLOT_MIN <= len(image) <= SLOT_MAX:
         raise SignatureError(f'{len(image)} bytes: a slot image has {SLOT_MIN} to {SLOT_MAX}')
     stored_crc, length = struct.unpack_from('<II', image)
-    if kind_of(image) == KIND_VB4:
+    if kind != KIND_APP:
         if length != len(image) or stored_crc == 0 or stored_crc != crc(image[8:]):
             raise SignatureError('the container header is wrong')
-        return check_vb4_file(image[VECTORS:])
+        return check_raw_file(RAW_KINDS[kind], image[VECTORS:])
     stack, reset = struct.unpack_from('<II', image, VECTORS)
     if length != len(image):
         raise SignatureError(f'the slot header names {length} bytes and the image has {len(image)}')
@@ -183,15 +189,16 @@ def _rs_to_der(rs):
     return b'\x30' + bytes([len(body)]) + body
 
 
-def sign(image, key_path, version):
+def sign(image, key_path, version, product=None):
     """The image with its signature block and its slot CRC again. `image` is a slot image as the
-    packer writes it: every reserved byte of the header still 0xFF."""
+    packer writes it, or wrap_raw() with its `product`: every reserved byte of the header still 0xFF."""
     image = bytearray(image)
-    check_slot(image)
+    kind = RAW[product][0] if product else KIND_APP
+    check_slot(image, kind)
     if image[OFFSET:VECTORS] != b'\xff' * (VECTORS - OFFSET):
         raise SignatureError('the reserved bytes of the slot header are not erased: signed already, or not a packed image')
     point = public_point(key_path, private=True)
-    message = _message(version, len(image), point, bytes(image[VECTORS:]), kind_of(image))
+    message = _message(version, len(image), point, bytes(image[VECTORS:]), kind)
     rs = _der_to_rs(openssl('dgst', '-sha256', '-sign', str(key_path), data=message))
     image[OFFSET:OFFSET + BYTES] = message + rs
     struct.pack_into('<I', image, 0, crc(bytes(image[8:])))
@@ -207,7 +214,7 @@ def fields(image):
     block = image[OFFSET:OFFSET + BYTES]
     magic, form, kind, algorithm = block[:4], *struct.unpack_from('<HBB', block, 4)
     major, minor, patch, zero, build, length = struct.unpack_from('<HHHHII', block, 8)
-    if magic != MAGIC or form != FORMAT or kind != kind_of(image) or algorithm != ECDSA_P256 or zero:
+    if magic != MAGIC or form != FORMAT or kind not in (KIND_APP, *RAW_KINDS) or algorithm != ECDSA_P256 or zero:
         raise SignatureError("no signature block: not a signed image of this project's MCU firmware")
     return (major, minor, patch, build), length, block[0x18:0x20], block[0x20:0x40], block[MESSAGE:BYTES]
 
@@ -215,8 +222,8 @@ def fields(image):
 def verify(image, point):
     """Raises SignatureError unless the firmware would take the signature: the rules of
     main/stm32_update_store.c, with OpenSSL for the curve."""
-    check_slot(image)
     version, length, named_key, digest, rs = fields(image)
+    check_slot(image, image[OFFSET + 6])
     if length != len(image):
         raise SignatureError(f'the signature is for {length} bytes and the image has {len(image)}')
     if image[OFFSET + BYTES:VECTORS] != b'\xff' * (VECTORS - OFFSET - BYTES):
