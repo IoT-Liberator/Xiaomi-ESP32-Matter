@@ -70,6 +70,10 @@ if [[ ! -f .3h-sdk-pair || "$(cat .3h-sdk-pair)" != "$sdk_pair" ]]; then
   rm -rf build managed_components
   printf '%s' "$sdk_pair" > .3h-sdk-pair
 fi
+# Both public keys are generated into the build and follow the file times of the keys only: another key with an
+# older file would leave the one from before in the image. They are made anew for every build.
+rm -f build/signature_verification_key.bin build/bootloader/esp-idf/bootloader_support/signature_verification_key.bin \
+  build/esp-idf/main/stm32_update_key.c
 cp sdkconfig.defaults sdkconfig
 # Every profile has the MCU updater, the common UART and service 91.
 python3 "$repo/tools/product_catalog.py" kconfig "$model" >> sdkconfig
@@ -89,6 +93,11 @@ read -r source_version source_number < <(python3 "$repo/tools/release-version.py
 # Caller version overrides are allowed. The selected model owns the project and output names.
 idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" -DPURIFIER_PROFILE="$profile" -DPURIFIER_VARIANT="$variant" build
 python3 "$repo/tools/check-sdk.py"
+image_keys=(ota-signing-key.pem)
+if grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
+  image_keys+=(mcu-signing-key.pub.pem)
+fi
+python3 "$repo/tools/check-image-keys.py" "build/$project.bin" "${image_keys[@]}"
 mkdir -p "$out"
 # Size and build-flag evidence for tools/verify-firmware.py and docs/SIZE_BUDGET.md.
 # The tool prints its tables on one stream and the image total on the other: keep both.
