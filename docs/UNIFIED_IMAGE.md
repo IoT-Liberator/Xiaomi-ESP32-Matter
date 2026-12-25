@@ -1,9 +1,8 @@
 # One image for five purifiers
 
-`PURIFIER_PROFILE=all` builds `airpurifier_matter`, one ESP32 image for the 3H, Elite, 4, 4 Pro and
-Smartmi. It holds the MIIO map, limits, Matter endpoints and update method of each model and selects
-one set when it starts. The images for one model come from the same source, with the model fixed by
-the build.
+`airpurifier_matter` is the one ESP32 image for the 3H, Elite, 4, 4 Pro and Smartmi. It holds the MIIO map,
+limits, Matter endpoints and update method of each model and selects one set when it starts. It also
+[brings the controller firmware](MCU_UPDATE.md#by-itself) that belongs with it.
 
 ## What depends on the model
 
@@ -32,8 +31,8 @@ An installed image for one model accepts updates only under its own name, such a
 `airpurifier_vb4_matter`. [rename-image.py](../tools/rename-image.py) gives this image that name and signs it again:
 
 ```sh
-python3 tools/rename-image.py build-all/airpurifier_matter-ota.bin airpurifier_vb4_matter \
-  "$OTA_SIGNING_KEY" vb4-to-unified-ota.bin
+python3 tools/rename-image.py build-matter/airpurifier_matter-ota.bin airpurifier_vb4_matter \
+  "$OTA_SIGNING_KEY" airpurifier_vb4_matter-ota.bin
 ```
 
 The code inside is the same. Once it runs, it accepts `airpurifier_matter`, and `airpurifier_matter` accepts only
@@ -47,15 +46,12 @@ itself. No model's image can take its place again over the network.
 
 ## Build and test
 
-```sh
-PURIFIER_PROFILE=all MATTER_BUILD_OUT="$PWD/build-all" ./tools/build-firmware.sh
-python3 tools/verify-purifier-candidate.py --profile all --build build-all --key "$OTA_PUBLIC_KEY"
-```
-
-`tools/run-purifier-wire-tests.sh` and `tools/run-unified-tests.sh` run the controller tests on code
-that selects the model at the start. With the [emulator environment](../sim/purifiers/README.md):
+[BUILDING.md](BUILDING.md) builds and verifies the image. `tools/run-purifier-wire-tests.sh` and
+`tools/run-unified-tests.sh` run the controller tests on code that selects the model at the start. The first also
+compiles the code with a fixed model, which only these host tests do. With the
+[emulator environment](../sim/purifiers/README.md):
 
 ```sh
-python3 -m sim.purifiers.run --build build-all --variant all --profile vb4
-python3 -m sim.purifiers.unknown --build build-all --settings zhimi.unknown.x1 --profile vb4
+python3 -m sim.purifiers.run --build build-matter --profile vb4
+python3 -m sim.purifiers.unknown --build build-matter --settings zhimi.unknown.x1 --profile vb4
 ```

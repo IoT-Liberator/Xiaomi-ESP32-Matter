@@ -14,7 +14,7 @@ from sim.cortexsim.esp_side import EspSide
 from sim.cortexsim.lockstep import MCU_ROOT
 from cortexsim_cosim import binary, elf  # its path is set by lockstep
 from sim.e2e.emu import unit
-from sim.purifiers.peer import PRODUCTS, application_name, startup
+from sim.purifiers.peer import PRODUCTS, APPLICATION, startup
 from tools.release_policy import app_descriptor
 
 # Where each controller's application starts, the UART to the ESP32 and the one of the particle sensor.
@@ -56,7 +56,7 @@ class PurifierPair(EspSide):
         vectors, link, self.sensor = BOARDS[profile]
         build, work = Path(build), Path(self.scratch.name)
         inputs = {k: build / name for k, name in unit.BUILD_FILES.items()}
-        inputs['app'] = build / f"{application_name(profile, os.getenv('PURIFIER_VARIANT', 'sim'))}.bin"
+        inputs['app'] = build / f"{APPLICATION}.bin"
         _, self.firmware_version = app_descriptor(inputs['app'].read_bytes())
         transfer = os.getenv('MCU_TRANSFER_ROOT')
         controller = verified_controller(profile, transfer, work) if transfer else Path(mcu_elf)

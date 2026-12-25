@@ -28,6 +28,7 @@ set(APP_SRCS ${PLATFORM_SRCS} ${PLATFORM_NETWORK_SRCS}
     "matter_features.cpp"
     "purifier_settings.cpp"
     "purifier_particles.c"
+    "purifier_select.c"
     "purifier_automation.cpp"
     "matter_electrical.cpp"
     "matter_vendor.cpp"
@@ -39,9 +40,6 @@ set(APP_SRCS ${PLATFORM_SRCS} ${PLATFORM_NETWORK_SRCS}
 list(APPEND APP_SRCS "miot_map_3h.c" "mcu_link_miio.c")
 if(CONFIG_MCU_MIIO_EXT)
     list(APPEND APP_SRCS "miot_ext.c" "mcu_port.c")
-endif()
-if(PURIFIER_PROFILE STREQUAL "all")
-    list(APPEND APP_SRCS "purifier_select.c")
 endif()
 if(CONFIG_MCU_MIIO_EXT)
     # The Auto and Sleep curve profiles (docs/AUTO_CURVE.md), on every purifier. Whether they act is
@@ -84,20 +82,7 @@ idf_component_register(SRCS ${APP_SRCS}
 
 # After registration: ESP-IDF first evaluates this file in script mode to collect requirements,
 # where source properties cannot be set.
-if(PURIFIER_PROFILE STREQUAL "all")
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE PURIFIER_UNIFIED=1)
-elseif(NOT PURIFIER_PROFILE STREQUAL "mb3")
-    string(TOUPPER "${PURIFIER_PROFILE}" profile)
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE "PURIFIER_${profile}=1")
-    if(PURIFIER_VARIANT STREQUAL "candidate")
-        target_compile_definitions(${COMPONENT_LIB} PRIVATE PURIFIER_CANDIDATE=1)
-    endif()
-endif()
-if(CONFIG_MCU_MIIO_EXT AND NOT PURIFIER_PROFILE MATCHES "^(za1|all)$")
-    # PM2.5 up to 1000 ug/m3 from this project's MCU firmware and the bound sensor (docs/AUTO_CURVE.md,
-    # "Information"); the MIIO-only image keeps 600.
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE PURIFIER_PM_MAX=1000)
-endif()
+target_compile_definitions(${COMPONENT_LIB} PRIVATE PURIFIER_UNIFIED=1)
 if(CONFIG_MCU_MIIO_EXT)
     # The public key that this project's MCU firmware must be signed with (docs/MCU_UPDATE.md,
     # "Who made the image"): a P-256 key in PEM, which tools/build-firmware.sh puts beside the

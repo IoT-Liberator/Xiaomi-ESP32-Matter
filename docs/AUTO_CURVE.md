@@ -227,7 +227,7 @@ still has the [UART request deadline](MIOT_PROTOCOL.md#timeouts-and-link-recover
 
 ## Information (EP2)
 
-The 3H image declares a PM2.5 maximum of 1,000 µg/m³ on endpoint
+The image declares a PM2.5 maximum of 1,000 µg/m³ on endpoint
 2. The original controller supplies up to 600 µg/m³. An armed project MCU
 can supply up to 1,000 µg/m³. Xiaomi clients receive up to 600 µg/m³.
 

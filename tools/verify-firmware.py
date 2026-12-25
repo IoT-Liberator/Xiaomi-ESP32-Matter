@@ -9,6 +9,7 @@ from size_budget import STOCK_SLOT_BYTES, budget, check_slot, linked_symbols, pa
 import storage_layout
 import matter_clusters
 import xiaomi_ble
+from xiaomi_ota import write_xiaomi
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,9 @@ for name in ['BOOTLOADER_APP_ANTI_ROLLBACK', 'SECURE_BOOT', 'ENABLE_TEST_SETUP_P
 # tools/check-sdkconfig.py cannot hold it.
 if 'CONFIG_MBEDTLS_FS_IO=y\n' in config:
     raise SystemExit('Unexpected config: MBEDTLS_FS_IO (CONFIG_VFS_SUPPORT_DIR must be off)')
+# The original partition table of a 4 Pro has no MD5 entry.
+if 'CONFIG_PARTITION_TABLE_MD5=y\n' in config:
+    raise SystemExit('Unexpected config: PARTITION_TABLE_MD5 (the application would refuse the original table)')
 for name, value in [('DEVICE_VENDOR_ID', '0xFFF2'), ('DEVICE_PRODUCT_ID', '0x8001')]:
     actual = next(line.split('=', 1)[1] for line in config.splitlines() if line.startswith(f'CONFIG_{name}='))
     if int(actual, 0) != int(value, 0): raise SystemExit(f'Wrong {name}')
@@ -70,7 +74,7 @@ if problems:
 # A new image must be confirmed or given up by something (docs/BOOT_HEALTH.md). The bootloader
 # is the manufacturer's and promises nothing, so it is the application's own boot health check,
 # which must be linked, together with the registration of the device record range.
-map_text = (args.build / 'airpurifier_3h_matter.map').read_text(errors='replace')
+map_text = (args.build / 'airpurifier_matter.map').read_text(errors='replace')
 problems = storage_layout.boot_confirmation_problems(linked_symbols(
     map_text, set(storage_layout.APPLICATION_HEALTH_SYMBOLS + storage_layout.EXTERNAL_SYMBOLS)))
 if problems:
@@ -99,8 +103,15 @@ if problems:
     raise SystemExit('Bluetooth LE coordinator check failed:\n' + '\n'.join(problems))
 if own_slot != STOCK_SLOT_BYTES:
     raise SystemExit(f'{layout.table} has {own_slot}-byte application slots; the budget expects {STOCK_SLOT_BYTES}')
-app = args.build / 'airpurifier_3h_matter.bin'
-ota = args.build / 'airpurifier_3h_matter-ota.bin'
+app = args.build / 'airpurifier_matter.bin'
+ota = args.build / 'airpurifier_matter-ota.bin'
+# One image for the five models (docs/UNIFIED_IMAGE.md).
+MODELS = ('zhimi.airpurifier.mb3', 'zhimi.airp.meb1', 'zhimi.airp.mb5', 'zhimi.airp.vb4', 'zhimi.airpurifier.za1')
+absent = [model for model in MODELS if model.encode() + b'\0' not in app.read_bytes()]
+if absent:
+    raise SystemExit('Missing model identity: ' + ', '.join(absent))
+if 'CONFIG_MCU_MIIO_EXT=y\n' not in config:
+    raise SystemExit('Missing required effective config: MCU_MIIO_EXT')
 # Where the factory data come from (docs/FACTORY_DATA.md): the unit's own record and the common
 # test attestation chain. The chain, its key and the record generator must be in the image: by
 # symbol, and for the key by its bytes in the binary.
@@ -158,7 +169,7 @@ with tempfile.TemporaryDirectory() as temporary:
     if subprocess.run(verify + [str(invalid)], capture_output=True).returncode == 0:
         raise SystemExit('Corrupted image incorrectly passed signature verification')
 sizes = parse_size_summary((args.build / 'size.txt').read_text())
-summary = {**identity, 'partition_table': layout.table,
+summary = {**identity, 'models': list(MODELS), 'partition_table': layout.table,
            'registered_ranges': [f'{part.name} {part.offset:#x}+{part.size:#x}'
                                  for part in storage_layout.external_partitions(layout, table)],
            'boot_confirmation': 'application boot health check',
@@ -171,6 +182,6 @@ summary = {**identity, 'partition_table': layout.table,
            'app_sha256': hashlib.sha256(app.read_bytes()).hexdigest(),
            'ota_sha256': hashlib.sha256(ota.read_bytes()).hexdigest(),
            'signature': 'valid', 'corrupted_signature': 'rejected', 'ota_payload': 'matches signed app',
-           'hardware_validation': 'not performed'}
+           **write_xiaomi(app), 'hardware_validation': 'not performed'}
 (args.build / 'verification.json').write_text(json.dumps(summary, indent=2) + '\n')
 print(json.dumps(summary, indent=2))

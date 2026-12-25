@@ -5,36 +5,12 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${ESP_MATTER_PATH:?Export the pinned ESP-Matter environment first}"
 python3 "$repo/tools/apply-sdk-patches.py"
 python3 "$repo/tools/check-sdk.py"
-profile=${PURIFIER_PROFILE:-}
-if [[ -z "$profile" ]]; then
-  case "${MCU_MODEL:-zhimi.airpurifier.mb3}" in
-    zhimi.airp.meb1|zhimi.airp.mb5|zhimi.airp.vb4|zhimi.airpurifier.za1) profile=${MCU_MODEL##*.} ;;
-    *) profile=mb3 ;;
-  esac
-fi
-variant=${PURIFIER_VARIANT:-sim}
-case "$variant" in
-  sim) suffix=sim ;;
-  candidate) suffix=matter ;;
-  *) echo "Unknown PURIFIER_VARIANT: $variant" >&2; exit 2 ;;
-esac
-case "$profile" in
-  mb3) model=zhimi.airpurifier.mb3; project=airpurifier_3h_matter ;;
-  meb1|mb5|vb4) model=zhimi.airp.$profile; project=airpurifier_${profile}_${suffix} ;;
-  za1) model=zhimi.airpurifier.za1; project=airpurifier_za1_${suffix} ;;
-  all) model=zhimi.airpurifier.mb3; project=airpurifier_matter ;; # the superset of the options
-  *) echo "Unknown PURIFIER_PROFILE: $profile" >&2; exit 2 ;;
-esac
-if [[ -n ${MCU_MODEL:-} && $MCU_MODEL != "$model" ]]; then
-  echo "MCU_MODEL and PURIFIER_PROFILE must select the same supported purifier" >&2
+if [[ ${PURIFIER_PROFILE:-all} != all ]]; then
+  echo "There is one image for all purifiers (docs/UNIFIED_IMAGE.md), none for $PURIFIER_PROFILE alone" >&2
   exit 2
 fi
+project=airpurifier_matter
 out=${MATTER_BUILD_OUT:-$repo/build-matter}
-if [[ $profile != mb3 ]]; then
-  root="$repo/build-$profile"
-  if [[ $variant == candidate ]]; then root="$root-candidate"; fi
-  out=${MATTER_BUILD_OUT:-$root}
-fi
 key=${OTA_SIGNING_KEY:-$repo/ota-signing-key.pem}
 key=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "$key")
 [[ -f "$key" ]] || { echo "Missing OTA_SIGNING_KEY; generate a private ECDSA key with espsecure.py generate_signing_key --version 1." >&2; exit 1; }
@@ -75,15 +51,8 @@ fi
 rm -f build/signature_verification_key.bin build/bootloader/esp-idf/bootloader_support/signature_verification_key.bin \
   build/esp-idf/main/stm32_update_key.c
 cp sdkconfig.defaults sdkconfig
-# Every profile has the MCU updater, the common UART and service 91.
-python3 "$repo/tools/product_catalog.py" kconfig "$model" >> sdkconfig
-if [[ $profile != mb3 ]]; then
-  # Complete BLE names and DNS-SD DN are model-specific in matter_runtime.cpp.
-  printf 'CONFIG_BLE_DEVICE_NAME_PREFIX="Mi AP-"\n' >> sdkconfig
-  # The original partition table of a 4 Pro has no MD5 entry. With the check on, ESP-IDF
-  # refuses the whole table and the application finds neither NVS nor its OTA slots.
-  printf '# CONFIG_PARTITION_TABLE_MD5 is not set\n' >> sdkconfig
-fi
+# The options of the 3H are those of every purifier.
+python3 "$repo/tools/product_catalog.py" kconfig zhimi.airpurifier.mb3 >> sdkconfig
 # SDKCONFIG_EXTRA names a Kconfig fragment appended last: for A/B measurements or the 3H simulator
 # (docs/SIZE_BUDGET.md). An image built with it is not a deliverable of this repository.
 if [[ -n "${SDKCONFIG_EXTRA:-}" ]]; then
@@ -91,7 +60,7 @@ if [[ -n "${SDKCONFIG_EXTRA:-}" ]]; then
 fi
 read -r source_version source_number < <(python3 "$repo/tools/release-version.py" --defaults)
 # Caller version overrides are allowed. The selected model owns the project and output names.
-idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" -DPURIFIER_PROFILE="$profile" -DPURIFIER_VARIANT="$variant" build
+idf.py -B build -DPROJECT_VER="$source_version" -DPROJECT_VER_NUMBER="$source_number" "$@" build
 python3 "$repo/tools/check-sdk.py"
 image_keys=(ota-signing-key.pem)
 if grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then

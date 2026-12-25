@@ -3,19 +3,14 @@
 Use these instructions to build ESP32 **0.9.2** locally. To install a
 prebuilt image, start with the [OTA package guide](OTA.md). Match the
 [Xiaomi model and application name](PRODUCTS.md) before choosing a file.
-Updating the ESP32 leaves the appliance controller firmware in place.
+A purifier image can [replace the controller firmware](MCU_UPDATE.md#by-itself) by itself.
 
 | Appliance | Build | Output directory |
 | --- | --- | --- |
-| Mi Air Purifier 3H | [`mb3`](#the-image-and-its-mcu-key) | `build-matter/` |
-| Elite | [`meb1`](#additional-purifier-candidates) | `build-meb1-candidate/` |
-| 4 | [`mb5`](#additional-purifier-candidates) | `build-mb5-candidate/` |
-| 4 Pro | [`vb4`](#additional-purifier-candidates) | `build-vb4-candidate/` |
-| Smartmi | [`za1`](#additional-purifier-candidates) | `build-za1-candidate/` |
-| All five purifiers | [`all`](UNIFIED_IMAGE.md) | `build-all/` |
+| 3H, Elite, 4, 4 Pro and Smartmi purifiers | [One image](#the-image-and-its-mcu-key) | `build-matter/` |
 | Mi Robot Vacuum-Mop Essential | [MJSTG1 FULL](#mjstg1-full) | `build-rvc-release/` |
 
-The four additional purifiers have [simulator coverage](../sim/purifiers/README.md).
+Elite, 4 and Smartmi have [simulator coverage](../sim/purifiers/README.md) only.
 Their physical compatibility is unverified. See [validation](VALIDATION.md)
 for the scope of each test.
 
@@ -81,7 +76,7 @@ export OTA_SIGNING_KEY="$HOME/.config/xiaomi-matter/ota-signing-key.pem"
 
 ### The image and its MCU key
 
-The **3H** embeds a public key to verify STM32 controller images.
+The image embeds a public key to verify controller images.
 Choose one of these two sources for the controller key.
 
 **Published STM32 0.9.1 image.** Set `STM32_DIR` to the directory containing
@@ -100,17 +95,16 @@ python3 -B tools/sign-mcu-image.py keygen "$HOME/.config/xiaomi-matter/mcu-bench
 export MCU_SIGNING_PUBKEY="$HOME/.config/xiaomi-matter/mcu-bench/mcu-bench.pub.pem"
 ```
 
-With both key paths set, build and verify the 3H application.
+With both key paths set, build and verify the [image for all five purifiers](UNIFIED_IMAGE.md).
 
 ```sh
-PURIFIER_PROFILE=mb3 bash tools/build-firmware.sh
+bash tools/build-firmware.sh
 python3 -B tools/verify-firmware.py --build build-matter --key "$OTA_SIGNING_KEY"
-python3 -B tools/xiaomi_ota.py build-matter/airpurifier_3h_matter.bin
 ```
 
 The helper exports the signed application, Matter OTA package, public MCU
 key, bootloader, partition table, effective configuration and [size reports](SIZE_BUDGET.md).
-The verifier writes `verification.json`. The last command adds the Xiaomi
+The verifier writes `verification.json` and `airpurifier_matter-xiaomi.bin`, the
 package for compatible stock firmware.
 
 #### Signing a local controller build
@@ -126,33 +120,6 @@ python3 -B tools/sign-mcu-image.py sign \
   "$STM32_DIR/app-3h.slot.bin" "$STM32_DIR/app-3h.signed.slot.bin"
 python3 -B tools/sign-mcu-image.py verify \
   --public-key build-matter/mcu-signing-key.pub.pem "$STM32_DIR/app-3h.signed.slot.bin"
-```
-
-### Additional purifier candidates
-
-Choose `meb1`, `mb5`, `vb4` or `za1`. Each profile has a distinct signed
-application descriptor. The verifier checks the model, layout, signature
-and Matter payload and writes the Xiaomi package and `verification.json`.
-They also need `MCU_SIGNING_PUBKEY`, as the 3H does.
-
-```sh
-profile=meb1
-out="$PWD/build-$profile-candidate"
-PURIFIER_PROFILE="$profile" PURIFIER_VARIANT=candidate MATTER_BUILD_OUT="$out" \
-  bash tools/build-firmware.sh
-python3 -B tools/verify-purifier-candidate.py --profile "$profile" \
-  --build "$out" --key "$OTA_SIGNING_KEY"
-```
-
-### Purifier simulator builds
-
-For the same four selectors, `sim` is the default variant. This example
-produces `build-meb1/airpurifier_meb1_sim.bin` and its ELF. Keep these
-images in [esp-emu](../sim/purifiers/README.md). Their application names
-differ from the `_matter` candidates.
-
-```sh
-PURIFIER_PROFILE=meb1 PURIFIER_VARIANT=sim bash tools/build-firmware.sh
 ```
 
 ### MJSTG1 FULL

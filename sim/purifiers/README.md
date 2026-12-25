@@ -1,47 +1,31 @@
 # Purifier profile simulations
 
-The Elite, 4, 4 Pro and Smartmi profiles each have a simulator build and
-an OTA candidate. Both use the same controller map. Each candidate has a
-distinct project name that stays stable across firmware versions. The ESP32
-update handler compares that name with the running application.
+The [one purifier image](../../docs/UNIFIED_IMAGE.md) runs here as each of the five models.
+The model comes from the synthetic settings on its flash.
 
-| Selector | Model | Simulator project | Candidate project | Controller UART |
-|---|---|---|---|---|
-| `meb1` | `zhimi.airp.meb1` | `airpurifier_meb1_sim` | `airpurifier_meb1_matter` | USART1 |
-| `mb5` | `zhimi.airp.mb5` | `airpurifier_mb5_sim` | `airpurifier_mb5_matter` | USART1 |
-| `vb4` | `zhimi.airp.vb4` | `airpurifier_vb4_sim` | `airpurifier_vb4_matter` | UART4 |
-| `za1` | `zhimi.airpurifier.za1` | `airpurifier_za1_sim` | `airpurifier_za1_matter` | USART2 |
+| Selector | Model | Controller UART |
+|---|---|---|
+| `mb3` | `zhimi.airpurifier.mb3` | USART1 |
+| `meb1` | `zhimi.airp.meb1` | USART1 |
+| `mb5` | `zhimi.airp.mb5` | USART1 |
+| `vb4` | `zhimi.airp.vb4` | UART4 |
+| `za1` | `zhimi.airpurifier.za1` | USART2 |
 
-The ESP32 0.9.2 tests use the [pinned controller source](../../mcu-revision.txt)
-for the [STM32/GD32 0.9.1](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) simulations.
+The tests use the [pinned controller source](../../mcu-revision.txt) of the
+[STM32/GD32 firmware](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy).
 The firmware exchanges UART frames with a Python peer or a controller in
 [CortexSim](../cortexsim/README.md). Each guest uses a synthetic identity and station settings on a
 restricted virtual network. These tests cover boot, discovery, UART and
 miIO. They do not invoke the Matter commands in the [product table](../../docs/PRODUCTS.md)
-through a commissioned controller. Physical compatibility remains unverified
-for all four models. Keep simulator binaries and `*.sim.*` transfers in the
-emulator.
+through a commissioned controller. Keep `*.sim.*` transfers in the emulator.
 
 ## Exercise both OTA packages
 
-Export the project's pinned ESP-IDF and ESP-Matter environments and configure
-`OTA_SIGNING_KEY` for the build. Set `OTA_PUBLIC_KEY` to the corresponding
-public key file. To prepare the Elite candidate, run
+[Build and verify](../../docs/BUILDING.md) the image. With the emulator environment below, run
 
 ```sh
-export CANDIDATE_ROOT="$PWD/build/candidates"
-profile=meb1
-out="$CANDIDATE_ROOT/$profile"
-PURIFIER_PROFILE="$profile" PURIFIER_VARIANT=candidate MATTER_BUILD_OUT="$out" \
-  ./tools/build-firmware.sh
-python3 tools/verify-purifier-candidate.py --profile "$profile" --build "$out" \
-  --key "$OTA_PUBLIC_KEY"
+python3 -B -m sim.purifiers.run --profile meb1 --build build-matter --packaged
 ```
-
-With the emulator and controller environments below, run
-`sim/purifiers/run-candidates.sh meb1`. Omit the selector to run all four after
-building each into its own directory. Set `CANDIDATE_RESULTS` to override the
-default `build/purifier-results` output directory.
 
 The verifier checks the ESP32 signature and the Matter OTA header and
 writes the Xiaomi package alongside the signed application. The emulator
@@ -55,8 +39,7 @@ from `ota_0`.
 
 This simulates the first boot after delivery on the reference 4 MiB layout.
 It leaves network delivery, acceptance by an OEM updater and the flash
-layout of each physical model untested. The 3H controller updater is excluded
-on these four profiles.
+layout of each physical model untested.
 
 The paired test loads the Embassy ELF by default. To test signed simulator
 transfers instead, set `MCU_TRANSFER_ROOT` to an absolute directory containing
@@ -70,10 +53,9 @@ not write controller flash over UART.
 ## Test coverage in CI
 
 The [ESP32 emulation workflow](../../.github/workflows/cortexsim-emu.yml) runs
-both variants of each profile. The simulator build uses the Python peer and
-the controller ELF. The candidate build exercises the two ESP32 OTA packages
-and the signed controller transfer. Both the ESP32 application and
-the controller manifest use the same temporary P-256 test key.
+the image as each of the five models beside the Python peer, from both OTA packages, and beside
+the controller's own firmware. The controller also comes from a signed transfer, whose manifest
+uses the same temporary P-256 test key as the application.
 
 The workflow also puts each controller transfer and its signed manifest in
 the MCU repository's simulator-only Matter container. The pinned CHIP tool
@@ -92,7 +74,7 @@ OTA data. Run from the repository root.
 
 ```sh
 python3 -B -m unittest discover -s sim/purifiers -v
-python3 -B -m sim.purifiers.run --profile meb1 --build build-meb1
+python3 -B -m sim.purifiers.run --profile meb1 --build build-matter
 ```
 
 [peer.py](peer.py) is an independent subset of the
@@ -100,16 +82,14 @@ python3 -B -m sim.purifiers.run --profile meb1 --build build-meb1
 It exchanges ASCII UART frames including model-specific startup, polling,
 change reports, getters, setters and power toggling on profiles that support
 it. The test checks the ESP32's service 91 probe, typed readbacks, Favorite
-limits, unavailable filter readings and the MCU update methods, which the
-4 Pro answers and the other profiles refuse. The Smartmi test also checks that Manual and toggle are refused.
+limits, unavailable filter readings and the MCU update methods. The Smartmi test also checks that Manual and toggle are refused.
 Measurements and switch states in this peer are synthetic. It has no motor,
 sensor, EEPROM, timing model for physical controls or update engine.
 
 A second boot of the same application uses a passive BLE observer and a
 loopback DNS-SD query. It checks the complete local name, Matter service data,
 commissioning discriminator and device type. The two boots keep the miIO and
-DNS-SD forwards separate. `--profile mb3 --build build-matter` runs the 3H
-regression using the same two probes.
+DNS-SD forwards separate.
 
 ## esp-emu with the Embassy ELF in CortexSim
 
@@ -120,7 +100,7 @@ Set `MCU_ROOT` to the absolute path of the STM32 checkout.
 ```sh
 profile=meb1
 (cd "$MCU_ROOT/mcu" && cargo xtask build --board "$profile")
-sim/cortexsim/run-paired.sh "$profile" "$PWD/build-$profile"
+sim/cortexsim/run-paired.sh "$profile" "$PWD/build-matter"
 ```
 
 [test_paired.py](../cortexsim/test_paired.py) loads the selected ELF at the

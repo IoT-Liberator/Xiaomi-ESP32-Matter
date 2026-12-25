@@ -3,7 +3,7 @@
 # SCENARIO=filter the filter tag and the outputs (test_filter.py), with SCENARIO=particles PM1 and PM10
 # (test_particles.py), with SCENARIO=restart a controller that hangs
 # (test_restart.py).
-#   run-curve.sh <mb3|meb1|mb5|vb4|za1> <directory of the PURIFIER_PROFILE=all build>
+#   run-curve.sh <mb3|meb1|mb5|vb4|za1> <ESP build directory>
 # Needs what run-emu.sh needs, and the controller of the profile built with `cargo xtask build --board <profile>`.
 set -euo pipefail
 : "${ESP_EMU:?}" "${ESP_EMU_COSIM:?}"

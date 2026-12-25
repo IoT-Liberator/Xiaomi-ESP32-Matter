@@ -9,7 +9,11 @@ CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_CHIP_PROJECT_CONFIG="main/purifier_discovery.h"
 CONFIG_ENABLE_COMMISSIONABLE_DEVICE_TYPE=y
 CONFIG_DEVICE_TYPE=45
-CONFIG_BLE_DEVICE_NAME_PREFIX="Mi 3H-"
+# The complete names are the model's (main/matter_runtime.cpp).
+CONFIG_BLE_DEVICE_NAME_PREFIX="Mi AP-"
+# The original partition table of a 4 Pro has no MD5 entry. With the check on, ESP-IDF refuses the
+# whole table and the application finds neither NVS nor its OTA slots.
+CONFIG_PARTITION_TABLE_MD5=n
 
 #disable BT connection reattempt
 CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT=n

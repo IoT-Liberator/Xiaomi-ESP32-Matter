@@ -35,6 +35,20 @@ candidate. Hardware tests of these candidates are pending. The controller transf
 files in `mcu-simulator-0.9.1.zip` are for [the simulator only](MCU_UPDATE.md).
 These ESP32 builds leave the attached controller firmware in place.
 
+## One image for all purifiers
+
+Later releases have one purifier application, `airpurifier_matter`, in place of the five above.
+
+| Running now | File |
+| --- | --- |
+| Compatible Xiaomi firmware | `airpurifier_matter-xiaomi.bin` |
+| `airpurifier_matter` | `airpurifier_matter-ota.bin` |
+| An image for one model, 3H or 4 Pro | `airpurifier_3h_matter-ota.bin` or `airpurifier_vb4_matter-ota.bin` |
+
+The files of the last row hold the same application under the [old name](UNIFIED_IMAGE.md#over-an-image-for-one-model),
+once. For Elite, 4 and Smartmi no such file is published, because this firmware has not run on them.
+It then [replaces an older controller firmware](MCU_UPDATE.md#by-itself) by itself.
+
 ## One-boot Matter backup
 
 On Matter firmware 0.9.1 or 0.9.2, select the matching release’s
@@ -63,13 +77,13 @@ The installed application must trust that signing identity. A bench build can us
 different key, and CI development builds use disposable keys. Matching version
 numbers or project names alone cannot establish compatibility.
 
-The 3H build also embeds the public key for the STM32 updater. The release includes
-that key as `mcu-signing-key.pub.pem`, along with the 3H source hashes and coverage
+The purifier image also embeds the public key for the controller updater. The release includes
+that key as `mcu-signing-key.pub.pem`, along with the source hashes and coverage
 reports. Use the public key to verify the **STM32** image. The ESP32 OTA signature
 is checked independently.
 
 For local builds, use the [pinned SDK pair](BUILDING.md) and retain your original
-ESP32 signing key. `tools/verify-firmware.py` checks the 3H build.
+ESP32 signing key. `tools/verify-firmware.py` checks the purifier image.
 `tools/build-rvc-release.sh v0.9.2` builds MJSTG1 FULL from the v0.9.2 checkout and calls
 `tools/verify-rvc-release.py`. FULL includes MIoT control, Xiaomi Cloud and
 Xiaomi Home setup through the device's SoftAP. The release excludes the simulated
