@@ -161,7 +161,8 @@ static uint32_t word(const uint8_t *bytes) {
 /* 4, 4 Pro and Smartmi */
 #define APP_BYTES (0x200u + STM32_UPDATE_RAW_BYTES)
 _Static_assert(0x200u + 227330u <= STM32_UPDATE_4PRO_IMAGE_MAX &&
-                   0x200u + 236695u <= STM32_UPDATE_ZA1_IMAGE_MAX,
+                   0x200u + 236695u <= STM32_UPDATE_ZA1_IMAGE_MAX &&
+                   0x200u + STM32_UPDATE_ELITE_MAX <= STM32_UPDATE_ZA1_IMAGE_MAX,
                "a signed image fits its slot");
 static bool vectors_ok(const uint8_t *vectors, uint32_t ram_end, uint32_t first, uint32_t end) {
   uint32_t stack = word(vectors), reset = word(vectors + 4);
@@ -172,13 +173,23 @@ static bool raw_vectors_ok(const uint8_t *vectors) {
   return vectors_ok(vectors, STM32_UPDATE_RAW_RAM_END, STM32_UPDATE_RAW_BASE + 8u,
                     STM32_UPDATE_RAW_BASE + STM32_UPDATE_RAW_CODE);
 }
+static bool elite_head(const uint8_t *file, uint32_t length) {
+  return length > STM32_UPDATE_IMAGE_MIN && length <= STM32_UPDATE_ELITE_MAX &&
+         word(file + 4) == length - STM32_UPDATE_ELITE_FRAME &&
+         vectors_ok(file + 8, 0x20040000u, 0x08008008u,
+                    0x08008000u + length - STM32_UPDATE_ELITE_FRAME);
+}
 bool stm32_update_image_head(const uint8_t *head, uint32_t length) {
+  if (PURIFIER_MEB1 && elite_head(head, length))
+    return true;
   if (PURIFIER_RAW_LOADER && length == STM32_UPDATE_RAW_BYTES)
     return raw_vectors_ok(head);
   if (word(head + 4) != length || word(head) == 0)
     return false;
   if (PURIFIER_RAW_LOADER)
     return length == APP_BYTES && raw_vectors_ok(head + 0x200);
+  if (PURIFIER_MEB1)
+    return length > 0x200u && elite_head(head + 0x200, length - 0x200u);
   return length >= STM32_UPDATE_IMAGE_MIN && length <= STM32_UPDATE_IMAGE_MAX &&
          vectors_ok(head + 0x200, 0x20040000u, 0x0800C208u, 0x0800C000u + length);
 }
@@ -229,6 +240,8 @@ bool stm32_update_store_admit(stm32_update_kind_t kind, const uint8_t *head, uin
     return false;
   if (PURIFIER_RAW_LOADER && (kind == STM32_UPDATE_APP) != (length == APP_BYTES))
     return false;
+  if (PURIFIER_MEB1 && kind == STM32_UPDATE_STOCK && !elite_head(head, length))
+    return false;
   return stm32_update_image_head(head, length) &&
          (kind != STM32_UPDATE_APP || signed_by_us(head, length));
 }
@@ -236,7 +249,8 @@ bool stm32_update_store_admit(stm32_update_kind_t kind, const uint8_t *head, uin
 /* The checks inside a transfer file, over its bytes as they pass, and the model name an original
  * one carries: 4 and 4 Pro files are alike in everything else. */
 typedef struct {
-  uint32_t at, crc, named;
+  uint32_t size, at, crc, named;
+  uint32_t inner, inner_named; /* Elite: the CRC of the application alone */
   uint8_t sum, xor, checks[2], matched;
   bool model;
 } envelope_t;
@@ -248,20 +262,26 @@ static void envelope_add(envelope_t *e, const uint8_t *data, size_t size) {
       e->model = true;
       e->matched = 0;
     }
-    if (e->at < STM32_UPDATE_RAW_CODE) {
+    if (PURIFIER_MEB1) {
+      if (e->at < 4u)
+        e->inner_named |= (uint32_t)data[i] << (8u * e->at);
+      else if (e->at >= 8u && e->at < e->size - 4u)
+        e->inner = stm32_update_crc(e->inner, data + i, 1);
+    } else if (e->at < e->size - 6u) {
       e->sum = (uint8_t)(e->sum + data[i]);
       e->xor ^= data[i];
-    } else if (e->at < STM32_UPDATE_RAW_SENT)
-      e->checks[e->at - STM32_UPDATE_RAW_CODE] = data[i];
-    else
-      e->named |= (uint32_t)data[i] << (8u * (e->at - STM32_UPDATE_RAW_SENT));
-    if (e->at < STM32_UPDATE_RAW_SENT)
+    } else if (e->at < e->size - 4u)
+      e->checks[e->at - (e->size - 6u)] = data[i];
+    if (e->at < e->size - 4u)
       e->crc = stm32_update_crc(e->crc, data + i, 1);
+    else
+      e->named |= (uint32_t)data[i] << (8u * (e->at - (e->size - 4u)));
   }
 }
 static bool envelope_ok(const envelope_t *e) {
-  return e->at == STM32_UPDATE_RAW_BYTES && e->sum == e->checks[0] && e->xor == e->checks[1] &&
-         e->crc == e->named;
+  return e->at == e->size && e->crc == e->named &&
+         (PURIFIER_MEB1 ? e->inner == e->inner_named
+                        : e->sum == e->checks[0] && e->xor == e->checks[1]);
 }
 
 static bool labelled(void) {
@@ -281,14 +301,14 @@ static bool scan(stm32_update_kind_t kind, const slot_t *slot, uint32_t length,
   const bool app = kind == STM32_UPDATE_APP;
   bool ok = sha_begin(&sha), signed_ok = !app;
   bool payload_ok = app && sha_begin(&payload);
-  envelope_t envelope = {0};
+  envelope_t envelope = {.size = app ? length - VECTORS : length};
   for (uint32_t offset = 0; ok && offset < length;) {
     size_t part = length - offset < sizeof(block) ? length - offset : sizeof(block);
     ok = storage_map_mcu_images_read(slot->header + SECTOR + offset, block, part) == 0 &&
          sha_add(&sha, block, part);
     if (ok && slot->image) {
       size_t skip = app && !offset ? VECTORS : 0;
-      if (PURIFIER_RAW_LOADER)
+      if (PURIFIER_COMPANION)
         envelope_add(&envelope, block + skip, part - skip);
       if (!offset) {
         /* The first block is whole: the shortest image is longer than it. */
@@ -311,9 +331,9 @@ static bool scan(stm32_update_kind_t kind, const slot_t *slot, uint32_t length,
         sha_end(&payload, payload_ok && ok, payload_digest) && !memcmp(payload_digest, named, 32);
   /* An original image has no header: its own checks stand in for the slot CRC, and the model name
    * for the kind. */
-  if (PURIFIER_RAW_LOADER && slot->image && (!envelope_ok(&envelope) || (!app && !envelope.model)))
+  if (PURIFIER_COMPANION && slot->image && (!envelope_ok(&envelope) || (!app && !envelope.model)))
     ok = false;
-  if (PURIFIER_RAW_LOADER && !app)
+  if (PURIFIER_COMPANION && !app)
     crc = expected;
   return sha_end(&sha, ok, digest) && (!slot->image || crc == expected) && signed_ok;
 }
@@ -415,8 +435,8 @@ bool stm32_update_store_offer(stm32_update_kind_t kind, bool without_backup, uin
 }
 
 uint32_t stm32_update_store_payload(stm32_update_kind_t kind, uint32_t length, uint32_t *offset) {
-  *offset = PURIFIER_RAW_LOADER && kind == STM32_UPDATE_APP ? VECTORS : 0;
-  return PURIFIER_RAW_LOADER ? STM32_UPDATE_RAW_SENT : length;
+  *offset = PURIFIER_COMPANION && kind == STM32_UPDATE_APP ? VECTORS : 0;
+  return PURIFIER_RAW_LOADER ? STM32_UPDATE_RAW_SENT : length - *offset;
 }
 
 bool stm32_update_store_source(void *context, uint32_t offset, uint8_t *data, size_t size) {

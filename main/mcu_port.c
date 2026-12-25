@@ -40,7 +40,7 @@ static QueueHandle_t events;
  * as a static object it would take room the image's static data segment does not have
  * (docs/SIZE_BUDGET.md). */
 static uint8_t *tx_scratch;
-#if PURIFIER_WITH_MCU_UPDATE
+#if CONFIG_MCU_MIIO_EXT || defined(MIOT_HOST_TEST)
 /* The MCU update that has, or is about to have, the UART. The object is the caller's. */
 static stm32_update_link_t *update;
 static volatile uint8_t update_phase; /* stm32_update_link_phase_t */
@@ -88,15 +88,18 @@ static void ingest(const uint8_t *bytes, size_t n, uint64_t now) {
     miot_uart_note_tx_fail();
 }
 
-#if PURIFIER_WITH_MCU_UPDATE
+#if CONFIG_MCU_MIIO_EXT || defined(MIOT_HOST_TEST)
 bool stm32_update_link_start(stm32_update_link_t *request, const stm32_update_begin_t *begin) {
   bool ok;
+  miot_diagnostics_t diagnostics;
   if (!mutex || !request || !begin)
     return false;
+  miot_uart_get_diagnostics(&diagnostics);
   lock();
   ok = task && update_phase == STM32_UPDATE_LINK_IDLE;
   if (ok) {
     request->begin = *begin;
+    request->refusals = diagnostics.update_refused;
     update = request;
     handover_since = now_ms();
     update_phase = STM32_UPDATE_LINK_HANDOVER;
@@ -136,6 +139,7 @@ stm32_update_boot_t stm32_update_link_watch(stm32_update_link_t *request) {
   memset(&mcu, 0, sizeof mcu);
   miot_uart_get_diagnostics(&diagnostics);
   mcu.miio_ready = diagnostics.state == 0 && diagnostics.readback_seen;
+  mcu.refused = diagnostics.update_refused != request->refusals;
   mcu.ext = miot_uart_ext_state(NULL);
   miot_uart_ext_info(&info);
   mcu.has_image = info.has_image;
@@ -207,7 +211,7 @@ static void service(void *unused) {
     uart_event_t event;
     size_t txlen = 0;
     lock();
-#if PURIFIER_WITH_MCU_UPDATE
+#if CONFIG_MCU_MIIO_EXT || defined(MIOT_HOST_TEST)
     /* The UART goes to the sender once the MCU has polled after its last identity line (a
      * restart), or after 15 s: an MCU stuck in its bootloader's window polls, one that never
      * polls gets nothing from the sender either (docs/MCU_UPDATE.md). The MIIO engine answers

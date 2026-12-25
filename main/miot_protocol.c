@@ -646,6 +646,11 @@ static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
     return emit(p, "ok");
   /* The original Elite, 4 and 4 Pro firmware repeats this line at start until it reads ok, and
    * asks for a reboot otherwise. This application never updates the controller by itself. */
+  /* The Elite found a file it received wrong. The original repeats this until it is answered. */
+  if (PURIFIER_MEB1 && n == 2 && !strcmp(a[0], "mcu_boot") && !strcmp(a[1], "fail")) {
+    ++p->diagnostics.update_refused;
+    return emit(p, "ok");
+  }
   if (PURIFIER_MODERN && n == 2 && !strcmp(a[0], "set_mcu_auto_ota") &&
       (!strcmp(a[1], "on") || !strcmp(a[1], "off")))
     return emit(p, "ok");

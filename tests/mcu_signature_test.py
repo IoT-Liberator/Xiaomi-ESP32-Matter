@@ -36,14 +36,19 @@ def slot_image(length=0x1404, seed=3):
 
 
 def raw_file(product, seed=5, board=None):
-    """A transfer file of 4, 4 Pro or Smartmi: vectors, payload with the board's name, sum, XOR and the outer CRC."""
+    """A transfer file of Elite, 4, 4 Pro or Smartmi: vectors, payload with the board's name, sum, XOR and the outer CRC."""
     _, size, base, _ = mcu_signature.RAW[product]
-    body = bytearray(struct.pack('<II', 0x20000930, base + 0x2B3A5)) + (board or product).encode() + b' stock-loader'
+    if product == 'meb1':
+        size = 174797 - 12 + 6
+    body = bytearray(struct.pack('<II', 0x20000930, base + 0x153A5)) + (board or product).encode() + b' stock-loader'
     body += bytes((seed + index * 13 + (index >> 9)) & 0xFF for index in range(size - 6 - len(body)))
     xor = 0
     for byte in body:
         xor ^= byte
-    body += bytes((sum(body) & 0xFF, xor))
+    if product == 'meb1':
+        body = struct.pack('<II', mcu_signature.crc(bytes(body)), len(body)) + body
+    else:
+        body += bytes((sum(body) & 0xFF, xor))
     return bytes(body) + struct.pack('<I', mcu_signature.crc(bytes(body)))
 
 
@@ -96,16 +101,16 @@ class SignatureTest(unittest.TestCase):
 
     def test_a_transfer_file_is_signed_whole_and_only_for_its_product(self):
         self.assertEqual({product: values[0] for product, values in mcu_signature.RAW.items()},
-                         {'mb5': 3, 'vb4': 4, 'za1': 5})  # PURIFIER_ID_ in main/purifier_profile.h
+                         {'meb1': 2, 'mb5': 3, 'vb4': 4, 'za1': 5})  # PURIFIER_ID_ in main/purifier_profile.h
         for product, (kind, size, _, _) in mcu_signature.RAW.items():
             with self.subTest(product):
                 file = raw_file(product)
-                self.assertEqual(len(file), size)
+                self.assertEqual(len(file), 174797 if product == 'meb1' else size)
                 signed = mcu_signature.sign(mcu_signature.wrap_raw(product, file), self.keys['ours'][0], (1, 2, 3, 4), product)
                 self.assertEqual(signed[0x200:], file)
                 self.assertEqual(signed[0x00E], kind)
                 self.assertEqual(mcu_signature.verify(signed, self.keys['ours'][2]), (1, 2, 3, 4))
-                for other in {1, 3, 4, 5} - {kind}:
+                for other in {1, 2, 3, 4, 5} - {kind}:
                     with self.assertRaises(mcu_signature.SignatureError):
                         mcu_signature.verify(recrc(signed[:0x00E] + bytes([other]) + signed[0x00F:]), self.keys['ours'][2])
                 for bad in (file[:-4], file[:900] + bytes([file[900] ^ 1]) + file[901:], file[:-1] + bytes([file[-1] ^ 1])):

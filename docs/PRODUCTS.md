@@ -11,7 +11,7 @@ the ESP32 application by the device's exact Xiaomi model.
 | --- | --- | --- | --- |
 | [All five purifiers](MATTER_FEATURES.md) | Power, fan speed and Step, Sleep Wind, mode selection, operating state and faults, filter life, air quality, PM2.5, temperature, humidity, power and energy estimates, Identify with a supporting MCU | Child lock, display brightness, buzzer, local schedules, calibration and diagnostics | [miIO LAN](MIIO_LAN.md) for MIoT properties, onboarding information and maintenance |
 | [AutoCurve](AUTO_CURVE.md), all five purifiers | Mode Select endpoints for the profiles. Average PM2.5 requires a controller with the curve capability. | Curve status and context rules. The profiles act when the controller publishes the curve capability. | None |
-| 3H, 4, 4 Pro and Smartmi | The features above | The features above | [Controller image management](MCU_UPDATE.md) over authenticated LAN and the UART sender |
+| All five purifiers | The features above | The features above | [Controller image management](MCU_UPDATE.md) over authenticated LAN and the UART sender |
 | [MJSTG1 FULL](../robot/docs/RVC_MAPPING.md#coverage-by-interface) | Auto, Edge and Spot cleaning, Idle, suction, Pause, Resume, Go Home, state, errors and completion events, Identify, battery and charging | Only the common LAN access command below | [MIoT RPC](../robot/docs/MIOT_RPC.md) for water level, direction, alarm, volume, language, Do Not Disturb, cleaning totals, consumables and resets |
 
 All six images have a standard OTA Requestor. Endpoint 1 also exposes
@@ -59,7 +59,7 @@ descriptor for the emulator. The 3H build is the default at the repository root.
 Mode Select offers Auto (0), Sleep (1), Favorite (2), Preset (3, called
 Manual on the MCU) and Auto external (4). Smartmi skips Preset and retains
 the value 4 for Auto external. That mode needs a bound external PM2.5 source.
-AutoCurve is in every image with `CONFIG_MCU_MIIO_EXT`. All but the Elite include
+AutoCurve is in every image with `CONFIG_MCU_MIIO_EXT`. Every purifier image includes
 the [controller update sender](MCU_UPDATE.md). The [paired simulations](../sim/purifiers/README.md) for the other
 four profiles load the companion image directly into CortexSim.
 

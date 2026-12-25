@@ -71,7 +71,7 @@ if [[ ! -f .3h-sdk-pair || "$(cat .3h-sdk-pair)" != "$sdk_pair" ]]; then
   printf '%s' "$sdk_pair" > .3h-sdk-pair
 fi
 cp sdkconfig.defaults sdkconfig
-# Every profile but the Elite has the MCU updater, and all have the common UART and service 91.
+# Every profile has the MCU updater, the common UART and service 91.
 python3 "$repo/tools/product_catalog.py" kconfig "$model" >> sdkconfig
 if [[ $profile != mb3 ]]; then
   # Complete BLE names and DNS-SD DN are model-specific in matter_runtime.cpp.
@@ -101,7 +101,7 @@ cp "build/$project.bin" "build/$project.elf" "build/$project.map" "build/$projec
 cp -R build/bootloader build/partition_table "$out/"
 # The MCU key the image trusts, public, so that a bench knows which key its MCU images need.
 rm -f "$out/mcu-signing-key.pub.pem"
-if [[ $profile != meb1 ]] && grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
+if grep -qx 'CONFIG_MCU_MIIO_EXT=y' sdkconfig; then
   cp -L mcu-signing-key.pub.pem "$out/mcu-signing-key.pub.pem"
 fi
 cp sdkconfig "$out/sdkconfig.validated"

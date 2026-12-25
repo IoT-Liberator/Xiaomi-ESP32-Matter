@@ -26,7 +26,6 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 }
 #endif
 #define PURIFIER_WITH_RAW_LOADER 1
-#define PURIFIER_WITH_MCU_UPDATE 1
 #else
 #if PURIFIER_MEB1
 #define purifier_id PURIFIER_ID_MEB1
@@ -43,7 +42,6 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 #define PURIFIER_WITH_RAW_LOADER                                                                   \
   (purifier_id == PURIFIER_ID_MB5 || purifier_id == PURIFIER_ID_VB4 ||                             \
    purifier_id == PURIFIER_ID_ZA1)
-#define PURIFIER_WITH_MCU_UPDATE (purifier_id == PURIFIER_ID_MB3 || PURIFIER_WITH_RAW_LOADER)
 #endif
 
 #undef PURIFIER_MEB1
@@ -63,8 +61,9 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 #define PURIFIER_FILTER_TAG (purifier_id == PURIFIER_ID_MB5 || purifier_id == PURIFIER_ID_VB4)
 #define PURIFIER_LEVELS (PURIFIER_FILTER_TAG ? 12 : 15)
 /* The products whose controller can be updated (docs/MCU_UPDATE.md). */
-#define PURIFIER_MCU_UPDATE (purifier_id != PURIFIER_ID_MEB1 && purifier_id != PURIFIER_ID_UNKNOWN)
-/* 4, 4 Pro and Smartmi: a transfer file with checks of its own, written over the application. */
+#define PURIFIER_MCU_UPDATE (purifier_id != PURIFIER_ID_UNKNOWN)
+/* 4, 4 Pro and Smartmi: their bootloader writes the file over the application. The Elite's
+ * application takes its file itself and survives a transfer that breaks. */
 #define PURIFIER_RAW_LOADER                                                                        \
   (purifier_id == PURIFIER_ID_MB5 || purifier_id == PURIFIER_ID_VB4 ||                             \
    purifier_id == PURIFIER_ID_ZA1)
