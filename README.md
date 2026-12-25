@@ -30,7 +30,7 @@ All six applications support signed Matter updates. A Matter administrator can [
 | Smartmi Air Purifier | `zhimi.airpurifier.za1` | [Smartmi profile](docs/PRODUCTS.md#purifier-profiles) |
 | Mi Robot Vacuum-Mop Essential · MJSTG1 | `mijia.vacuum.v2` | [Robot firmware](robot/README.md) · [Xiaomi Home setup](robot/docs/SOFTAP.md#xiaomi-home-setup) |
 
-**Hardware coverage.** Earlier firmware ran on 3H and MJSTG1 appliances. Elite, 4, 4 Pro and Smartmi have [simulator coverage](sim/purifiers/README.md) only. The exact 0.9.2 binaries still need device tests. An ESP32 update leaves the appliance controller in place. The separate [Xiaomi STM32 Embassy project](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) maintains the purifier controller firmware. The robot uses its original Amicro controller.
+**Hardware coverage.** Earlier firmware ran on 3H and MJSTG1 appliances. A 0.9.3 development build runs on [one 4 Pro](docs/PRODUCTS.md#4-pro-hardware-evidence). Elite, 4 and Smartmi have [simulator coverage](sim/purifiers/README.md) only. The exact 0.9.2 binaries still need device tests. An ESP32 update leaves the appliance controller in place. The separate [Xiaomi STM32 Embassy project](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) maintains the purifier controller firmware. The robot uses its original Amicro controller.
 
 ### One-boot Matter backup
 
