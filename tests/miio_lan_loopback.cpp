@@ -34,6 +34,7 @@ bool xiaomi_xdumper_start(const char *, const char *) { return false; }
 const char *xiaomi_ota_state() { return "idle"; }
 unsigned xiaomi_ota_progress() { return 0; }
 bool stm32_update_start(const char *, const char *, int, bool, bool, bool) { return false; }
+void mcu_auto_keep(void) {}
 const char *stm32_update_state() { return nullptr; }
 unsigned stm32_update_progress() { return 0; }
 int stm32_update_last_result() { return 0; }

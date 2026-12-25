@@ -1,5 +1,6 @@
 #include "stm32_update.h"
 #include "xiaomi_http.h"
+#include <cstdio>
 #include <cstring>
 #include <new>
 
@@ -53,6 +54,18 @@ extern "C" stm32_update_result_t stm32_update_fetch(const char *url, stm32_updat
     // image; a wrong or missing one ends here too, and the stored image stays.
     if (!stm32_update_store_admit(kind, download->chunk, length)) {
       result = STM32_UPDATE_E_SIGNATURE;
+      break;
+    }
+    // From the release server: the version this application belongs with, and no older one.
+    stm32_update_signed_t fields;
+    static const uint8_t any[32]{};
+    char version[20];
+    if (kind == STM32_UPDATE_APP && !memcmp(sha256, any, 32) &&
+        (!stm32_update_image_signed(download->chunk, &fields) ||
+         snprintf(version, sizeof version, "%u.%u.%u", fields.major, fields.minor, fields.patch) <
+             0 ||
+         strcmp(version, MCU_RELEASE))) {
+      result = STM32_UPDATE_E_FORMAT;
       break;
     }
     if (!stm32_update_store_begin(&writer, kind, length)) {

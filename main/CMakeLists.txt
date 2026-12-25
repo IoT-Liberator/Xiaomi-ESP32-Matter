@@ -56,7 +56,7 @@ if(CONFIG_MCU_MIIO_EXT)
     # sender to the stock bootloader. Only where the MCU runs this project's firmware: an image
     # for a stock MCU must contain none of it (tools/check-mcu-link-symbols.py).
     list(APPEND APP_SRCS "stm32_update_store.c" "stm32_update_sender.c" "stm32_update_fetch.cpp"
-         "stm32_update_job.cpp" "stm32_update_link.c")
+         "stm32_update_job.cpp" "stm32_update_link.c" "mcu_auto.c")
 endif()
 
 # The application itself confirms or gives up a new image (main/boot_health.h): the bootloader
@@ -116,6 +116,15 @@ if(CONFIG_MCU_MIIO_EXT)
                                "${PROJECT_DIR}/tools/mcu_signature.py"
                        VERBATIM)
     target_sources(${COMPONENT_LIB} PRIVATE "${mcu_key_source}")
+    # The controller firmware this application belongs with, and where it comes from
+    # (docs/MCU_UPDATE.md, "By itself"). A test gives another MCU_RELEASE_URL.
+    file(STRINGS "${PROJECT_DIR}/mcu-release.txt" mcu_release LIMIT_COUNT 1)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_DIR}/mcu-release.txt")
+    if(NOT mcu_release MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+        message(FATAL_ERROR "mcu-release.txt: ${mcu_release} is not X.Y.Z")
+    endif()
+    set(MCU_RELEASE_URL "http://ota.iot-liberator.org/stm32" CACHE STRING "Folder of the controller releases")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MCU_RELEASE="${mcu_release}" MCU_RELEASE_URL="${MCU_RELEASE_URL}")
 endif()
 
 # Every write to NVS goes through the gate that keeps Matter's storage from filling up

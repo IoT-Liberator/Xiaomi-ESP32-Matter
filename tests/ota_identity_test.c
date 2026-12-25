@@ -1,5 +1,6 @@
 #include "ota_identity.h"
 #include "support/ota_identity_storage.h"
+#include "image_family.h"
 #include <assert.h>
 #include <string.h>
 int main(void) {
@@ -41,6 +42,19 @@ int main(void) {
     assert(ota_identity_prepare(&test_partition, 9002, 9001));
     assert(test_commits == 1 && test_record_present);
   }
+  /* An image for one purifier takes the one for all five, and that one takes no step back. */
+  test_storage_reset();
+  strcpy(test_running.project_name, "airpurifier_vb4_matter");
+  strcpy(test_running.version, "0.9.1");
+  strcpy(test_candidate.project_name, "airpurifier_matter");
+  strcpy(test_candidate.version, "0.9.1");
+  assert(ota_identity_prepare(&test_partition, 9001, 9001));
+  strcpy(test_running.project_name, "airpurifier_matter");
+  assert(ota_identity_candidate_valid());
+  strcpy(test_candidate.project_name, "airpurifier_vb4_matter");
+  assert(!ota_identity_prepare(&test_partition, 9001, 9001));
+  assert(image_family("airpurifier_vb4_matter", "airpurifier_matter") && image_family("own", "own"));
+  assert(!image_family("synthetic_stock", "airpurifier_matter"));
   test_storage_reset();
   assert(!ota_identity_prepare(NULL, 7001, 7000));
   test_desc_error = -1;

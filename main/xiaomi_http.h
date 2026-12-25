@@ -7,7 +7,13 @@
 #else
 #define XIAOMI_HTTP_DIAGNOSTICS 0
 #endif
-/* Minimal pull reader for the authenticated LAN updater. No TLS, DNS, redirects,
+/* The purifiers also fetch from the release server, by its name. */
+#if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
+#define XIAOMI_HTTP_NAMES 0
+#else
+#define XIAOMI_HTTP_NAMES 1
+#endif
+/* Minimal pull reader for the authenticated LAN updater and signed files. No TLS, redirects,
  * transfer/content decoding or persistent connections. One absolute job deadline. */
 class XiaomiHttp {
 public:

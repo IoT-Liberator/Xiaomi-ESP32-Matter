@@ -135,7 +135,8 @@ bool stm32_update_store_verify(stm32_update_kind_t kind, uint32_t *length, uint8
  * writes the header and its marker only when all of this holds: every byte announced was
  * appended; the bytes appended have the digest given; the content read back from flash has it
  * too; and, for an MCU image, the content is a consistent slot image. With no digest it gives the
- * write up. Every begin that succeeded is followed by one commit. */
+ * write up. Every begin that succeeded is followed by one commit. The digest of 32 zeros stands for
+ * any content of this project's firmware: its signature names the content. */
 typedef struct {
   stm32_update_kind_t kind;
   uint32_t length, written;

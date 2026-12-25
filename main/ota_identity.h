@@ -12,6 +12,9 @@ typedef struct {
 bool ota_identity_matches(const ota_identity_t *identity, const char project[32],
                           const char version[32]);
 #include <esp_partition.h>
+/* The project name an update has to carry, given the one it does carry: the running one, or for a
+ * purifier the one of the image for all five, which takes the place of the images for one model. */
+const char *ota_identity_project(const char incoming[32]);
 /* Called only after signature verification, before boot partition selection. */
 bool ota_identity_prepare(const esp_partition_t *partition, uint32_t target, uint32_t current);
 bool ota_identity_candidate_valid(void);

@@ -135,7 +135,7 @@ void update(void *opaque) {
       memcpy(&incoming, buffer + 32, sizeof(incoming));
       if (incoming.magic_word != ESP_APP_DESC_MAGIC_WORD ||
           !xdumper::descriptor_ok(job->maintenance, incoming.project_name, incoming.version,
-                                  esp_app_get_description()->project_name, candidate_version))
+                                  ota_identity_project(incoming.project_name), candidate_version))
         break;
       payload_size = header.mPayloadSize;
       part = 288;

@@ -20,6 +20,14 @@ bool ota_identity_matches(const ota_identity_t *id, const char project[32],
 #if CONFIG_MCU_MIIO_EXT
 #include "matter_autocurve.h"
 #endif
+#if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
+#define UNIFIED(project) false
+#else
+#define UNIFIED(project) (!strncmp(project, "airpurifier_matter", 32))
+#endif
+const char *ota_identity_project(const char incoming[32]) {
+  return UNIFIED(incoming) ? incoming : esp_app_get_description()->project_name;
+}
 bool ota_identity_prepare(const esp_partition_t *partition, uint32_t target, uint32_t current) {
   esp_app_desc_t candidate;
   const esp_app_desc_t *running = esp_app_get_description();
@@ -29,7 +37,7 @@ bool ota_identity_prepare(const esp_partition_t *partition, uint32_t target, uin
       !xiaomi_version_number(running->version, &running_version) || running_version != current)
     return false;
   ota_identity_t id = {.previous = current, .target = target};
-  memcpy(id.project, running->project_name, sizeof(id.project));
+  memcpy(id.project, ota_identity_project(candidate.project_name), sizeof(id.project));
   memcpy(id.version, candidate.version, sizeof(id.version));
   if (!ota_identity_matches(&id, candidate.project_name, candidate.version))
     return false;

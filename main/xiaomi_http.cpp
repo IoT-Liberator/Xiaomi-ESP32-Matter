@@ -7,6 +7,7 @@
 #ifdef MIOT_HOST_TEST
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -19,6 +20,7 @@ static int64_t now_us() {
 #else
 #include <esp_timer.h>
 #include <fcntl.h>
+#include <lwip/netdb.h>
 #include <lwip/sockets.h>
 static int64_t now_us() { return esp_timer_get_time(); }
 #endif
@@ -137,8 +139,20 @@ bool XiaomiHttp::open(const char *url, uint32_t max_length) {
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_port = htons(port);
-  if (inet_pton(AF_INET, host, &address.sin_addr) != 1)
+  if (inet_pton(AF_INET, host, &address.sin_addr) != 1) {
+#if XIAOMI_HTTP_NAMES
+    // The release server. A LAN caller's URL has been held to its own address before.
+    addrinfo hints{}, *found = nullptr;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, nullptr, &hints, &found) || !found)
+      return false;
+    address.sin_addr = reinterpret_cast<sockaddr_in *>(found->ai_addr)->sin_addr;
+    freeaddrinfo(found);
+#else
     return false;
+#endif
+  }
   fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (fd < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0)
     return false;

@@ -16,6 +16,7 @@
 #include "freertos/task.h"
 #include "matter_bridge.h"
 #include "matter_lifecycle.h"
+#include "mcu_auto.h"
 #include "mcu_link.h"
 #include "miot_uart_ext.h"
 #include "purifier_particles.h"
@@ -120,6 +121,13 @@ void product_tick(unsigned tick, unsigned elapsed_seconds) {
     if (purifier_particles_changed(&seen, !run.pending_verify && !matter_lifecycle_pairing(),
                                    elapsed_seconds))
       (void)mcu_link_schedule_lifecycle(MIOT_LIFE_REBOOT);
+    const mcu_auto_seen_t controller = {.original = miot_uart_ext_state(NULL) == MIOT_EXT_ABSENT &&
+                                                    mcu_link_readback_healthy(),
+                                        .version = info.version};
+    mcu_auto_tick(&controller,
+                  !run.pending_verify && !matter_lifecycle_pairing() &&
+                      wifi_broker_station_addressed(),
+                  elapsed_seconds);
   }
 #endif
   if (tick % 5 == 0 && !mcu_link_poll())

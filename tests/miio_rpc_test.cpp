@@ -85,6 +85,8 @@ extern "C" bool stm32_update_start(const char *url, const char *sha, stm32_updat
   mcu.without_backup = without_backup;
   return !mcu.refuse;
 }
+static unsigned kept; // the owner chose the controller firmware (main/mcu_auto.h)
+extern "C" void mcu_auto_keep(void) { ++kept; }
 extern "C" const char *stm32_update_state() { return mcu.state; }
 extern "C" unsigned stm32_update_progress() { return 37; }
 extern "C" stm32_update_result_t stm32_update_last_result() { return STM32_UPDATE_E_VERIFY; }
@@ -213,6 +215,7 @@ static void mcu_images() {
   assert(!strcmp(output, "{\"result\":[\"ok\"],\"id\":40}") && mcu.calls == 1 && ota_calls == 4);
   assert(mcu.url == "http://192.168.1.10:8000/mcu.bin" && mcu.sha == digest);
   assert(mcu.kind == STM32_UPDATE_APP && mcu.install && !mcu.replace && !mcu.without_backup);
+  assert(kept);
   // The kinds, and the two switches.
   const std::string stock = ota(",\"file_sha256\":\"" + digest +
                                 "\",\"install\":0,"

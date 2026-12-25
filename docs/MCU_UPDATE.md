@@ -211,6 +211,41 @@ an STM32 update and return to stock before release 0.9.0. That result
 predates the ESP32 0.9.2 and STM32 0.9.1 pair. See [validation](VALIDATION.md)
 for test scope.
 
+## By itself
+
+An application belongs with one version of the controller firmware, named in
+[mcu-release.txt](../mcu-release.txt). A minute after each start it looks at the
+controller. The original Xiaomi firmware, or an older version of this project's,
+is replaced:
+
+1. The ESP32 fetches `http://ota.iot-liberator.org/stm32/v<version>/<model>.signed.bin`
+   into the slot `app`. `<model>` is `mb3`, `meb1`, `mb5`, `vb4` or `za1`. The
+   server passes on the files of the
+   [controller releases](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases).
+2. It installs the file as `mcu.install` does. The purifier stands still during
+   the transfer, about one minute.
+
+The connection is plain HTTP. What counts is the file: the signature must verify
+with the key inside the application, the product kind must be the one of this
+purifier, and the version exactly the one wanted. Anything else is dropped before
+the store is touched.
+
+**The original firmware is not kept.** The ESP32 cannot read it out of the
+controller, and here it does not ask for a backup. If you want the way back,
+[store the original file](#install-over-the-local-network) first.
+
+| Situation | What happens |
+| --- | --- |
+| The same or a newer version runs | Nothing |
+| No network, no file for this model, or the wrong file | The controller stays as it is, and `mcu.get_update` reports no failure. Next try after half an hour, then once a day |
+| The controller does not take the file | Three tries, half an hour apart, counted across restarts. Then no more for this version |
+| A pairing, an update or a trial image | It waits |
+| You installed a controller image over the LAN | It stays, also an older one or the original, until an application wants another version |
+
+This part has run in simulation only: beside the original controller firmware of
+all five models, with models of the original bootloaders. On the Elite the
+simulation ends where its application has taken the whole file.
+
 ## The 4, 4 Pro and Smartmi controllers
 
 These three use the same LAN methods, store and signing key. **This updater has not

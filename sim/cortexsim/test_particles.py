@@ -25,7 +25,14 @@ class Particles(unittest.TestCase):
         log = bytes(pair.esp.console)
         found = [(int(a), int(b)) for a, b in
                  re.findall(rb'PM1 and PM10 of the sensor: (\d), registered (\d): restarting', log)]
-        self.assertEqual(log.count(b'Loaded app from partition at offset '), 1 + len(found))
+        # On a busy host the emulated Bluetooth controller can stay silent after a restart. The ESP32 then gives the
+        # start of endpoints 6 to 12 up after a minute, with a restart of its own. That one is not counted.
+        silent = log.count(b'EP 6-12 start over 60 s') if b'Resetting state; reason=12' in log else 0
+        self.assertEqual(log.count(b'Loaded app from partition at offset '), 1 + len(found) + silent,
+                         'another restart; ' + '\n'.join(
+                             line for line in log.decode(errors='replace').split('\n')
+                             if line.startswith(('E (', 'rst:', 'abort', 'Guru', 'assert', 'Backtrace'))
+                             and 'Resetting state' not in line))
         self.assertNotIn(b'Guru Meditation', log)
         return found
 

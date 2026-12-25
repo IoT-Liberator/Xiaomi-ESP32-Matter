@@ -4,6 +4,7 @@
  * docs/BOOT_HEALTH.md. */
 #include "boot_health.h"
 #include "boot_health_core.h"
+#include "image_family.h"
 #if defined(MIOT_PRODUCT_MJSTG1) && MIOT_PRODUCT_MJSTG1
 #define RVC_SIGNED_ROLLBACK 1
 #include "rvc_stock.h"
@@ -223,7 +224,7 @@ static bool foreign_slot(uint8_t *id, char *version) {
       slot && esp_partition_read(slot, BOOT_IMAGE_VERSION_OFFSET, version, 32) == ESP_OK &&
       esp_partition_read(slot, BOOT_IMAGE_PROJECT_OFFSET, project, sizeof(project)) == ESP_OK &&
       esp_partition_read(slot, BOOT_IMAGE_ID_OFFSET, id, BOOT_HEALTH_ID_BYTES) == ESP_OK;
-  return read && strncmp(project, esp_app_get_description()->project_name, sizeof(project));
+  return read && !image_family(project, esp_app_get_description()->project_name);
 }
 
 static bool stock_recorded(uint8_t *id) {
@@ -431,7 +432,7 @@ boot_health_other_t boot_health_other(char *version) {
   for (unsigned i = 0; i < 32 && version[i]; ++i)
     if (version[i] < 32 || version[i] > 126)
       version[i] = '?';
-  bool ours = read && !strncmp(project, esp_app_get_description()->project_name, sizeof(project));
+  bool ours = read && image_family(project, esp_app_get_description()->project_name);
   bool stock = read && !ours && stock_recorded(recorded) && !memcmp(id, recorded, sizeof(id));
   return boot_health_core_other(&health, read && previous_bootable(NULL), ours, stock);
 #endif

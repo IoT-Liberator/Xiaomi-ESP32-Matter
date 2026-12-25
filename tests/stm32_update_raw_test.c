@@ -144,6 +144,7 @@ static struct {
   uint8_t out[256];
   size_t out_length;
   unsigned oks, offers, lost_ack, dead_block, busy;
+  uint32_t lingers, leaves; /* it takes the offer and goes on polling for so long */
 } mcu;
 static void say(const void *data, size_t size) {
   assert(mcu.out_length + size <= sizeof mcu.out);
@@ -158,6 +159,10 @@ static void window(void) {
 }
 static bool runs(const uint8_t *file) { return mcu.whole && !memcmp(mcu.flash, file, SENT); }
 static void tick(void) {
+  if (mcu.leaves && (int32_t)(now - mcu.leaves) >= 0) {
+    mcu.leaves = 0;
+    window();
+  }
   if ((int32_t)(now - mcu.next) < 0)
     return;
   if (mcu.state == RESTART)
@@ -193,7 +198,10 @@ static void receive(uint8_t byte) {
     mcu.length = 0;
     if (!strcmp(mcu.line, "down update_fw")) {
       ++mcu.offers;
-      if (mcu.state == APP) { /* no answer: a mark, then a reset */
+      if (mcu.state == APP && mcu.lingers) {
+        if (!mcu.leaves)
+          mcu.leaves = now + mcu.lingers;
+      } else if (mcu.state == APP) { /* no answer: a mark, then a reset */
         mcu.state = RESTART;
         mcu.next = now + 1200;
       } else if (mcu.busy) {
@@ -303,6 +311,17 @@ static void transfers(void) {
   assert(attempt(STM32_UPDATE_APP) && sent() && runs(ours + 0x200));
   assert(mcu.oks == 1 && mcu.offers == 2); /* the application, then the bootloader */
   assert(attempt(STM32_UPDATE_STOCK) && sent() && runs(original)); /* the way back */
+  /* The original Smartmi application restarts 2.2 s after the offer. */
+  start_app(original);
+  mcu.lingers = 2200;
+  assert(attempt(STM32_UPDATE_APP) && sent() && runs(ours + 0x200));
+  assert(mcu.oks == 1 && mcu.offers == 4);
+  /* One that never restarts: a bounded number of offers, and nothing has changed. */
+  start_app(original);
+  mcu.lingers = 1000000;
+  assert(attempt(STM32_UPDATE_APP) && !sent() && !stm32_update_sender_started(&link_state.sender));
+  assert(mcu.offers == 6 && runs(original));
+  start_app(original);
   mcu.by_sum = true;
   assert(attempt(STM32_UPDATE_APP) && sent() && runs(ours + 0x200));
   start_app(original);
