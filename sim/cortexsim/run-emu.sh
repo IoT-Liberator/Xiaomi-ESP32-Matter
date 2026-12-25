@@ -23,6 +23,6 @@ E2E_RESULTS="${E2E_RESULTS:-$root/build/cortexsim/results-emu}"
 mkdir -p "$E2E_RESULTS"
 E2E_RESULTS=$(cd "$E2E_RESULTS" && pwd)
 export E2E_RESULTS E2E_FLASH="$E2E_RESULTS/unit.bin" E2E_EFUSE="$E2E_RESULTS/unit.efuse"
-export E2E_ESP_ELF="$ESP_BUILD/airpurifier_3h_matter.elf"
+export E2E_ESP_ELF="$ESP_BUILD/airpurifier_matter.elf"
 python3 "$root/sim/e2e/emu/unit.py" make-flash --build "$ESP_BUILD" --out "$E2E_FLASH" --efuse "$E2E_EFUSE"
 run_scenarios "$E2E_RESULTS/emu.log" sim.cortexsim.test_emu "$@"

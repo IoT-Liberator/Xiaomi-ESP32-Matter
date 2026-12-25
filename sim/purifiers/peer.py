@@ -27,14 +27,8 @@ PRODUCTS = {
 }
 
 
-def application_name(profile, variant):
-    """Select the supplied ESP firmware. Candidate runs use the actual OTA application."""
-    if variant == "all":  # one image for the five models (docs/UNIFIED_IMAGE.md)
-        return "airpurifier_matter"
-    if profile == "mb3":
-        return "airpurifier_3h_matter"
-    suffix = {"sim": "sim", "candidate": "matter"}[variant]
-    return f"airpurifier_{profile}_{suffix}"
+# One image for the five models (docs/UNIFIED_IMAGE.md).
+APPLICATION = "airpurifier_matter"
 
 
 def startup(profile, digits="0900"):

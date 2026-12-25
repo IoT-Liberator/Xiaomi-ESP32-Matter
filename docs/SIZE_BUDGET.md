@@ -41,16 +41,16 @@ than the purifier helper.
 
 ## Reproduce the measurements
 
-Build and verify the [selected profile](BUILDING.md) first. For the 3H,
-use the key paths from the build guide and check the effective profile.
+Build and verify the [image](BUILDING.md) first, with the key paths from the
+build guide, and check the effective configuration.
 
 ```sh
 python3 -B tools/verify-firmware.py --build build-matter --key "$OTA_SIGNING_KEY"
-python3 -B tools/product_catalog.py kconfig zhimi.airpurifier.mb3 > build-matter/3h.kconfig
+python3 -B tools/product_catalog.py kconfig zhimi.airpurifier.mb3 > build-matter/purifier.kconfig
 python3 -B tools/check-sdkconfig.py build-matter/sdkconfig.validated \
-  sdkconfig.defaults build-matter/3h.kconfig
+  sdkconfig.defaults build-matter/purifier.kconfig
 python3 -B tools/check-mcu-link-symbols.py zhimi.airpurifier.mb3 \
-  build-matter/airpurifier_3h_matter.map
+  build-matter/airpurifier_matter.map
 ```
 
 Read the files under the selected output directory.
@@ -141,13 +141,12 @@ JSON codec needs decimal sensor values in both directions.
 
 ## How the budget is enforced
 
-All three verifiers check the partition table, signed application fit,
+Both verifiers check the partition table, signed application fit,
 signature, product and Matter package. Their additional checks differ.
 
 | Profile | Verifier | Additional checks |
 | --- | --- | --- |
-| 3H | [verify-firmware.py](../tools/verify-firmware.py) | Boot confirmation and storage symbols, NVS wrappers, factory data, cluster and BLE linkage, static size accounting, extracted OTA payload and rejection of a corrupted copy |
-| Elite, 4, 4 Pro, Smartmi | [verify-purifier-candidate.py](../tools/verify-purifier-candidate.py) | Model and candidate identity, boot confirmation, effective layout and size accounting. Also creates the Xiaomi file. |
+| Purifiers | [verify-firmware.py](../tools/verify-firmware.py) | Boot confirmation and storage symbols, NVS wrappers, factory data, cluster and BLE linkage, static size accounting, identity of the five models, extracted OTA payload and rejection of a corrupted copy. Also creates the Xiaomi file. |
 | MJSTG1 FULL | [verify-rvc-release.py](../tools/verify-rvc-release.py) | Physical UART, owner setup provider, Cloud, control and OTA options, absence of lab providers and test-only diagnostics |
 
 For the report on a particular version use the artifacts from that build.

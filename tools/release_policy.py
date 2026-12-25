@@ -4,7 +4,7 @@ import re
 import struct
 from pathlib import Path
 
-PROJECT = 'airpurifier_3h_matter'
+PROJECT = 'airpurifier_matter'
 SEMVER = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z')
 
 

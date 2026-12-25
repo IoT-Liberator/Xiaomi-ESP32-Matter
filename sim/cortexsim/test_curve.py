@@ -13,7 +13,7 @@ from sim.cortexsim.test_paired import BOARDS, EEPROM_MARKER
 from sim.cortexsim.unit_3h import Unit3H
 from cortexsim_cosim import elf  # its path is set by lockstep
 from sim.e2e.emu import unit
-from sim.purifiers.peer import PRODUCTS, application_name
+from sim.purifiers.peer import PRODUCTS, APPLICATION
 
 ACTIVE = 4  # the field of 91:30 that says the sets are in use
 
@@ -36,7 +36,7 @@ class CurvePair(Unit3H, EspSide):
         if self.fit:
             self.fit(self.mcu)
         files = {key: build / name for key, name in unit.BUILD_FILES.items()}
-        files['app'] = build / f"{application_name(profile, 'all')}.bin"
+        files['app'] = build / f"{APPLICATION}.bin"
         flash, efuse = work / 'esp.bin', work / 'esp.efuse'
         unit.make_flash(**files, flash=flash, efuse=efuse, model=PRODUCTS[profile].model)
         self.start_esp_emu(os.environ['ESP_EMU'], flash, efuse, files['app'].with_suffix('.elf'))

@@ -146,9 +146,9 @@ jobs:
         with:
           fail_on_unmatched_files: true
           files: |
-            build-matter/airpurifier_3h_matter.bin
-            build-matter/airpurifier_3h_matter-ota.bin
-            build-matter/airpurifier_3h_matter-xiaomi.bin
+            build-matter/airpurifier_matter.bin
+            build-matter/airpurifier_matter-ota.bin
+            build-matter/airpurifier_matter-xiaomi.bin
             build-matter/esp32-signing-public.pem
             build-matter/bootloader/bootloader.bin
             build-matter/partition_table/partition-table.bin
@@ -160,10 +160,7 @@ jobs:
             build-rvc-release/robot_rvc_matter-ota.bin
             build-rvc-release/robot-verification.json
             build-rvc-release/robot_rvc_matter-xiaomi.bin
-            build-candidates/*/airpurifier_*_matter.bin
-            build-candidates/*/airpurifier_*_matter-ota.bin
-            build-candidates/*/airpurifier_*_matter-xiaomi.bin
-            build-candidates/*/*-verification.json
+            build-matter/from-one-model/airpurifier_*_matter-ota.bin
             build-xdumper/xdumper-matter.bin
             build-xdumper/xdumper-matter-ota.bin
             build-xdumper/xdumper-verification.json

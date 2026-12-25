@@ -71,8 +71,6 @@ extern uint8_t purifier_id; /* set once, before anything reads it */
 
 #if PURIFIER_UNIFIED
 #define PURIFIER_BOARD_NAME(board) board
-#elif PURIFIER_CANDIDATE
-#define PURIFIER_BOARD_NAME(board) board " candidate"
 #else
 #define PURIFIER_BOARD_NAME(board) board " simulator"
 #endif

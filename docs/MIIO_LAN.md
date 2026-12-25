@@ -351,7 +351,7 @@ a 3H application update.
 
 ```json
 {
-  "app_url": "http://192.168.1.10:8000/airpurifier_3h_matter-ota.bin",
+  "app_url": "http://192.168.1.10:8000/airpurifier_matter-ota.bin",
   "file_md5": "<MD5 of the complete Matter OTA container>",
   "install": 1
 }

@@ -51,7 +51,7 @@ class ArtifactTests(unittest.TestCase):
         struct.pack_into('<I', self.app, 28, 256)
         struct.pack_into('<I', self.app, 32, 0xABCD5432)
         self.app[48:53] = b'0.4.1'
-        name = b'airpurifier_3h_matter'
+        name = b'airpurifier_matter'
         self.app[80:80 + len(name)] = name
         # The SDK supplies TLV decoding; these fixtures exercise its decoded values.
         self.header = {0: 0xFFF2, 1: 0x8001, 2: 4001, 3: '0.4.1', 4: len(self.app),
@@ -80,8 +80,8 @@ class ArtifactTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             package(self.ota)
 
-    def test_purifier_candidate_project_names(self):
-        for profile in ('meb1', 'mb5', 'vb4', 'za1'):
+    def test_renamed_images_are_named_as_asked(self):
+        for profile in ('3h', 'vb4'):
             project = f'airpurifier_{profile}_matter'
             app = self.app.copy()
             app[80:112] = project.encode().ljust(32, b'\0')
@@ -91,8 +91,7 @@ class ArtifactTests(unittest.TestCase):
                 self.assertEqual(check_artifacts(app, ota, header, '0.4.1', 4001,
                                                  expected_project=project)['version_number'], 4001)
                 with self.assertRaisesRegex(ValueError, 'Wrong ESP application project'):
-                    check_artifacts(app, ota, header, '0.4.1', 4001,
-                                    expected_project=f'airpurifier_{profile}_sim')
+                    self.check(app=app, ota=ota, header=header)
 
     def test_robot_and_purifier_cannot_substitute_for_one_another(self):
         # The two applications use the same test VID/PID and release number.

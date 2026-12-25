@@ -31,7 +31,7 @@ class FixtureTest(unittest.TestCase):
             'bootloader': self.build / 'bootloader/bootloader.bin',
             'partitions': self.build / 'partition_table/partition-table.bin',
             'otadata': self.build / 'ota_data_initial.bin',
-            'app': self.build / 'airpurifier_3h_matter.bin',
+            'app': self.build / 'airpurifier_matter.bin',
         }
         for path in self.inputs.values():
             path.parent.mkdir(exist_ok=True)

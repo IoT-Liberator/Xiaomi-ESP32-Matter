@@ -39,29 +39,27 @@ A controller may display only a subset of a device's standard clusters.
 
 ## Purifier profiles
 
-The root application builds one purifier profile at a time. The shared
+The root application is [one image for the five purifiers](UNIFIED_IMAGE.md),
+`airpurifier_matter`. It finds the model at the start. The shared
 [product adapter](../products/zhimi.airpurifier.mb3/application.c) uses
 [model constants](../main/purifier_profile.h) and a [UART mapping](../main/purifier_wire.h).
-The ESP32 reads back the controller's state after writes. For the four
-additional profiles use `PURIFIER_PROFILE=<selector>` with
-`PURIFIER_VARIANT=candidate` to build the named application. The default
-variant for those profiles is `sim`, with a distinct `airpurifier_<selector>_sim`
-descriptor for the emulator. The 3H build is the default at the repository root.
+The ESP32 reads back the controller's state after writes.
 
-| Product | Selector | Xiaomi model | ESP32 application | Favorite maximum | Preset |
-| --- | --- | --- | --- | ---: | --- |
-| 3H | `mb3` | `zhimi.airpurifier.mb3` | `airpurifier_3h_matter` | 15 | Yes |
-| Elite | `meb1` | `zhimi.airp.meb1` | `airpurifier_meb1_matter` | 15 | Yes |
-| 4 | `mb5` | `zhimi.airp.mb5` | `airpurifier_mb5_matter` | 12 | Yes |
-| 4 Pro | `vb4` | `zhimi.airp.vb4` | `airpurifier_vb4_matter` | 12 | Yes |
-| Smartmi | `za1` | `zhimi.airpurifier.za1` | `airpurifier_za1_matter` | 15 | No |
+| Product | Selector | Xiaomi model | Favorite maximum | Preset |
+| --- | --- | --- | ---: | --- |
+| 3H | `mb3` | `zhimi.airpurifier.mb3` | 15 | Yes |
+| Elite | `meb1` | `zhimi.airp.meb1` | 15 | Yes |
+| 4 | `mb5` | `zhimi.airp.mb5` | 12 | Yes |
+| 4 Pro | `vb4` | `zhimi.airp.vb4` | 12 | Yes |
+| Smartmi | `za1` | `zhimi.airpurifier.za1` | 15 | No |
+
+The selector names a model in the simulators and in the names of controller files.
 
 Mode Select offers Auto (0), Sleep (1), Favorite (2), Preset (3, called
 Manual on the MCU) and Auto external (4). Smartmi skips Preset and retains
 the value 4 for Auto external. That mode needs a bound external PM2.5 source.
-AutoCurve is in every image with `CONFIG_MCU_MIIO_EXT`. Every purifier image includes
-the [controller update sender](MCU_UPDATE.md). The [paired simulations](../sim/purifiers/README.md) for the other
-four profiles load the companion image directly into CortexSim.
+The image has AutoCurve and the [controller updater](MCU_UPDATE.md) for all of them.
+The [paired simulations](../sim/purifiers/README.md) load the controller image of each model directly into CortexSim.
 
 ## 4 Pro hardware evidence
 
@@ -111,7 +109,7 @@ The following examples show 3H and MJSTG1 before commissioning.
 | Discovery field | Mi Air Purifier 3H | Mi Robot Vacuum-Mop Essential |
 |---|---|---|
 | BLE Complete Local Name in the scan response | `Mi Air Purifier 3H-0123` | `Mi Robot Vacuum-Mop Essential` |
-| Short GAP name | `Mi 3H-0123` | `Mi Robot-0123` |
+| Short GAP name | `Mi AP-0123` | `Mi Robot-0123` |
 | Commissionable `_matterc._udp` TXT | Same complete name in `DN`, `DT=45` | Same complete name in `DN`, `DT=116` |
 
 The example suffix `0123` represents the public, four-digit setup discriminator.
@@ -168,7 +166,7 @@ stand-in. Use that checkout for paths beginning with
 | Workflow in the ESP repository | MCU checkout | Firmware exercised |
 |---|---|---|
 | [cortexsim-e2e](../.github/workflows/cortexsim-e2e.yml) | [Pinned source](../mcu-revision.txt) | Host build of the 3H sender with the controller in CortexSim |
-| [cortexsim-emu](../.github/workflows/cortexsim-emu.yml) | Same commit | Diagnostic 3H image and four additional purifier profiles in esp-emu with the controller in CortexSim |
+| [cortexsim-emu](../.github/workflows/cortexsim-emu.yml) | Same commit | Diagnostic image as a 3H, and the purifier image as each of the five models in esp-emu with the controller in CortexSim |
 | [rvc-emu](../.github/workflows/rvc-emu.yml) | None | MJSTG1 images with the Python Amicro model or an isolated peer |
 
 The ESP32 build uses the public MCU verification key for the 3H sender.

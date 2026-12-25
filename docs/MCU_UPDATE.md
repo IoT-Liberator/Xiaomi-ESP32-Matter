@@ -117,7 +117,7 @@ vector table at `0x200` stay erased (`0xFF`).
 
 ### Which key the ESP32 trusts
 
-The 3H build embeds the public point from `MCU_SIGNING_PUBKEY`. The
+The image embeds the public point from `MCU_SIGNING_PUBKEY`. The
 [release workflow](../.github/workflows/release.yml) distributes it as
 `mcu-signing-key.pub.pem`. This key is independent of the ESP32 OTA key.
 A [local build](BUILDING.md) can trust a different MCU key. After changing

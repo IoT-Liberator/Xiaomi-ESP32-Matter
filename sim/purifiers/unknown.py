@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 from sim.e2e.emu import identity, runtime, unit
-from sim.purifiers.peer import Peer, PRODUCTS, application_name
+from sim.purifiers.peer import Peer, PRODUCTS, APPLICATION
 from sim.purifiers.run import Failure, check, exercise
 from tools import miio_lan
 
@@ -21,7 +21,7 @@ BOOT = b"Loaded app from partition at offset "
 
 def run(work, build, settings, profile):
     files = {key: build / name for key, name in unit.BUILD_FILES.items()}
-    app = application_name(profile, "all")
+    app = APPLICATION
     files["app"] = build / f"{app}.bin"
     flash, efuse = work / "flash.bin", work / "unit.efuse"
     unit.make_flash(**files, flash=flash, efuse=efuse, model=settings)

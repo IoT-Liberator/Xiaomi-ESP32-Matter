@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from sim.e2e.emu import discovery, identity, runtime, unit
 from sim.purifiers.packages import stage_second_slot
-from sim.purifiers.peer import Peer, PRODUCTS, application_name, startup
+from sim.purifiers.peer import Peer, PRODUCTS, APPLICATION, startup
 from tools import miio_lan
 
 
@@ -186,9 +186,9 @@ def exercise(esp, peer, client, packaged=False):
     )
 
 
-def run(work, build, profile, variant="sim", packaged=False, curve=False):
+def run(work, build, profile, packaged=False, curve=False):
     product = PRODUCTS[profile]
-    app = application_name(profile, variant)
+    app = APPLICATION
     files = {key: build / name for key, name in unit.BUILD_FILES.items()}
     files["app"] = build / f"{app}.bin"
     print(f"ESP32 {app} sha256={hashlib.sha256(files['app'].read_bytes()).hexdigest()}")
@@ -256,16 +256,13 @@ def main():
     parser.add_argument("--build", required=True, type=Path)
     parser.add_argument("--profile", required=True, choices=PRODUCTS)
     parser.add_argument(
-        "--variant", choices=("sim", "candidate", "all"), default=os.getenv("PURIFIER_VARIANT", "sim")
-    )
-    parser.add_argument(
         "--packaged", action="store_true", help="Stage both OTA payloads on synthetic flash"
     )
     parser.add_argument("--curve", action="store_true", help="The controller publishes the curve capability")
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory() as work:
-            run(Path(work), args.build, args.profile, args.variant, args.packaged, args.curve)
+            run(Path(work), args.build, args.profile, args.packaged, args.curve)
     except Failure as exc:
         print("FAIL", args.profile, exc)
         return 1

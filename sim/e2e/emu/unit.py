@@ -6,7 +6,7 @@
   unit.py run --esp-emu PATH --flash flash.bin --efuse unit.efuse --elf APP.elf [--seconds 90] [--port 15521]
 
 DIR is an ESP-IDF build directory (bootloader/bootloader.bin, partition_table/partition-table.bin,
-ota_data_initial.bin, airpurifier_3h_matter.bin). Explicit paths override those defaults.
+ota_data_initial.bin, airpurifier_matter.bin). Explicit paths override those defaults.
 The emulated network is closed: restrict=yes, and dns=127.0.0.1 so no lookup leaves the host."""
 import argparse
 from contextlib import closing
@@ -30,7 +30,7 @@ BUILD_FILES = {
     'bootloader': 'bootloader/bootloader.bin',
     'partitions': 'partition_table/partition-table.bin',
     'otadata': 'ota_data_initial.bin',
-    'app': 'airpurifier_3h_matter.bin',
+    'app': 'airpurifier_matter.bin',
 }
 
 

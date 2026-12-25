@@ -52,7 +52,7 @@ from sim.e2e.emu.runtime import EspEmu
 from sim.e2e.emu.unit import make_flash
 
 build = Path(os.environ["ESP_BUILD"])
-name, model = "airpurifier_3h_matter", "zhimi.airpurifier.mb3"
+name, model = "airpurifier_matter", "zhimi.airpurifier.mb3"
 with TemporaryDirectory() as work:
     flash, efuse = Path(work) / "flash.bin", Path(work) / "unit.efuse"
     make_flash(bootloader=build / "bootloader/bootloader.bin",

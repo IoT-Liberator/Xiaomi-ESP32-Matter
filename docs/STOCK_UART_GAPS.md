@@ -40,7 +40,7 @@ controller app can read or change.
   network connection and a Matter fabric. Xiaomi Cloud enrollment is
   independent.
 - **Firmware.** [ESP32 OTA](OTA.md) and a [3H MCU update](MCU_UPDATE.md)
-  target different processors. An MCU update requires a 3H build with
+  target different processors. An MCU update requires a build with
   the sender enabled.
 
 ## Scope of the evidence
