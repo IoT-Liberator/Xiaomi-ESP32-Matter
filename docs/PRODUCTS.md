@@ -30,8 +30,8 @@ countdown or operational phases. There is no Amicro firmware updater.
 Xiaomi BLE product number. The current Smartmi simulator supplies none.
 MJSTG1 uses its own setup hotspot.
 
-**Test coverage.** The Matter applications for the additional purifier profiles
-have simulator coverage only. A 4 Pro has supplied [stock layout evidence](#4-pro-hardware-evidence). A successful simulated boot and a miIO readback do not establish phone
+**Test coverage.** The Matter applications for Elite, 4 and Smartmi have simulator
+coverage only. A 0.9.3 development build runs on [one 4 Pro](#4-pro-hardware-evidence). A successful simulated boot and a miIO readback do not establish phone
 commissioning or physical compatibility. The [robot guide](../robot/README.md#assembled-robot)
 separates earlier hardware results from simulated docking and charging.
 A controller may display only a subset of a device's standard clusters.
@@ -66,21 +66,22 @@ four profiles load the companion image directly into CortexSim.
 
 On 2026-12-24, one `zhimi.airp.vb4` running Xiaomi firmware 2.2.10 with
 controller version 0027 accepted the [XDUMPER 0.9.2](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/releases/tag/v0.9.2)
-Xiaomi package through the stock OTA path. The Matter application has not
-run on this unit.
+Xiaomi package through the stock OTA path. The same unit later started a 0.9.3
+development build of the Matter application and joined two Matter fabrics.
+The 0.9.2 application [restarts without end](../CHANGELOG.md) on this unit.
+The table describes the backup and the original flash layout.
 
 | Check | Result |
 | --- | --- |
 | Backup | 4 MiB over BLE in 6 min 17 s. The device and local SHA-256 digests match, with zero read or CRC errors. |
 | Return | XDUMPER verified its copy of the original application. The unit restarted on Xiaomi 2.2.10. |
-| Partition table | Identical to the 3H table, with two `0x160000` application slots at `0x10000` and `0x170000` |
+| Partition table | Same partitions as the 3H, without an MD5 entry, with two `0x160000` application slots at `0x10000` and `0x170000` |
 | Bootloader | Differs from the one on the 3H unit used for comparison |
 | Chip | Classic ESP32 revision 1, single core, 4 MiB flash |
 | eFuse protection | Secure boot and flash encryption are disabled |
 | `mimcu` partition | Empty. The backup contains no controller firmware. |
 
-This covers one unit and the backup path only. It does not test the 4 Pro
-Matter application, its UART mapping, trial boot or recovery.
+These observations cover one unit.
 
 ## Robot profile
 
