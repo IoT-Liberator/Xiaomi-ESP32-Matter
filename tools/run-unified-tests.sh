@@ -41,6 +41,7 @@ for id in MB5 VB4 ZA1; do
 done
 start stm32_update_elite_test MEB1 "${update[@]}" main/stm32_update_sender.c main/stm32_update_link.c
 start purifier_select_test MB3 -Itests/support/purifier_select main/purifier_select.c
+start purifier_particles_test MB3 -Itests/support/purifier_select main/purifier_particles.c
 failed=0
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
 (( !failed ))

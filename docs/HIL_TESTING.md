@@ -48,7 +48,7 @@ and measured values.
 | --- | --- |
 | Power and speed | Exercise Off, the first and last supported speeds, percentage boundaries and Step. Compare the commanded level with a later readback and measured RPM. Respect the profile's 12 or 15 levels. |
 | Modes and panel | Exercise Auto, Sleep, Favorite and Preset where present. Smartmi omits Preset. Confirm that panel control reaches Matter and that a rejected command leaves the actual state visible. |
-| Measurements | Compare PM2.5 in µg/m³, temperature in 0.01 °C and humidity in 0.01% with source readings. Check the 180 s freshness boundary and the controller's rendering of unavailable data. PM1.0 and PM10 require compatible MCU and sensor data. |
+| Measurements | Compare PM2.5 in µg/m³, temperature in 0.01 °C and humidity in 0.01% with source readings. Check the 180 s freshness boundary and the controller's rendering of unavailable data. PM1.0 and PM10 are absent with an H43 sensor, and appear after one restart with an H42 or H44. |
 | Filter and faults | Compare available filter condition and warnings with the MCU. Observe door and fault reporting with interlocks intact. Filter reset is absent from the Matter endpoint. |
 | External PM2.5 | With a supported binding on the same fabric, check fresh and unchanged samples, then loss, native Auto fallback and reconnection. Verify the mode after the MCU responds. |
 | Schedules | Check timezone and DST changes, repeated or skipped local minutes, competing rules and manual hold after a physical or Matter command. |

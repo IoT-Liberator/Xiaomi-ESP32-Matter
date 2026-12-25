@@ -3,6 +3,7 @@
 #include "matter_features.h"
 #include "matter_lifecycle.h"
 #include "matter_storage_guard.h"
+#include "purifier_particles.h"
 #include "purifier_wire.h"
 #include "sdkconfig.h"
 #if CONFIG_MCU_MIIO_EXT
@@ -359,6 +360,7 @@ static esp_err_t identify_cb(identification::callback_type_t type, uint16_t ep, 
 #endif
   return ESP_OK;
 }
+static uint8_t particles; // PARTICLES_*: which of PM1 and PM10 this start registered
 static void report(uint16_t ep, uint32_t cluster_id, uint32_t id, esp_matter_attr_val_t value) {
   if (attribute::report(ep, cluster_id, id, &value) != ESP_OK)
     ESP_LOGE(TAG, "Report failed: %u/%" PRIu32 "/%" PRIu32, ep, cluster_id, id);
@@ -443,14 +445,17 @@ static void apply_snapshot(intptr_t) {
     report(kPurifier, kVendor, vendor_contract::Attribute::SensorFan,
            info.sensor_fan >= 0 ? esp_matter_nullable_uint16(info.sensor_fan)
                                 : esp_matter_nullable_uint16(nullable<uint16_t>()));
-    report(kAir, Pm1ConcentrationMeasurement::Id,
-           Pm1ConcentrationMeasurement::Attributes::MeasuredValue::Id,
-           s.pm25.valid && info.has_pm1 ? esp_matter_nullable_float(static_cast<float>(info.pm1))
-                                        : esp_matter_nullable_float(nullable<float>()));
-    report(kAir, Pm10ConcentrationMeasurement::Id,
-           Pm10ConcentrationMeasurement::Attributes::MeasuredValue::Id,
-           s.pm25.valid && info.has_pm10 ? esp_matter_nullable_float(static_cast<float>(info.pm10))
-                                         : esp_matter_nullable_float(nullable<float>()));
+    if (particles & PARTICLES_PM1)
+      report(kAir, Pm1ConcentrationMeasurement::Id,
+             Pm1ConcentrationMeasurement::Attributes::MeasuredValue::Id,
+             s.pm25.valid && info.has_pm1 ? esp_matter_nullable_float(static_cast<float>(info.pm1))
+                                          : esp_matter_nullable_float(nullable<float>()));
+    if (particles & PARTICLES_PM10)
+      report(kAir, Pm10ConcentrationMeasurement::Id,
+             Pm10ConcentrationMeasurement::Attributes::MeasuredValue::Id,
+             s.pm25.valid && info.has_pm10
+                 ? esp_matter_nullable_float(static_cast<float>(info.pm10))
+                 : esp_matter_nullable_float(nullable<float>()));
   }
 #endif
 #if CONFIG_MCU_MIIO_EXT
@@ -689,7 +694,8 @@ extern "C" bool matter_runtime_start() {
   auto *pm_cluster = cluster::pm25_concentration_measurement::create(ep, &pm, CLUSTER_FLAG_SERVER);
   if (!pm_cluster)
     return false;
-  // On every model: null while the sensor or the MCU supplies no reading.
+  // Only where the sensor supplies them; null while there is no reading.
+  particles = purifier_particles_load();
   auto numeric = [&pm](auto &config) {
     config.feature_flags = pm.feature_flags;
     config.features.numeric_measurement.measured_value = nullptr;
@@ -701,8 +707,10 @@ extern "C" bool matter_runtime_start() {
   numeric(pm1);
   cluster::pm10_concentration_measurement::config_t pm10;
   numeric(pm10);
-  if (!cluster::pm1_concentration_measurement::create(ep, &pm1, CLUSTER_FLAG_SERVER) ||
-      !cluster::pm10_concentration_measurement::create(ep, &pm10, CLUSTER_FLAG_SERVER))
+  if (((particles & PARTICLES_PM1) &&
+       !cluster::pm1_concentration_measurement::create(ep, &pm1, CLUSTER_FLAG_SERVER)) ||
+      ((particles & PARTICLES_PM10) &&
+       !cluster::pm10_concentration_measurement::create(ep, &pm10, CLUSTER_FLAG_SERVER)))
     return false;
 #if CONFIG_MCU_MIIO_EXT
   // The MCU's 60 s mean (docs/AUTO_CURVE.md, "Information"); null until a fresh CurveState.

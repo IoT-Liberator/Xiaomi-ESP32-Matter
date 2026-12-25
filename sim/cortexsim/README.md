@@ -52,6 +52,7 @@ sim/cortexsim/run-emu.sh
 sim/cortexsim/run-paired.sh meb1 "$PWD/build-meb1"
 sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
 SCENARIO=filter sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
+SCENARIO=particles sim/cortexsim/run-curve.sh vb4 "$PWD/build-all"
 ```
 
 A product whose board the pinned simulator does not have is a failure. Logs go

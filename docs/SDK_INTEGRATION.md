@@ -90,7 +90,7 @@ group keys per fabric. Changes to these values affect the
 | --- | --- | --- |
 | 0 | Root node, commissioning, access control, diagnostics, OTA Requestor, Time Synchronization with Time Zone | Root node, commissioning, access control, diagnostics and OTA Requestor |
 | 1 | Air Purifier with On/Off, Fan Control, Mode Select, HEPA, Operational State, Identify, Groups and Binding | Robotic Vacuum Cleaner with Run Mode, Clean Mode, RVC Operational State, Identify and Power Source |
-| 2 | Air Quality and PM2.5 in µg/m³. The 3H also registers PM1 and PM10. | Absent |
+| 2 | Air Quality and PM2.5 in µg/m³. PM1 and PM10 where the sensor supplies them. | Absent |
 | 3 and 4 | Temperature in hundredths of °C and relative humidity in hundredths of a percent | Absent |
 | 5 | Electrical Sensor with estimated active power and cumulative energy for the current boot | Absent |
 | 6–12 | [AutoCurve](AUTO_CURVE.md) selectors and switches when enabled | Absent |
