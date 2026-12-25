@@ -189,7 +189,7 @@ usable entries before reserving room for replacement and fragmentation.
 
 | Area | Pages | Usable entries | Modeled occupancy |
 | --- | ---: | ---: | --- |
-| `nvs` | 4 | 378 | 209 entries including an assumed Wi-Fi library footprint. |
+| `nvs` | 4 | 378 | 211 entries including an assumed Wi-Fi library footprint. |
 | `devrec` | 5 | 504 | 73 entries including temporary onboarding renewal data. The broker requires at least 146 available before writing the journal. |
 | `coredump` | 16 | 1,890 | 766 entries for eight typical fabrics. Eight fabrics with every modeled table full would need 8,085 entries. |
 

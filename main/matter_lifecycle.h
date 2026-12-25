@@ -10,6 +10,10 @@ void matter_lifecycle_service(bool matter_started);
 bool matter_lifecycle_commissioned(void);
 /* A commissioning window is open, as of the last matter_lifecycle_pairing_poll(). Any task. */
 bool matter_lifecycle_window_open(void);
+/* Somebody pairs now, or an owner has opened a window for another controller. The window that a
+ * unit without an owner keeps open is not one. As of the last matter_lifecycle_pairing_poll(). Any
+ * task. */
+bool matter_lifecycle_pairing(void);
 #ifdef __cplusplus
 }
 #endif

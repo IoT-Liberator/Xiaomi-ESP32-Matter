@@ -167,7 +167,7 @@ class RecordSetTest(unittest.TestCase):
     def test_stock_nvs_holds_system_storage_with_margin(self):
         system = model.system_summary(pages=4)
         self.assertEqual((system['entries'], system['usable'], system['capacity'], system['margin']),
-                         (209, 378, 277, 68))
+                         (211, 378, 277, 66))
         self.assertEqual(system['largest_record'], 62)      # the PHY calibration data
         # Half of the content is the assumed footprint of the Wi-Fi library; the margin holds
         # up to the top of its plausible range (130 entries instead of 100).

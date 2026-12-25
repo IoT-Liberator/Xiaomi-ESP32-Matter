@@ -294,12 +294,16 @@ extern "C" bool threeh_store_admit_fabric(bool update) {
 }
 static std::atomic<bool> window_open;
 extern "C" bool matter_lifecycle_window_open(void) { return window_open.load(); }
+static std::atomic<bool> pairing;
+extern "C" bool matter_lifecycle_pairing(void) { return pairing.load(); }
 void matter_lifecycle_pairing_poll() {
   static int shown;       // what the panel was told: 0 nothing, 1 the code, 2 a timer alone
   static int window_kind; // 0 closed, 1 basic, 2 enhanced
   auto &manager = Server::GetInstance().GetCommissioningWindowManager();
   bool open = manager.IsCommissioningWindowOpen();
   window_open.store(open);
+  pairing.store((open && commissioned.load()) ||
+                Server::GetInstance().GetFailSafeContext().IsFailSafeArmed());
   ble_policy_window(open, commissioned.load());
   /* The factory code opens only a basic window, the one this unit opens itself. An enhanced
    * window (an admin's "turn on pairing mode", Apple Home's for one) has a passcode the admin

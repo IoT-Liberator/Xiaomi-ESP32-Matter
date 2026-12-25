@@ -27,6 +27,7 @@ set(APP_SRCS ${PLATFORM_SRCS} ${PLATFORM_NETWORK_SRCS}
     "purifier_profile.c"
     "matter_features.cpp"
     "purifier_settings.cpp"
+    "purifier_particles.c"
     "purifier_automation.cpp"
     "matter_electrical.cpp"
     "matter_vendor.cpp"

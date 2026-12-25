@@ -330,6 +330,7 @@ def system_records():
         _r('uart_guard: ambiguous', 'int', 0, 1, SOURCE, SOURCE, ''),
         _r('purifier: model', 'blob', 64, 1, ASSUMED, SOURCE, 'fan model parameters'),
         _r('purifier: air_policy, rule0..7', 'int', 0, 9, SOURCE, ASSUMED, ''),
+        _r('purifier: kind, particles', 'int', 0, 2, SOURCE, SOURCE, 'model of the unified image, PM1 and PM10'),
         _r('namespace', 'int', 0, 1, SOURCE, SOURCE, 'boot_health'),
         _r('boot_health: state', 'blob', BOOT_HEALTH_BYTES, 1, SOURCE, SOURCE, 'trial and confirmation record'),
         _r('boot_health: stock', 'blob', 8, 1, SOURCE, SOURCE, 'identifier of the stock image, recorded once'),

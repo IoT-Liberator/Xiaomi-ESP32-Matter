@@ -17,7 +17,10 @@
 #include "matter_bridge.h"
 #include "matter_lifecycle.h"
 #include "mcu_link.h"
+#include "miot_uart_ext.h"
+#include "purifier_particles.h"
 #include "service_manager.h"
+#include <string.h>
 #if CONFIG_MCU_MIIO_EXT && PURIFIER_WITH_RAW_LOADER
 #include "stm32_update.h"
 #endif
@@ -106,6 +109,19 @@ void product_tick(unsigned tick, unsigned elapsed_seconds) {
   purifier_select_correct();
 #endif
   matter_lifecycle_service(run.matter_started);
+#if CONFIG_MCU_MIIO_EXT && !defined(MIOT_HOST_TEST)
+  if (run.matter_started) {
+    miot_ext_info_t info;
+    miot_uart_ext_info(&info);
+    const particles_seen_t seen = {.pm1 = info.has_pm1,
+                                   .pm10 = info.has_pm10,
+                                   .pm25_only = info.serial[0] || !strcmp(info.sensor, "H43")};
+    /* The restart waits for an idle link, and is refused during an update. */
+    if (purifier_particles_changed(&seen, !run.pending_verify && !matter_lifecycle_pairing(),
+                                   elapsed_seconds))
+      (void)mcu_link_schedule_lifecycle(MIOT_LIFE_REBOOT);
+  }
+#endif
   if (tick % 5 == 0 && !mcu_link_poll())
     ESP_LOGW("app", "Snapshot not queued (busy or link desynchronized)");
   if (run.matter_started)
