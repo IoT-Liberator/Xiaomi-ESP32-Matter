@@ -22,20 +22,18 @@ typedef bool (*autocurve_link_commit_t)(void);
 
 /* The persistent state is the caller's and stays valid. Before this, nothing of the curve runs. */
 void autocurve_link_init(autocurve_state_t *state, autocurve_link_commit_t commit);
-/* The Matter group EP6-EP12 started: the sets may be loaded. */
+/* The Operating Profiles server started: the sets may be loaded. */
 void autocurve_link_group_started(void);
 /* One turn, each time the port runs: the MCU's state of service 91, the results and the curve state
  * it reported, then what the modules send. */
 void autocurve_link_poll(uint32_t now);
-/* The external Auto is active (purifier automation). */
-void autocurve_link_external(bool active);
 /* The state changed by a profile, Custom value or policy edit: new revisions go out, and an
  * unsent switch is dropped. */
 void autocurve_link_edit(void);
-/* A Matter command (scenes and OnWithTimedOff included) or the program changed a switch.
+/* SetContext or a context schedule changed one or both flags.
  * `before` holds the switches before the change; the state already holds the new ones. */
 void autocurve_link_switch_changed(bool away_before, bool night_before, uint32_t now);
-/* A user intent on power or mode (EP1, MIIO, external Auto, a program action): an unsent switch
+/* A user intent on power or mode (EP1, MIIO, a program action): an unsent switch
  * is dropped. */
 void autocurve_link_intent(void);
 /* The 25 s silence asked for the MCU to be probed again; true once. */
@@ -60,7 +58,7 @@ int autocurve_link_program(bool on, uint8_t mode);
 /* The MCU's 60 s PM2.5 mean in tenths for EP2's AverageMeasuredValue: false without a curve state
  * of this arming from the last 25 s that carries one. */
 bool autocurve_link_pm_average(uint32_t now, uint16_t *avg_x10);
-/* The EP1 attributes 36-39 now. `durable_fault`: the store is degraded. */
+/* Current internal curve status. `durable_fault`: the store is degraded. */
 autocurve_attrs_t autocurve_link_attrs(uint32_t now, bool durable_fault);
 
 #ifdef __cplusplus

@@ -1,6 +1,6 @@
 # miIO LAN and local signed OTA
 
-The 0.9.2 ESP32 firmware serves authenticated miIO requests on the local
+The current ESP32 development firmware serves authenticated miIO requests on the local
 network. Xiaomi Cloud is optional. This page describes the **purifier**
 dispatcher. The property and action examples use the **3H**. MJSTG1 FULL
 has its own [MIoT mapping](../robot/docs/MIOT_RPC.md) and [update rules](../robot/docs/RVC_OTA.md).
@@ -10,6 +10,10 @@ These RPCs run over miIO. Standard Matter controllers use the
 [manufacturer extension](MIIO_LAN_TOKEN_MATTER.md) can ask an existing
 Matter administrator session for access to miIO. Subsequent local calls
 use the device token independently of the Matter session.
+
+The [Cooperative Auto](COOPERATIVE_AUTO.md) verbs are internal. LAN and
+Cloud cannot send raw UART lines or access service 91 properties 50–59.
+The Matter vendor command authorizes specific actions only.
 
 ## Identity and shared Wi-Fi
 
@@ -60,9 +64,9 @@ checked. Supported methods:
 | `miIO.ota` (`app_url`) | Start an authenticated local update of the application; parameters described below |
 | `miIO.get_ota_state` | `idle`, `downloading`, `installing`, or `failed`; for an MCU image while one is on its way or failed last |
 | `miIO.get_ota_progress` | Download percentage; during the transfer to the MCU, its percentage |
-| `miIO.ota` (`mcu_url`) | [3H only](#mcu-images). Store an MCU image locally and optionally install it. |
-| `mcu.install` | 3H only. Install a stored project image or the backed-up STM32 firmware over LAN. |
-| `mcu.get_update` | 3H only. State, progress and result of the last MCU job, and what is stored. LAN only |
+| `miIO.ota` (`mcu_url`) | [All five purifiers](#mcu-images). Store an MCU image locally and optionally install it over LAN. |
+| `mcu.install` | All five purifiers. Install a stored project image or the backed-up controller firmware over LAN. |
+| `mcu.get_update` | All five purifiers. State, progress, last job result, boot observation and stored image sizes. LAN only |
 | `matter.get_onboarding` | The unit's Matter onboarding payload. Stock partition layout only, LAN only; see below |
 | `matter.reset_onboarding` | Replace the onboarding values by new ones drawn at the next start; the unit restarts. LAN only; see below |
 | `miIO.xdumper` | Start a matching [one-boot backup](#one-boot-application-backup). LAN only. |
@@ -294,24 +298,19 @@ nor writes it to the MCU.
 
 `mcu.get_update` returns `state`, `progress`, `result` and `boot`. While idle
 or failed it also returns the verified lengths of `app`, `stock` and
-`eeprom` in bytes. Zero means no verified image in that slot. After transfer
-the job can stay in `installing` for up to 60 seconds while it checks
-[what booted](MCU_UPDATE.md#after-the-transfer).
+`eeprom` in bytes. Zero means no verified image in that slot.
 
-| `boot` | Meaning |
-|---:|---|
-| 0 | no transfer reached its end |
-| 1 | transferred; nothing heard from the MCU yet |
-| 2 | transferred; nothing heard from the MCU within 60 s |
-| 3 | a firmware answers; that it is the image sent is not shown. The stock firmware reports no image, so this is what the way back can show at best; for this project's firmware it means no report of its own came |
-| 4 | this project's firmware, armed after the transfer, reporting in 91:4 and 91:5 the length, CRC and version of the image sent ([MIIO_EXTENSIONS.md](MIIO_EXTENSIONS.md) section 7) |
-| 5 | another firmware answers: another version or running image, or this project's firmware still armed after the way back |
-
-Use `result` to interpret the last job separately from the observed boot state.
+During a transfer, 100% means the final acknowledgement arrived. The job
+can remain in `installing` while the ESP32 watches the MCU start. Wait for
+the job to finish before interpreting `result`. During a job that field can
+still describe the previous one. See the [boot codes and recovery rules](MCU_UPDATE.md#after-the-transfer).
+In particular, `boot=4` requires a reported version on all five models,
+with comparison when the expected version is known. Only the 3H also
+checks the reported length and CRC.
 
 | `result` | Meaning | The MCU |
 |---:|---|---|
-| 0 | done: stored; for an install, the bootloader acknowledged the end of the transfer | see `boot`: the end of the transfer does not say what runs |
+| 0 | Job completed, including possible recovery without a new transfer | Check `boot` separately for installation results |
 | 1 | another update or the MCU link holds the unit | untouched |
 | 2 | download failed: no connection, no answer, a length the slot does not take, or time ran out | untouched |
 | 3 | what the URL serves does not start like the image asked for | untouched |
@@ -322,13 +321,13 @@ Use `result` to interpret the last job separately from the observed boot state.
 | 8 | a transfer was cut short less than 90 s ago | see that transfer |
 | 9 | the MCU did not take the update | runs as before |
 | 10 | the bootloader never asked for the image | runs as before |
-| 11 | the transfer started and did not finish | starts its old firmware when the bootloader's window closes |
-| 12 | every block was taken, the end of the transfer was not acknowledged | The image can still install at the next start. Check the running firmware. |
+| 11 | the transfer started and did not finish | Recovery depends on the [controller and bootloader](MCU_UPDATE.md#the-4-4-pro-and-smartmi-controllers) |
+| 12 | Final acknowledgement missing or startup unconfirmed after transfer | The image can still install at the next start. Check the running firmware. |
 | 13 | this project's MCU firmware is not signed with the key this ESP32 image trusts; nothing was stored | untouched |
 
 ## One-boot application backup
 
-On 0.9.1 and 0.9.2 the owner can explicitly request `miIO.xdumper` with the same LAN URL,
+On 0.9.1, 0.9.2 and 0.9.4 the owner can explicitly request `miIO.xdumper` with the same LAN URL,
 `file_md5` and `install` fields documented below. Select the **matching**
 `xdumper-matter-ota.bin`. This operation requires a local authenticated caller.
 The signed application descriptor must be `xdumper-matter` and the package
@@ -378,7 +377,7 @@ must contain one valid Content-Length with HTTP 200. The OTA container additiona
 
 - fixed magic/total/header lengths and bounded TLV;
 - expected VID/PID, numeric version and corresponding SemVer string;
-- strict increase over the running Matter numeric version and any applicability bounds;
+- a higher Matter version by default, equality with `same_version` enabled, and any applicability bounds;
 - payload size, SHA256, application descriptor project/version and retained ECDSA signature.
 
 Download holds the shared maintenance lease. On purifiers, control continues

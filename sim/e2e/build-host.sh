@@ -15,6 +15,6 @@ crypto_flags=($(pkg-config --cflags --libs openssl))
   sim/e2e/update_host.c \
   tests/support/stm32_update/flash_model.c \
   main/stm32_update_store.c main/stm32_update_link.c main/stm32_update_sender.c \
-  main/miot_ext.c main/miot_map_3h.c main/miot_uart.c main/miot_protocol.c main/miot_lifecycle.c \
+  main/miot_ext.c main/air_session.c main/air_wire.c main/air_sources.c main/miot_map_3h.c main/miot_uart.c main/miot_protocol.c main/miot_lifecycle.c \
   "${crypto_flags[@]}" -lm
 echo "$out/update-host"

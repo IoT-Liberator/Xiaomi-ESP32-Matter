@@ -35,8 +35,6 @@ bool matter_vendor_init(endpoint_t *ep, const purifier_settings::State &settings
                          esp_matter_nullable_uint8(nullable<uint8_t>())) ||
       !attribute::create(v, vendor_contract::Attribute::Estimated, ATTRIBUTE_FLAG_NONE,
                          esp_matter_bool(true)) ||
-      !attribute::create(v, vendor_contract::Attribute::ExternalPM, ATTRIBUTE_FLAG_NULLABLE,
-                         esp_matter_nullable_float(nullable<float>())) ||
       !attribute::create(v, vendor_contract::Attribute::ExternalAuto, ATTRIBUTE_FLAG_NONE,
                          esp_matter_bool(false)) ||
       !attribute::create(v, vendor_contract::Attribute::PowerValid, ATTRIBUTE_FLAG_NONE,
@@ -48,9 +46,7 @@ bool matter_vendor_init(endpoint_t *ep, const purifier_settings::State &settings
       !attribute::create(v, vendor_contract::Attribute::AirPolicy, ATTRIBUTE_FLAG_WRITABLE,
                          esp_matter_uint8(settings.air_policy)) ||
       !attribute::create(v, vendor_contract::Attribute::EnergyCoveredMs, ATTRIBUTE_FLAG_NONE,
-                         esp_matter_uint64(0)) ||
-      !attribute::create(v, vendor_contract::Attribute::AutomationState, ATTRIBUTE_FLAG_NONE,
-                         esp_matter_uint8(0)))
+                         esp_matter_uint64(0)))
     return false;
   for (unsigned i = 0; i < 4; ++i) {
     if (!attribute::create(v, vendor_contract::Attribute::Schedule0 + i, ATTRIBUTE_FLAG_WRITABLE,

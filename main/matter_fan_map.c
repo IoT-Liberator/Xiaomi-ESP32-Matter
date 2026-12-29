@@ -1,7 +1,7 @@
 #include "matter_fan_map.h"
 
-uint8_t fan_wind_setting(bool power_on, uint8_t mode, bool external_auto) {
-  return power_on && mode == 1 && !external_auto ? FAN_WIND_SLEEP : 0;
+uint8_t fan_wind_setting(bool power_on, uint8_t mode) {
+  return power_on && mode == 1 ? FAN_WIND_SLEEP : 0;
 }
 
 fan_wind_write_t fan_wind_write(uint8_t value, uint8_t current) {

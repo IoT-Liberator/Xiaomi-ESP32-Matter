@@ -1,10 +1,5 @@
 #pragma once
-/* The composition a client must see on endpoints 6 to 12 (docs/AUTO_CURVE.md, "Safe mode"): the
- * device type, the server clusters, and in each cluster its exact FeatureMap, the attributes and
- * the accepted commands it must have. matter_autocurve.cpp creates the endpoints with these
- * device types, and matter_autocurve_check.cpp holds what the data model provider shows to the
- * table after esp_matter::start. tests/autocurve_composition_test.py derives the table from the
- * data model of the pinned CHIP (Matter 1.6): keep the layout of each line, the test reads it. */
+/* Frozen 9004 composition for historical migration tests. Never linked into the firmware. */
 #include <cstdint>
 
 namespace matter_autocurve {

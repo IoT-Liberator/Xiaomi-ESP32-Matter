@@ -276,7 +276,6 @@ static void fan_limits(void) {
   }
   assert(purifier_speed_to_percent(maximum + 1) == 0);
   assert(purifier_percent_to_speed(100) == maximum);
-  assert(purifier_external_step(250, 0) == maximum);
   uint32_t manual = (1u << 24) | (1u << 14) | (3u << 11);
   assert(purifier_schedule_valid(manual) == PURIFIER_HAS_MANUAL);
 }

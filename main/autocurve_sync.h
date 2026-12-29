@@ -15,8 +15,6 @@ extern "C" {
 #define AUTOCURVE_SILENCE_MS 25000u /* an eligible session without CurveState is reset */
 #define AUTOCURVE_BUSY_RETRY_MS 200u
 #define AUTOCURVE_BUSY_TRIES 5u
-#define AUTOCURVE_APPLIED_NULL 0xFFFFu
-#define AUTOCURVE_DESIRED_NONE 0xFFu
 
 typedef enum {
   AUTOCURVE_LINK_NONE,       /* the MCU not yet probed since its start */
@@ -103,7 +101,7 @@ typedef struct {
 
 void autocurve_sync_init(autocurve_sync_t *sync, autocurve_state_t *state,
                          const autocurve_port_t *port);
-/* The Matter group EP6-EP12 has started. Before that nothing is sent and no revision written. */
+/* EP1 profiles started. Before this, nothing is sent and no revision is written. */
 void autocurve_sync_group_started(autocurve_sync_t *sync);
 /* A new session or the loss of one; anything in flight is forgotten. */
 void autocurve_sync_link(autocurve_sync_t *sync, autocurve_link_t link, uint32_t now);
@@ -118,18 +116,17 @@ autocurve_host_t autocurve_sync_host(const autocurve_sync_t *sync);
 /* Both sets confirmed with the current revisions in this session. */
 bool autocurve_sync_confirmed(const autocurve_sync_t *sync, autocurve_set_t set);
 
-/* The EP1 vendor attributes 36-39. `durable_fault`: the store is degraded or the published state
+/* Profile feedback. `durable_fault`: the store is degraded or the published state
  * is not durable. `switching`: a context switch is in progress (autocurve_switch.h). */
 typedef struct {
-  uint8_t desired;  /* 36, AUTOCURVE_DESIRED_NONE in H1 and H2 */
-  uint16_t applied; /* 37, AUTOCURVE_APPLIED_NULL for null */
-  bool pending;     /* 38 */
-  uint8_t error;    /* 39 */
+  autocurve_assignment_t applied; /* AUTOCURVE_NO_SCENARIO until confirmed */
+  bool pending;
+  uint8_t error;
+  uint8_t application; /* Operating Profiles ApplicationState */
 } autocurve_attrs_t;
+#define AUTOCURVE_NO_FEEDBACK {{AUTOCURVE_NO_SCENARIO, 0}, false, 0, 0}
 autocurve_attrs_t autocurve_sync_attrs(const autocurve_sync_t *sync, uint32_t now,
                                        bool durable_fault, bool switching);
-/* The set `dorit` would use: Auto when Away is on or Night is off, else Sleep. */
-autocurve_set_t autocurve_desired_set(bool f_away, bool f_night);
 
 #ifdef __cplusplus
 }

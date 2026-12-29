@@ -15,8 +15,8 @@ cat >"$out/esp_log.h" <<'LOG'
 #define esp_log_timestamp() 0u
 #define esp_rom_printf(...) do { if (0) printf(__VA_ARGS__); } while (0)
 LOG
-cjson=($(pkg-config --cflags libcjson))
-libs=($(pkg-config --libs libcjson))
+cjson=($(pkg-config --cflags libcjson openssl))
+libs=($(pkg-config --libs libcjson openssl))
 for profile in readonly control cloud combined; do
   echo "MJSTG1 $profile"
   flags=("${common[@]}" "${cjson[@]}")
@@ -29,7 +29,7 @@ for profile in readonly control cloud combined; do
     cloud|combined)
       if [[ $profile == combined ]]; then flags+=(-DRVC_MIOT_CONTROL=1); fi
       flags+=(-DRVC_XIAOMI_CLOUD=1 -DCONFIG_ENABLE_OTA_REQUESTOR=1)
-      sources+=(main/xiaomi_ots.c)
+      sources+=(main/xiaomi_ots.c tests/support/base64_text.c)
       cpp+=(main/xiaomi_property_report.cpp main/xiaomi_event_report.cpp main/xiaomi_cloud_session.cpp)
       ;;
   esac

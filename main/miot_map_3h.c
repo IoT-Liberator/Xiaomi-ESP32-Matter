@@ -210,6 +210,8 @@ static bool validate(void *context, const miot_property_t *p) {
   (void)context;
   const property_spec_t *spec = find(p->siid, p->piid);
   double v = 0;
+  if (miot_private_air(p))
+    return false;
   /* The extension module separately validates its negotiated payloads. */
   if (PURIFIER_COMPANION && !spec)
     return p->siid == 91;
@@ -415,12 +417,14 @@ bool miot_map_apply_favorite_level(uint8_t level) {
 }
 
 /* A periodic read. An address the model does not have is left out. */
-static bool read_batch(const miot_property_t *values, size_t count) {
-  miot_property_t batch[8];
+static bool read_batch(const purifier_address_t *values, size_t count) {
+  miot_property_t batch[MIOT_BATCH_MAX] = {0};
   size_t kept = 0;
   for (size_t i = 0; i < count && kept < sizeof(batch) / sizeof(batch[0]); ++i)
-    if (values[i].siid)
-      batch[kept++] = values[i];
+    if (values[i].siid) {
+      batch[kept].siid = values[i].siid;
+      batch[kept++].piid = values[i].piid;
+    }
   return miot_uart_request(MIOT_GET, batch, kept);
 }
 #define READ(values) read_batch(values, sizeof(values) / sizeof(values[0]))
@@ -432,27 +436,23 @@ bool miot_map_poll(void) {
     return true; /* nothing is asked of a controller whose dialect is not known */
   if (poll_phase == 5 && PURIFIER_COMPANION) {
     if (PURIFIER_ZA1) {
-      const miot_property_t product[] = {
-          {3, 1, ""}, {15, 13, ""}, {PURIFIER_FILTER_LIFE, ""}, {PURIFIER_FILTER_HOURS, ""}};
+      const purifier_address_t product[] = {
+          {3, 1}, {15, 13}, {PURIFIER_FILTER_LIFE}, {PURIFIER_FILTER_HOURS}};
       queued = READ(product);
     } else if (PURIFIER_MEB1) {
-      const miot_property_t product[] = {{2, 6, ""},
-                                         {2, 7, ""},
-                                         {3, 8, ""},
-                                         {3, 9, ""},
-                                         {PURIFIER_FILTER_LIFE, ""},
-                                         {PURIFIER_FILTER_HOURS, ""}};
+      const purifier_address_t product[] = {
+          {2, 6}, {2, 7}, {3, 8}, {3, 9}, {PURIFIER_FILTER_LIFE}, {PURIFIER_FILTER_HOURS}};
       queued = READ(product);
     } else {
       const uint8_t index = PURIFIER_VB4 ? 3 : 0;
-      const miot_property_t product[] = {{2, 6, ""},
-                                         {index, 8, ""},
-                                         {index, 9, ""},
-                                         {9, 9, ""},
-                                         {PURIFIER_FILTER_LIFE, ""},
-                                         {PURIFIER_FILTER_HOURS, ""},
-                                         {PURIFIER_FILTER_DAYS, ""},
-                                         {PURIFIER_VB4 ? 15 : 0, 1, ""}};
+      const purifier_address_t product[] = {{2, 6},
+                                            {index, 8},
+                                            {index, 9},
+                                            {9, 9},
+                                            {PURIFIER_FILTER_LIFE},
+                                            {PURIFIER_FILTER_HOURS},
+                                            {PURIFIER_FILTER_DAYS},
+                                            {PURIFIER_VB4 ? 15 : 0, 1}};
       queued = READ(product);
     }
     if (queued)
@@ -461,26 +461,25 @@ bool miot_map_poll(void) {
   }
   if (poll_phase == 2 && !PURIFIER_COMPANION) {
     /* The batch is full: the target speed takes the place of the reset cause every other time. */
-    const miot_property_t extra[] = {{PURIFIER_FILTER_LIFE, ""},
-                                     {PURIFIER_FILTER_HOURS, ""},
-                                     {PURIFIER_LOCK, ""},
-                                     {PURIFIER_BRIGHTNESS, ""},
-                                     {PURIFIER_RPM, ""},
-                                     {PURIFIER_BUZZER, ""},
-                                     {target ? 10 : 15, target ? 9 : 6, ""},
-                                     {PURIFIER_DOOR, ""}};
+    const purifier_address_t extra[] = {{PURIFIER_FILTER_LIFE},
+                                        {PURIFIER_FILTER_HOURS},
+                                        {PURIFIER_LOCK},
+                                        {PURIFIER_BRIGHTNESS},
+                                        {PURIFIER_RPM},
+                                        {PURIFIER_BUZZER},
+                                        {target ? 10 : 15, target ? 9 : 6},
+                                        {PURIFIER_DOOR}};
     queued = READ(extra);
     target ^= queued;
   } else if (poll_phase == 2) {
-    const miot_property_t extra[] = {
-        {PURIFIER_LOCK, ""},  {PURIFIER_BRIGHTNESS, ""}, {PURIFIER_RPM, ""}, {PURIFIER_BUZZER, ""},
-        {PURIFIER_UNITS, ""}, {PURIFIER_TARGET_RPM, ""}, {PURIFIER_DOOR, ""}};
+    const purifier_address_t extra[] = {
+        {PURIFIER_LOCK},  {PURIFIER_BRIGHTNESS}, {PURIFIER_RPM}, {PURIFIER_BUZZER},
+        {PURIFIER_UNITS}, {PURIFIER_TARGET_RPM}, {PURIFIER_DOOR}};
     queued = READ(extra);
   } else {
-    const miot_property_t core[] = {{PURIFIER_POWER, ""},    {PURIFIER_MODE, ""},
-                                    {PURIFIER_FAVORITE, ""}, {PURIFIER_PM25, ""},
-                                    {PURIFIER_HUMIDITY, ""}, {PURIFIER_TEMPERATURE, ""},
-                                    {PURIFIER_FAULT, ""},    {PURIFIER_PRESET, ""}};
+    const purifier_address_t core[] = {
+        {PURIFIER_POWER},    {PURIFIER_MODE},        {PURIFIER_FAVORITE}, {PURIFIER_PM25},
+        {PURIFIER_HUMIDITY}, {PURIFIER_TEMPERATURE}, {PURIFIER_FAULT},    {PURIFIER_PRESET}};
     queued = READ(core);
   }
   if (queued)
@@ -494,6 +493,8 @@ int32_t miot_map_refusal(miot_operation_t op, const miot_property_t *value) {
   if (op == MIOT_SET &&
       (!memchr(value->value, 0, sizeof(value->value)) || !miot_scalar_valid(value->value)))
     return -4005;
+  if (miot_private_air(value))
+    return -4004;
   if (!PURIFIER_COMPANION)
     return 0;
   /* Match the companion controller's error codes, including per-item errors

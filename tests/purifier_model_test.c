@@ -78,19 +78,7 @@ static void test_pm(void) {
     assert(purifier_air_quality(limits[i] + 0.49f) == i + 1);
     assert(purifier_air_quality(limits[i] + 0.5f) == i + 2);
   }
-  assert(purifier_external_step(NAN, 0) == 0 && purifier_external_step(-1, 0) == 0 &&
-         purifier_external_step(601, 0) == 0);
-  float thresholds[] = {15, 35, 55, 125, 225};
-  uint8_t steps[] = {1, 3, 6, 9, 12, 15};
-  for (unsigned i = 0; i < 5; ++i) {
-    assert(purifier_external_step(thresholds[i], 0) == steps[i]);
-    assert(purifier_external_step(thresholds[i] + 1, 0) == steps[i + 1]);
-    assert(purifier_external_step(thresholds[i] + 2, steps[i]) == steps[i]);
-    assert(purifier_external_step(thresholds[i] + 3, steps[i]) == steps[i + 1]);
-    assert(purifier_external_step(thresholds[i] - 2, steps[i + 1]) == steps[i + 1]);
-    assert(purifier_external_step(thresholds[i] - 3, steps[i + 1]) == steps[i]);
-  }
-  assert(purifier_external_step(0, 1) == 1 && purifier_external_step(600, 15) == 15);
+
 }
 static void test_average(void) {
   purifier_average_t a = {0};

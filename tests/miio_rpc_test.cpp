@@ -37,6 +37,8 @@ extern "C" void mcu_link_abandon_result(uint32_t) {}
 // carry: siid 99 stands for such an item, and only the two toggles go on the line as actions. The
 // RPC layer must give each refused item its code and still relay the rest.
 extern "C" int32_t mcu_link_refusal(miot_operation_t op, const miot_property_t *p) {
+  if (miot_private_air(p))
+    return -4004;
   if (op == MIOT_ACTION)
     return p->siid == 8 && (p->piid == 1 || p->piid == 2) ? 0 : -4003;
   if (p->siid != 99)
@@ -759,7 +761,25 @@ static void link_fields() {
   cJSON_Delete(params);
 }
 
+static void private_air_rejected() {
+  char output[MIIO_JSON_MAX + 1];
+  for (auto send : {miio_test_dispatch, miio_test_dispatch_cloud}) {
+    for (
+        auto request :
+        {R"({"id":1,"method":"air_set","params":[91,57,"01"]})",
+         R"({"id":2,"method":"air_get","params":[91,58]})",
+         R"({"id":3,"method":"get_properties","params":[{"siid":91,"piid":54}]})",
+         R"({"id":4,"method":"set_properties","params":[{"siid":91,"piid":53,"value":"010000000100000000"}]})",
+         R"({"id":5,"method":"action","params":{"siid":91,"aiid":59,"in":[]}})"}) {
+      assert(send(request, output, sizeof output));
+      assert(strstr(output, "-32601") || strstr(output, "-4004"));
+      assert(!test_uart_batches && !test_manual);
+    }
+  }
+}
+
 int main() {
+  private_air_rejected();
   auto *root = call("{\"id\":1,\"method\":\"get_properties\",\"params\":[{\"did\":\"2-2\",\"siid\":"
                     "2,\"piid\":2}]}");
   assert(!strcmp(cJSON_GetObjectItem(result(root, 0), "did")->valuestring, "2-2"));

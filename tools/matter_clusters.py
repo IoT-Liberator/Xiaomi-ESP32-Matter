@@ -1,22 +1,19 @@
 """Which Matter clusters and device types a linked image can instantiate, read from its linker map.
 
-The data model is built at run time by esp-matter: a cluster exists on an endpoint only where its
-`esp_matter::cluster::<name>::create` function is called, and a device type only where its
-`esp_matter::endpoint::<name>::create` or `add` is. The linker discards the functions nothing
-calls, so the ones left in the map are the clusters and device types the image can expose. They
-are compared with the lists below, which are the product's data model (docs/MATTER_FEATURES.md):
-a cluster or device type that is added or removed must be added or removed here as well.
+The map identifies named esp-matter cluster and endpoint constructors.
+Generic cluster::create calls (the Binding clients, Power Source and vendor
+cluster) have no per-cluster linker symbol. Inspect the runtime Descriptor
+for those paths. See docs/MATTER_FEATURES.md for the full endpoint inventory.
 
 The base build excludes Level Control, Scenes Management and Colour Control.
-The extension build includes Scenes Management for the profile endpoints.
+Operating Profiles shares EP1 and needs no additional named constructors.
 """
 import re
 
 # Endpoint 0 (root node with the OTA requestor), 1 (air purifier), 2 (air quality sensor),
-# 3 (temperature sensor), 4 (humidity sensor), 5 (electrical sensor).
+# 3 (electrical sensor). The two climate clusters live on the Air Quality Sensor.
 DEVICE_TYPES = frozenset({
-    'air_purifier', 'air_quality_sensor', 'electrical_sensor', 'humidity_sensor', 'ota_requestor',
-    'root_node', 'temperature_sensor'})
+    'air_purifier', 'air_quality_sensor', 'electrical_sensor', 'ota_requestor', 'root_node'})
 
 # The names esp-matter gives its cluster namespaces. `concentration_measurement` is the part the
 # PM2.5 cluster shares with the other concentration clusters; the vendor cluster is created with
@@ -30,7 +27,7 @@ CLUSTERS = frozenset({
     # Endpoint 1: the purifier.
     'binding', 'fan_control', 'groups', 'hepa_filter_monitoring', 'identify', 'mode_select', 'on_off',
     'operational_state',
-    # Endpoints 2 to 5: the sensors.
+    # Endpoints 2 and 3: the sensors.
     'air_quality', 'concentration_measurement', 'electrical_energy_measurement',
     'electrical_power_measurement', 'pm1_concentration_measurement', 'pm10_concentration_measurement',
     'pm25_concentration_measurement', 'power_topology',
@@ -38,15 +35,7 @@ CLUSTERS = frozenset({
 
 UNUSED_CLUSTERS = frozenset({'level_control', 'scenes_management', 'color_control'})
 
-# The image built with the MIIO extensions adds the endpoints of the Auto curve profiles (docs/AUTO_CURVE.md,
-# "Matter endpoints"): EP6, EP7 and EP10 to EP12 Mode Select, EP8 and EP9 On/Off Plug-in Unit with
-# Identify, Scenes Management, Groups and On/Off. They are built cluster by cluster, so no device
-# type constructor is added; Scenes Management and its implementation are in that image.
-EXT_CLUSTERS = CLUSTERS | {'scenes_management'}
-SCENES_OBJECTS = frozenset({
-    'ScenesManagementCluster.cpp', 'SceneTableImpl.cpp', 'SceneHandlerImpl.cpp', 'ExtensionFieldSetsImpl.cpp',
-    'CodegenAttributeValuePairValidator.cpp', 'attribute_value_pair_validator.cpp', 'scenes-integration.cpp'})
-
+# Operating Profiles uses a generic server on EP1. Both images link the same named clusters.
 # The object files of their implementations, in connectedhomeip and in esp-matter's glue. None of
 # them may contribute a byte of code or data.
 UNUSED_OBJECTS = frozenset({
@@ -122,12 +111,12 @@ def loaded_bytes(map_text, objects):
 
 def problems(map_text, ext=False):
     """What differs from the product's data model, as text lines; empty when nothing does.
-    ext: the image built with the MIIO extensions, with the endpoints of the Auto curve profiles."""
+    ext: retained for callers inspecting extension builds."""
     clusters, device_types = linked(map_text)
     found = []
-    expected_clusters = EXT_CLUSTERS if ext else CLUSTERS
-    unused = UNUSED_CLUSTERS - {'scenes_management'} if ext else UNUSED_CLUSTERS
-    unused_objects = UNUSED_OBJECTS - SCENES_OBJECTS if ext else UNUSED_OBJECTS
+    expected_clusters = CLUSTERS
+    unused = UNUSED_CLUSTERS
+    unused_objects = UNUSED_OBJECTS
     for title, actual, expected in (('cluster', clusters, expected_clusters), ('device type', device_types, DEVICE_TYPES)):
         for name in sorted(expected - actual):
             found.append(f'{title} {name}: its esp-matter constructor is not linked')

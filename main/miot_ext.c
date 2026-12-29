@@ -1,4 +1,5 @@
 #include "miot_ext.h"
+#include "air_session.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,12 +44,14 @@ static void clear_info(void) {
 }
 
 void miot_ext_init(void) {
+  air_restart();
   memset(&ext, 0, sizeof ext);
   ext.probed_version = -1;
   clear_info();
 }
 
 void miot_ext_restart(void) {
+  air_restart();
   if (ext.state == MIOT_EXT_ARMED)
     ++ext.generation;
   ext.state = MIOT_EXT_UNKNOWN;
@@ -77,6 +80,8 @@ static uint32_t left_s(uint32_t deadline, uint32_t now) {
 }
 
 void miot_ext_tick(uint32_t now, miot_ext_enqueue_t enqueue, void *ctx) {
+  if (air_reprobe_needed())
+    miot_ext_restart();
   if (ext.state == MIOT_EXT_UNKNOWN && !ext.probe_inflight) {
     const miot_property_t probe = {.siid = MIOT_EXT_SIID, .piid = 1};
     ext.probed_version = -1;
@@ -293,12 +298,11 @@ void miot_ext_property(const miot_property_t *p, uint32_t now) {
     return;
   switch (p->piid) {
   case 1:
-    if (number(p->value, 0, 65535, &v))
-      ext.probed_version = (int32_t)v;
+    if (ext.probe_inflight)
+      ext.probed_version = number(p->value, 0, 65535, &v) ? (int32_t)v : -1;
     break;
   case 2:
-    if (number(p->value, 0, 65535, &v))
-      ext.info.caps = (uint32_t)v;
+    ext.info.caps = number(p->value, 0, 65535, &v) ? (uint32_t)v : 0;
     break;
   case 3:
     ext.info.has_faults = number(p->value, 0, 65535, &v);
@@ -390,12 +394,19 @@ bool miot_ext_complete(const miot_request_t *r, miot_outcome_t outcome, const in
       } else {
         /* An error, a negative code or no answer: plain MIIO until the MCU starts again. */
         ext.state = MIOT_EXT_ABSENT;
+        air_negotiate(0);
       }
       break;
     case OWN_INFO:
       ext.info_inflight = false;
       /* A negative code for one of them is that one absent; a lost answer is asked again. */
       if (ext.state == MIOT_EXT_ARMED && (outcome == MIOT_DONE || outcome == MIOT_REJECTED)) {
+        air_negotiate(ext.probed_version == MIOT_EXT_VERSION && !code_at(status, 0) ? ext.info.caps
+                                                                                    : 0);
+        if (code_at(status, 5))
+          ext.info.has_pm1 = false;
+        if (code_at(status, 6))
+          ext.info.has_pm10 = false;
         ext.info_wanted = false;
         ext.info.read = ext.sensor_wanted = true;
       }

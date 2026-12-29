@@ -1,9 +1,10 @@
 # Building, commissioning and updating
 
-Use these instructions to build ESP32 **0.9.2** locally. To install a
-prebuilt image, start with the [OTA package guide](OTA.md). Match the
-[Xiaomi model and application name](PRODUCTS.md) before choosing a file.
-A purifier image can [replace the controller firmware](MCU_UPDATE.md#by-itself) by itself.
+Build the current ESP32 development source locally with the steps below.
+For prebuilt 0.9.2 images, see the [OTA package guide](OTA.md#092-downloads).
+Match the [Xiaomi model and application name](PRODUCTS.md) before choosing a file.
+The development purifier image can [replace the controller firmware](MCU_UPDATE.md#by-itself)
+without a backup. Preserve the original MCU application separately before installation.
 
 | Appliance | Build | Output directory |
 | --- | --- | --- |
@@ -44,7 +45,10 @@ python3 -B tools/check-sdk.py
 python3 -B tools/release-version.py --defaults
 ```
 
-The expected release pair is `0.9.2 9002`. Use a temporary directory
+This checkout defaults to `0.9.4 9004`. The [version guide](VALIDATION.md#images-and-versions)
+distinguishes the experimental selector layout, Operating Profiles and the separate MCU target.
+
+Use a temporary directory
 without spaces for the build stage. The purifier helper mirrors the
 sources to `MATTER_BUILD_STAGE`, which defaults to a dedicated directory
 under `TMPDIR`. Set a different stage per concurrent build. It synchronizes
@@ -79,9 +83,9 @@ export OTA_SIGNING_KEY="$HOME/.config/xiaomi-matter/ota-signing-key.pem"
 The image embeds a public key to verify controller images.
 Choose one of these two sources for the controller key.
 
-**Published STM32 0.9.1 image.** Set `STM32_DIR` to the directory containing
+**Published STM32 0.9.1 image for the 0.9.2 release pair.** Set `STM32_DIR` to the directory containing
 the [3H release files](MCU_UPDATE.md#choose-and-verify-the-3h-image), then
-select the published verification key.
+select the published verification key. Automatic installation also requires a signed file for the exact [target MCU version](../mcu-release.txt) and model.
 
 ```sh
 export MCU_SIGNING_PUBKEY="$STM32_DIR/mcu-signing-key.pub.pem"
@@ -130,7 +134,8 @@ setup and signed ESP32 updates. It uses a fresh temporary staging directory.
 The version argument checks the source version and creates no Git tag.
 
 ```sh
-bash tools/build-rvc-release.sh v0.9.2
+read -r version _ < <(python3 -B tools/release-version.py --defaults)
+bash tools/build-rvc-release.sh "v$version"
 python3 -B tools/xiaomi_ota.py build-rvc-release/robot_rvc_matter.bin
 ```
 

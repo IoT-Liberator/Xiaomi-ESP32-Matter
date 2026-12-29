@@ -1,0 +1,61 @@
+{
+  "baseline": {"version": "0.9.4", "number": 9004},
+  "profiles": ["mb3", "meb1", "mb5", "vb4", "za1"],
+  "vendor": {
+    "cluster": 4294114304,
+    "accepted_commands": [0, 1, 2, 3, 4, 5, 6, 8, 10],
+    "attributes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 50]
+  },
+  "endpoints": {
+    "0": {"role": "root", "shape": "root"},
+    "1": {"role": "control", "shape": "control", "description": "Purifier mode"},
+    "2": {"role": "air", "shape": "air"},
+    "3": {"role": "electrical", "shape": "electrical"}
+  },
+  "shapes": {
+    "root": {
+      "visibility": "always",
+      "types": [[22, 5], [18, 1]],
+      "servers": [29, 31, 40, 42, 47, 48, 49, 51, 54, 56, 60, 62, 63],
+      "clients": [41]
+    },
+    "control": {
+      "visibility": "always",
+      "types": [[45, 3]],
+      "servers": [3, 4, 6, 29, 30, 80, 96, 113, 514, 4294114304],
+      "clients": [1026, 1029, 1066, 1068, 1069, 1070]
+    },
+    "air": {
+      "visibility": "always",
+      "types": [[44, 1]],
+      "servers": [3, 29, 91, 1026, 1029, 1066],
+      "optional": {"pm1": 1068, "pm10": 1069}
+    },
+    "electrical": {"visibility": "always", "types": [[1296, 1]], "servers": [29, 144, 145, 156]}
+  },
+  "operating_profiles": {
+    "cluster": 4294114305,
+    "revision": 1,
+    "features": 31,
+    "accepted_commands": [0, 1, 2, 3, 4],
+    "generated_commands": [],
+    "attributes": [0, 1, 2, 3, 4, 5, 6, 7, 16, 32, 33],
+    "catalog": [
+      [0, "Standard", 3, [0]],
+      [1, "Silent", 3, [1]],
+      [2, "Sensitive", 3, [4]],
+      [3, "Custom", 3, [6]],
+      [16, "Classic", 4, [1]],
+      [17, "Quiet", 4, [1]],
+      [18, "Balanced", 4, [5]]
+    ],
+    "defaults": {
+      "assignments": [[0, 0], [1, 2], [2, 17]],
+      "context": [false, false],
+      "selected": [0, 0],
+      "particle_response": [100, 0],
+      "rules": [],
+      "startup": [3, 3]
+    }
+  }
+}

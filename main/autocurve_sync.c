@@ -232,33 +232,27 @@ autocurve_host_t autocurve_sync_host(const autocurve_sync_t *sync) {
 
 bool autocurve_sync_confirmed(const autocurve_sync_t *sync, autocurve_set_t set) {
   return sync->link == AUTOCURVE_LINK_ELIGIBLE && sync->set[set].confirmed &&
-         sync->set[set].sent_rev == sync->state->set[set].rev && !sync->set[set].want;
+         sync->set[set].sent_rev == sync->state->set[set].rev && !sync->set[set].want &&
+         matches_current(sync, set, &sync->report.set[set]);
 }
 
-autocurve_set_t autocurve_desired_set(bool f_away, bool f_night) {
-  return f_night && !f_away ? AUTOCURVE_SET_SLEEP : AUTOCURVE_SET_AUTO;
-}
-
-static uint8_t encode(autocurve_set_t set, uint8_t profile, bool f_away, bool f_night) {
-  return (uint8_t)((profile & 3) | (unsigned)set << 2 | (unsigned)f_away << 4 |
-                   (unsigned)f_night << 5);
+/* Use the MCU's curve set and its confirmed snapshot, even during a context change. */
+static autocurve_assignment_t active_profile(autocurve_set_t used,
+                                             const autocurve_snapshot_t *snap) {
+  return (autocurve_assignment_t){autocurve_scenario(used, snap->f_away), snap->profile};
 }
 
 autocurve_attrs_t autocurve_sync_attrs(const autocurve_sync_t *sync, uint32_t now,
                                        bool durable_fault, bool switching) {
-  autocurve_attrs_t out = {AUTOCURVE_DESIRED_NONE, AUTOCURVE_APPLIED_NULL, false, 0};
+  autocurve_attrs_t out = AUTOCURVE_NO_FEEDBACK;
   const autocurve_state_t *s = sync->state;
   autocurve_host_t host = autocurve_sync_host(sync);
-  if (host != AUTOCURVE_H1 && host != AUTOCURVE_H2) {
-    autocurve_set_t want = autocurve_desired_set(s->f_away, s->f_night);
-    out.desired = encode(want, autocurve_wanted(s, want).profile, s->f_away, s->f_night);
-  }
   if (host >= AUTOCURVE_H3) {
     out.pending = sync->uncertain || switching;
     for (unsigned i = 0; i < 2; ++i)
       out.pending |= !autocurve_sync_confirmed(sync, (autocurve_set_t)i);
   }
-  /* 37: the set in use, confirmed in this session, while the curve is the MCU's active row. */
+  /* The set in use, confirmed in this session, while the curve is the MCU's active row. */
   const autocurve_report_t *r = &sync->report;
   if (host == AUTOCURVE_S3 && !elapsed(now, sync->report_ms, AUTOCURVE_SILENCE_MS) && r->power &&
       (r->mode == AUTOCURVE_MODE_AUTO || r->mode == AUTOCURVE_MODE_SLEEP) && r->ramp_cmd != 0) {
@@ -266,9 +260,22 @@ autocurve_attrs_t autocurve_sync_attrs(const autocurve_sync_t *sync, uint32_t no
         r->mode == AUTOCURVE_MODE_SLEEP ? AUTOCURVE_SET_SLEEP : AUTOCURVE_SET_AUTO;
     const autocurve_snapshot_t *snap = &s->set[used];
     if (autocurve_sync_confirmed(sync, used) && r->set[used].rev == snap->rev)
-      out.applied = encode(used, snap->profile, snap->f_away, snap->f_night);
+      out.applied = active_profile(used, snap);
   }
-  /* 39, in order: durability, no CurveState, the desired set's error, the other's. */
+  // ApplicationState is independent of the preference and outstanding writes to the other set.
+  if (host == AUTOCURVE_H1 || host == AUTOCURVE_H2)
+    out.application = 1; // Unsupported
+  else if (out.applied.scenario != AUTOCURVE_NO_SCENARIO)
+    out.application = 4; // Active
+  else if (host >= AUTOCURVE_S2 && !elapsed(now, sync->report_ms, AUTOCURVE_SILENCE_MS)) {
+    if (!r->power || host == AUTOCURVE_S2)
+      out.application = 2; // Inactive
+    else if (r->mode != AUTOCURVE_MODE_AUTO && r->mode != AUTOCURVE_MODE_SLEEP)
+      out.application = 5; // Overridden: outside Auto/Sleep, regardless of how the mode changed
+    else
+      out.application = r->ramp_cmd ? 3 : 2; // Unconfirmed or inactive
+  }
+  /* In order: durability, no CurveState, the desired set's error, the other's. */
   if (durable_fault)
     out.error = 4;
   else if (host >= AUTOCURVE_H3 && sync->no_state)

@@ -30,7 +30,7 @@ public:
     int code = 0;
     uint32_t offset = 0; // Body bytes copied, including an incomplete read.
   };
-  const Diagnostic &diagnostic() const { return diag; }
+  const Diagnostic &diagnostic() const;
 #endif
 
 private:

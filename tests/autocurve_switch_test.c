@@ -169,7 +169,7 @@ int main(void) {
   autocurve_switch_tick(&sw, &view, 3500);
   assert(fake.sent == 1);
 
-  /* Conditions that end the change with nothing: off, another mode, external Auto. */
+  /* Conditions that end the change with nothing: off or another mode. */
   setup(AUTOCURVE_MODE_AUTO);
   view.mcu.power = false;
   change(false, true, 1000);
@@ -179,11 +179,6 @@ int main(void) {
   view.mcu.mode = 2; /* Favorite */
   change(false, false, 2000);
   autocurve_switch_tick(&sw, &view, 2300);
-  assert(fake.sent == 0 && !autocurve_switch_busy(&sw));
-  view.mcu.mode = AUTOCURVE_MODE_AUTO;
-  view.external_auto = true;
-  change(false, true, 3000);
-  autocurve_switch_tick(&sw, &view, 3300);
   assert(fake.sent == 0 && !autocurve_switch_busy(&sw));
 
   /* Outside S3 a change is saved and never switches, not even once S3 is reached. */

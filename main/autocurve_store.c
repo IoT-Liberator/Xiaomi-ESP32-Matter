@@ -4,23 +4,23 @@
 #include <string.h>
 
 #define NAMESPACE "autocurve"
-static const char *const keys[2] = {"state_a", "state_b"};
+static const char *const keys[2] = {"bin_a", "bin_b"};
 #define SKIP_KEY "su_skip"
 
 /* One record: true with `*valid` set as found; false for an error that is not "absent" or "not
  * a record". */
 static bool read_record(nvs_handle_t handle, unsigned index, bool *valid,
                         autocurve_record_t *record) {
-  char text[AUTOCURVE_TEXT_MAX];
-  size_t size = sizeof(text);
-  esp_err_t err = nvs_get_str(handle, keys[index], text, &size);
+  uint8_t raw[AUTOCURVE_RECORD_BYTES];
+  size_t size = sizeof(raw);
+  esp_err_t err = nvs_get_blob(handle, keys[index], raw, &size);
   *valid = false;
   if (err == ESP_ERR_NVS_NOT_FOUND || err == ESP_ERR_NVS_TYPE_MISMATCH ||
       err == ESP_ERR_NVS_INVALID_LENGTH)
     return true;
   if (err != ESP_OK)
     return false;
-  *valid = size <= sizeof(text) && memchr(text, 0, size) && autocurve_decode(text, record);
+  *valid = autocurve_decode(raw, size, record);
   return true;
 }
 
@@ -67,14 +67,14 @@ static autocurve_store_result_t write(autocurve_store_t *store, const autocurve_
       autocurve_pick(store->valid[0], &store->record[0], store->valid[1], &store->record[1]);
   int slot = current == 0 ? 1 : 0;
   autocurve_record_t next = {current < 0 ? 1u : store->record[current].gen + 1u, *state};
-  char text[AUTOCURVE_TEXT_MAX];
-  if (!autocurve_encode(&next, text, sizeof(text)))
+  uint8_t raw[AUTOCURVE_RECORD_BYTES];
+  if (!autocurve_encode(&next, raw, sizeof(raw)))
     return AUTOCURVE_STORE_FAULT; /* a state outside its domains is a program error */
   nvs_handle_t handle;
   esp_err_t err = nvs_open_from_partition(storage_map_nvs_label(STORAGE_SYSTEM), NAMESPACE,
                                           NVS_READWRITE, &handle);
   if (err == ESP_OK) {
-    err = nvs_set_str(handle, keys[slot], text);
+    err = nvs_set_blob(handle, keys[slot], raw, sizeof(raw));
     if (err == ESP_OK)
       err = nvs_commit(handle);
     nvs_close(handle);

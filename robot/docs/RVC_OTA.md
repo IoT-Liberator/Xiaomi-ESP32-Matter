@@ -22,8 +22,8 @@ you depend on switching back to the original slot, preserve that slot.
 
 The signed application `robot_rvc_matter.bin` is the payload inside the
 two installation packages. Keep an original backup before installing or
-reusing the inactive slot. The 0.9.2 application reports software version
-9002. A normal update needs a newer image for this product. A one-boot
+reusing the inactive slot. The 0.9.4 application reports software version
+9004. A normal update needs a newer image for this product. A one-boot
 backup requires the matching XDUMPER version and returns to the previous
 Matter image. The backup covers the complete SPI flash after restoring
 the previous boot selection, plus the readable eFuse registers.

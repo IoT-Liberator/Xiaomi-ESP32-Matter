@@ -66,8 +66,7 @@ esp_err_t attach_trust_and_psk(void *conf) {
   auto *config = static_cast<mbedtls_ssl_config *>(conf);
   if (!mijia_root_parsed) {
     mbedtls_x509_crt_init(&mijia_root);
-    if (mbedtls_x509_crt_parse(&mijia_root, reinterpret_cast<const unsigned char *>(XiaomiRoot),
-                               sizeof(XiaomiRoot)) != 0) {
+    if (mbedtls_x509_crt_parse_der_nocopy(&mijia_root, XiaomiRoot, sizeof(XiaomiRoot)) != 0) {
       mbedtls_x509_crt_free(&mijia_root);
       ESP_LOGE("xiaomi_cloud", "Mijia Root parse failed");
       return ESP_FAIL;

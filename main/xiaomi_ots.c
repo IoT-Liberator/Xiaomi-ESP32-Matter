@@ -1,4 +1,5 @@
 #include "xiaomi_ots.h"
+#include "base64_text.h"
 #include "decimal64.h"
 #include <cJSON.h>
 #include <stdio.h>
@@ -100,22 +101,8 @@ bool xiaomi_ots_verify_json(uint64_t did, const char *challenge, xiaomi_ots_sign
   memcpy(transcript + 32, challenge, strlen(challenge));
   bool ok = sign(context, transcript, digest);
   if (ok) {
-    static const char alphabet[] =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    char base64[45];
-    size_t written = 0;
-    for (size_t i = 0; i < 32; i += 3) {
-      uint32_t v = (uint32_t)digest[i] << 16;
-      if (i + 1 < 32)
-        v |= (uint32_t)digest[i + 1] << 8;
-      if (i + 2 < 32)
-        v |= digest[i + 2];
-      base64[written++] = alphabet[(v >> 18) & 63];
-      base64[written++] = alphabet[(v >> 12) & 63];
-      base64[written++] = i + 1 < 32 ? alphabet[(v >> 6) & 63] : '=';
-      base64[written++] = i + 2 < 32 ? alphabet[v & 63] : '=';
-    }
-    base64[written] = 0;
+    char base64[BASE64_TEXT_SIZE(sizeof digest)];
+    base64_text(digest, sizeof digest, base64);
     char did_text[DECIMAL64_SIZE];
     decimal_u64(did_text, sizeof(did_text), did);
     int n = snprintf(output, capacity, "{\"did\":%s,\"sign\":\"%s\"}", did_text, base64);

@@ -1,0 +1,17 @@
+command	status	tlv_hex	description
+0	Success	1524000024010318	Home uses Custom
+0	Success	1524000124010218	Away uses Sensitive
+0	Success	1524000224011118	Sleep uses Quiet (17)
+1	Success	152900290118	Away and Night on in a single request
+1	Success	15280018	Clear Away only, preserve Night
+2	Success	152400732001F618	Exponent 1.15 and signed offset -10
+2	Success	1524007320010A18	Exponent 1.15 and signed offset +10
+3	Success	1524000235012800240141250228052403012404021818	Slot 2 disabled, Monday and Sunday 22:00, set Away and clear Night
+3	Success	15240002340118	Clear slot 2 with explicit null
+4	Success	1524000024010318	Clear Away on startup and restore Night
+0	ConstraintError	1524000024011118	Sleep-only ID assigned to Home
+1	InvalidCommand	1518	Both context fields omitted
+2	ConstraintError	1524007320010318	Invalid offset step
+2	InvalidCommand	1524007324010A18	Offset encoded unsigned
+3	ConstraintError	15240004340118	Invalid rule slot
+4	ConstraintError	152400FF24010318	Internal restore byte instead of public enum

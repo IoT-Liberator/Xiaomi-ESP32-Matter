@@ -1,4 +1,5 @@
 #include "factory_record.h"
+#include "base64_text.h"
 #include "boot_health_core.h"
 #include "factory_entropy.h"
 #include "onboarding_payload.h"
@@ -13,9 +14,8 @@
 #define SEAL_BYTES                                                                                 \
   (SEAL_HEADER_BYTES + 4 + 2 + 4 + FACTORY_RECORD_SALT_BYTES + FACTORY_RECORD_VERIFIER_BYTES +     \
    FACTORY_RECORD_UNIQUE_ID_BYTES + 4)
-#define BASE64_SIZE(bytes) (((bytes) + 2) / 3 * 4 + 1)
 /* Longest text the provider's keys hold: the verifier in base64. */
-#define TEXT_SIZE BASE64_SIZE(FACTORY_RECORD_VERIFIER_BYTES)
+#define TEXT_SIZE BASE64_TEXT_SIZE(FACTORY_RECORD_VERIFIER_BYTES)
 
 _Static_assert(SEAL_BYTES == 164, "seal layout");
 _Static_assert(FACTORY_RECORD_SERIAL_SIZE <= TEXT_SIZE, "text buffer");
@@ -79,21 +79,6 @@ static bool seal_read(const uint8_t seal[SEAL_BYTES], factory_record_t *record) 
   cursor += sizeof(record->verifier);
   memcpy(record->unique_id, cursor, sizeof(record->unique_id));
   return record_valid(record);
-}
-
-/* Standard base64 with padding, as the provider decodes it. */
-static void base64(const uint8_t *in, size_t size, char *out) {
-  static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  for (size_t i = 0; i < size; i += 3) {
-    size_t left = size - i;
-    uint32_t group = (uint32_t)in[i] << 16 | (left > 1 ? (uint32_t)in[i + 1] << 8 : 0) |
-                     (left > 2 ? in[i + 2] : 0);
-    *out++ = alphabet[group >> 18];
-    *out++ = alphabet[group >> 12 & 63];
-    *out++ = left > 1 ? alphabet[group >> 6 & 63] : '=';
-    *out++ = left > 2 ? alphabet[group & 63] : '=';
-  }
-  *out = '\0';
 }
 
 /* Uniform over the valid passcodes: 27 random bits, drawn again until they are one. About three
@@ -276,9 +261,9 @@ static bool copy_all(nvs_handle_t handle, const factory_record_t *record,
   char text[TEXT_SIZE];
   bool copied = copy_u32(handle, "discriminator", record->discriminator) &&
                 copy_u32(handle, "iteration-count", record->iterations);
-  base64(record->salt, sizeof(record->salt), text);
+  base64_text(record->salt, sizeof(record->salt), text);
   copied = copied && copy_text(handle, "salt", text);
-  base64(record->verifier, sizeof(record->verifier), text);
+  base64_text(record->verifier, sizeof(record->verifier), text);
   copied = copied && copy_text(handle, "verifier", text);
   wipe(text, sizeof(text));
   return copied && copy_blob(handle, "rd-id-uid", record->unique_id, sizeof(record->unique_id)) &&

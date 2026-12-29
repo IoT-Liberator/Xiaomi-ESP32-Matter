@@ -15,7 +15,7 @@ services use the same Wi-Fi station. Each has its own authorization rules.
 | Authorize a miIO client | The **project-specific** endpoint 1 command is available to an existing Matter administrator. | miIO authenticates local calls with the device's primary token. Xiaomi Cloud enrollment is optional. |
 | Update ESP32 firmware | The OTA Requestor accepts a compatible signed upgrade from a Matter Provider. | [Local OTA](MIIO_LAN.md#authenticated-local-ota) accepts signed project updates. Installation from Xiaomi firmware uses a separate [Xiaomi OTA package](OTA.md). |
 | Back up the device or restore OEM | Neither operation is a standard Matter control or a normal Matter upgrade. | [Authenticated LAN maintenance](MIIO_LAN.md#one-boot-application-backup) starts XDUMPER for one boot. Backup transfer uses BLE. MJSTG1 supports a separate [persistent OEM restore](../robot/docs/RVC_OTA.md#replacing-or-restoring-the-oem-application) of the exact 2.0.8 application with a signature trusted by the installed build. A local backup alone is insufficient. |
-| Update the appliance controller | Matter OTA updates the ESP32 only. | The [3H STM32 updater](MCU_UPDATE.md) is a separate local operation. The other purifier profiles and MJSTG1 do not offer that installer. |
+| Update the appliance controller | Matter OTA updates the ESP32 only. | The 0.9.2 release offered a separate local MCU installer on 3H. The [current development build](MCU_UPDATE.md#by-itself) can update all five purifier controllers automatically without a backup. MJSTG1 keeps its original controller. |
 
 A controller may hide some standard clusters and most manufacturer extensions.
 Use the linked product tables to distinguish what firmware exposes from what a

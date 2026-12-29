@@ -15,6 +15,9 @@
 
 ## Use the appliance
 
+- [Operating Profiles](OPERATING_PROFILES.md) defines the setup interface, typed data, access privileges and appliance mappings.
+- [Purifier endpoint contract](MATTER_ENDPOINTS.md) lists current roles and paths to review when upgrading from 9003 or the experimental 9004 selector layout.
+- [Cooperative Auto](COOPERATIVE_AUTO.md) covers the UART contract, opt-in and OLED commands. [Binding external sensors](BINDING_SOURCES.md) describes the six clients and fabric-scoped subscriptions.
 - [Matter capabilities](MATTER_FEATURES.md) covers standard clusters, vendor controls, model differences and implementation limits.
 - [AutoCurve](AUTO_CURVE.md) covers ESP32 profile selection with a controller that runs the curve. The [robot mapping](../robot/docs/RVC_MAPPING.md) explains cleaning, suction, battery and docking.
 - [Local and cloud interfaces](MIIO_COEXISTENCE.md) compares Matter, [miIO LAN](MIIO_LAN.md), [Xiaomi Cloud](XIAOMI_CLOUD.md) and [Xiaomi BLE](XIAOMI_BLE.md). See [Matter administration of LAN access](MIIO_LAN_TOKEN_MATTER.md) for the shared device credential.
@@ -32,4 +35,4 @@ The ESP32 handles Wi-Fi, Matter and OTA. The separate controller operates the ap
 
 [One image for five purifiers](UNIFIED_IMAGE.md) explains the build that finds its model at the start.
 
-The [3H update guide](MCU_UPDATE.md) describes the ESP32 side of sending a signed controller image. For controller firmware, drivers, board layouts and the simulator scenarios, use the [Xiaomi STM32 Embassy documentation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/README.md).
+The [controller update guide](MCU_UPDATE.md) covers all five purifiers, including [automatic installation without a backup](MCU_UPDATE.md#by-itself). For controller firmware, drivers, board layouts and the simulator scenarios, use the [Xiaomi STM32 Embassy documentation](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/README.md).

@@ -47,6 +47,13 @@ class MatterClustersTest(unittest.TestCase):
                      'administrator_commissioning', 'ota_software_update_requestor'):
             self.assertIn(used, matter_clusters.CLUSTERS)
 
+    def test_climate_measurements_share_the_air_sensor(self):
+        self.assertIn('air_quality_sensor', matter_clusters.DEVICE_TYPES)
+        for device in ('temperature_sensor', 'humidity_sensor'):
+            self.assertNotIn(device, matter_clusters.DEVICE_TYPES)
+            extra = linker_map(device_types=matter_clusters.DEVICE_TYPES | {device})
+            self.assertTrue(matter_clusters.problems(extra))
+
     def test_the_product_map_passes(self):
         text = linker_map()
         self.assertEqual(matter_clusters.linked(text), (set(matter_clusters.CLUSTERS), set(matter_clusters.DEVICE_TYPES)))
@@ -104,36 +111,17 @@ class MatterClustersTest(unittest.TestCase):
             'color-control-server.cpp: 718 bytes of an unused cluster implementation are linked',
             'level-control.cpp: 484 bytes of an unused cluster implementation are linked'])
 
-    def test_the_ext_image_has_scenes_management(self):
-        # The image built with the MIIO extensions: Scenes Management and its implementation are in it; Level
-        # Control and Colour Control stay out.
-        self.assertEqual(matter_clusters.EXT_CLUSTERS - matter_clusters.CLUSTERS, {'scenes_management'})
-        objects = '\n'.join([
-            ' .text.a        0x400e1000      0x100 esp-idf/esp_matter/libesp_matter.a(SceneTableImpl.cpp.obj)',
-            ' .text.b        0x400e1100      0x100 esp-idf/esp_matter/libesp_matter.a(scenes-integration.cpp.obj)'])
-        text = linker_map(clusters=matter_clusters.EXT_CLUSTERS, extra=objects)
-        self.assertEqual(matter_clusters.problems(text, ext=True), [])
-        self.assertEqual(matter_clusters.problems(text), [
-            'cluster scenes_management: linked, but held out of the image',
-            'SceneTableImpl.cpp: 256 bytes of an unused cluster implementation are linked',
-            'scenes-integration.cpp: 256 bytes of an unused cluster implementation are linked'])
-        self.assertEqual(matter_clusters.problems(linker_map(), ext=True), [
-            'cluster scenes_management: its esp-matter constructor is not linked'])
-        level = linker_map(clusters=matter_clusters.EXT_CLUSTERS | {'level_control'}, extra=(
-            ' .text.c        0x400e1200       0x20 esp-idf/esp_matter/libesp_matter.a(level-control.cpp.obj)'))
-        self.assertEqual(matter_clusters.problems(level, ext=True), [
-            'cluster level_control: linked, but held out of the image',
-            'level-control.cpp: 32 bytes of an unused cluster implementation are linked'])
-
-    def test_text_that_is_not_a_map_is_rejected(self):
-        with self.assertRaises(ValueError):
-            matter_clusters.problems('Memory Configuration\n')
+    def test_profiles_need_no_scene_implementation(self):
+        self.assertEqual(matter_clusters.problems(linker_map(), ext=True), [])
+        text = linker_map(clusters=matter_clusters.CLUSTERS | {'scenes_management'})
+        self.assertEqual(matter_clusters.problems(text, ext=True),
+                         ['cluster scenes_management: linked, but held out of the image'])
 
 
 class ApplicationSourcesTest(unittest.TestCase):
     """The lists against the sources that build the data model at start-up."""
 
-    # The endpoints of the Auto curve profiles, in the image built with the MIIO extensions only.
+    # The extension adds a generic Operating Profiles server on EP1.
     EXT_SOURCES = ('matter_autocurve.cpp', 'matter_autocurve_check.cpp')
 
     def setUp(self):
@@ -154,15 +142,10 @@ class ApplicationSourcesTest(unittest.TestCase):
 
     def test_the_ext_sources_create_only_listed_clusters(self):
         clusters = set(re.findall(r'\bcluster::([a-z0-9_]+)::create\(', self.ext_sources))
-        self.assertEqual(clusters, {'descriptor', 'mode_select', 'identify', 'scenes_management', 'groups',
-                                    'on_off'})
-        self.assertLessEqual(clusters, matter_clusters.EXT_CLUSTERS)
+        self.assertFalse(clusters)
         self.assertNotRegex(self.ext_sources, r'\bendpoint::[a-z0-9_]+::create\(')
-        for name in ('level_control', 'color_control', 'LevelControl', 'ColorControl'):
-            self.assertNotIn(name, self.ext_sources)
-        # Only the image built with the MIIO extensions turns Scenes Management on.
         catalog = (ROOT / 'tools/product_catalog.py').read_text()
-        self.assertIn('CONFIG_SUPPORT_SCENES_CLUSTER=y', catalog)
+        self.assertNotIn('CONFIG_SUPPORT_SCENES_CLUSTER=y', catalog)
 
     def test_the_application_names_none_of_the_unused_clusters(self):
         for name in ('level_control', 'scenes_management', 'color_control', 'LevelControl', 'ScenesManagement',

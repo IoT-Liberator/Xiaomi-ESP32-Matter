@@ -1,10 +1,13 @@
 #include "matter_features.h"
+#include "air_bridge.h"
+#include "matter_air.h"
 #include "matter_binding.h"
 #include "matter_bridge.h"
 #include "matter_electrical.h"
 #include "matter_lan_token.h"
 #include "matter_lifecycle.h"
 #include "purifier_automation.h"
+#include "purifier_endpoints.h"
 #include "purifier_settings.h"
 #include "purifier_wire.h"
 #include "sdkconfig.h"
@@ -16,8 +19,6 @@ extern "C" {
 #include "mcu_link.h"
 #include "time_sntp.h"
 #if CONFIG_MCU_MIIO_EXT
-#include "autocurve_link.h"
-#include "mcu_port.h"
 #endif
 }
 #include <app/clusters/air-quality-server/AirQualityCluster.h>
@@ -44,19 +45,9 @@ purifier_average_t average{};
 const auto &settings = purifier_settings::get();
 uint64_t minute_end_ms; // the end of the current local minute, esp_timer clock
 class AutomationAdapter final : public PurifierAutomationIO {
-  bool PM(float *value) override { return matter_binding_pm(value); }
+  bool Participate(bool enabled) override { return air_bridge_participate(enabled); }
   bool RequestsPending() override { return mcu_link_requests_pending(); }
-  bool ReadMode(double &mode, uint32_t &updated_ms, uint32_t &reference_ms) override {
-    miot_mb3_value_t value;
-    if (!mcu_link_get(PURIFIER_MODE, &value))
-      return false;
-    mode = value.number;
-    updated_ms = value.updated_ms;
-    reference_ms = value.reference_ms;
-    return true;
-  }
   bool ApplyMode(uint8_t mode) override { return mcu_link_set_mode(mode); }
-  bool ApplySpeed(uint8_t speed) override { return matter_bridge_speed(speed); }
   // Only the schedule's rules use it: none of it is sent after the rule's minute.
   bool ApplyPowerMode(bool on, uint8_t mode) override {
 #if CONFIG_MCU_MIIO_EXT
@@ -205,7 +196,6 @@ void update_operation(const purifier_snapshot_t &s) {
 purifier_estimate_t matter_features_estimate(const purifier_snapshot_t &s) {
   return purifier_estimate(&settings.calibration, &s);
 }
-bool matter_features_external_enabled() { return automation.external_enabled(); }
 void matter_features_manual() { automation.manual(now_ms()); }
 bool matter_features_select_mode(uint8_t mode) { return automation.select_mode(mode, now_ms()); }
 bool matter_features_step(uint8_t direction, bool wrap, bool lowest_off) {
@@ -275,9 +265,13 @@ esp_err_t matter_features_attribute(uint32_t id, esp_matter_attr_val_t *v) {
   return ESP_OK;
 }
 bool matter_features_init(node_t *node) {
-  auto *ep = endpoint::get(node, 1);
+  auto *ep = endpoint::get(node, PURIFIER_EP_CONTROL);
   if (!matter_lifecycle_init(ep) || !matter_lan_token_init(ep))
     return false;
+#if CONFIG_MCU_MIIO_EXT
+  if (!matter_air_init(ep))
+    return false;
+#endif
   cluster::groups::config_t groups;
   if (!cluster::groups::create(ep, &groups, CLUSTER_FLAG_SERVER) || !matter_binding_init(ep))
     return false;
@@ -293,7 +287,7 @@ bool matter_features_init(node_t *node) {
   op.delegate = &operation;
   if (!cluster::operational_state::create(ep, &op, CLUSTER_FLAG_SERVER))
     return false;
-  auto *aq = cluster::get(endpoint::get(node, 2), AirQuality::Id);
+  auto *aq = cluster::get(endpoint::get(node, PURIFIER_EP_AIR), AirQuality::Id);
   if (cluster::air_quality::feature::fair::add(aq) != ESP_OK ||
       cluster::air_quality::feature::moderate::add(aq) != ESP_OK ||
       cluster::air_quality::feature::very_poor::add(aq) != ESP_OK ||
@@ -301,8 +295,8 @@ bool matter_features_init(node_t *node) {
     return false;
   cluster::time_synchronization::config_t ts;
   ts.delegate = &clock_delegate;
-  auto *tc =
-      cluster::time_synchronization::create(endpoint::get(node, 0), &ts, CLUSTER_FLAG_SERVER);
+  auto *tc = cluster::time_synchronization::create(endpoint::get(node, PURIFIER_EP_ROOT), &ts,
+                                                   CLUSTER_FLAG_SERVER);
   cluster::time_synchronization::feature::time_zone::config_t tz;
   tz.time_zone_database = 2;
   if (!tc || cluster::time_synchronization::feature::time_zone::add(tc, &tz) != ESP_OK)
@@ -363,30 +357,31 @@ void matter_features_update(const purifier_snapshot_t &s) {
                                                 : UINT32_MAX,
                              diag.denied_lifecycle};
   for (unsigned i = 0; i < 9; ++i)
-    report(1, Vendor, vendor_contract::DiagnosticAttributes[i], esp_matter_uint32(values[i]));
-  report(1, Vendor, vendor_contract::Attribute::LifecycleResult,
+    report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::DiagnosticAttributes[i],
+           esp_matter_uint32(values[i]));
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::LifecycleResult,
          esp_matter_uint8(matter_lifecycle_result()));
   miot_mb3_value_t buzzer;
   if (mcu_link_get(PURIFIER_BUZZER, &buzzer) && buzzer.reference_ms - buzzer.updated_ms < 180000)
-    report(1, Vendor, vendor_contract::Attribute::Buzzer,
+    report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::Buzzer,
            esp_matter_nullable_bool(buzzer.number != 0));
   else
-    report(1, Vendor, vendor_contract::Attribute::Buzzer,
+    report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::Buzzer,
            esp_matter_nullable_bool(nullable<bool>()));
   auto fresh = [](uint16_t siid, uint16_t piid, miot_mb3_value_t *value) {
     return siid && mcu_link_get(siid, piid, value) &&
            value->reference_ms - value->updated_ms < 180000;
   };
   miot_mb3_value_t extra;
-  report(1, Vendor, vendor_contract::Attribute::TargetRPM,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::TargetRPM,
          fresh(PURIFIER_TARGET_RPM, &extra)
              ? esp_matter_nullable_uint16(static_cast<uint16_t>(extra.number))
              : esp_matter_nullable_uint16(nullable<uint16_t>()));
-  report(1, Vendor, vendor_contract::Attribute::FilterDays,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::FilterDays,
          fresh(PURIFIER_FILTER_DAYS, &extra)
              ? esp_matter_nullable_uint16(static_cast<uint16_t>(extra.number))
              : esp_matter_nullable_uint16(nullable<uint16_t>()));
-  report(1, Vendor, vendor_contract::Attribute::Ionizer,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::Ionizer,
          fresh(PURIFIER_IONIZER, &extra) ? esp_matter_nullable_bool(extra.number != 0)
                                          : esp_matter_nullable_bool(nullable<bool>()));
   matter_binding_poll();
@@ -406,8 +401,8 @@ void matter_features_update(const purifier_snapshot_t &s) {
   esp_matter_attr_val_t local_time;
   bool local_valid =
       time_sync_is_valid() &&
-      attribute::get_val(0, TimeSynchronization::Id, TimeSynchronization::Attributes::LocalTime::Id,
-                         &local_time) == ESP_OK &&
+      attribute::get_val(PURIFIER_EP_ROOT, TimeSynchronization::Id,
+                         TimeSynchronization::Attributes::LocalTime::Id, &local_time) == ESP_OK &&
       local_time.val.u64 != UINT64_MAX;
   minute_end_ms = now + (local_valid ? 60000 - local_time.val.u64 / 1000 % 60000 : 0);
   automation.tick(now, local_valid, local_valid ? local_time.val.u64 / 60000000ULL : 0,
@@ -418,53 +413,32 @@ void matter_features_update(const purifier_snapshot_t &s) {
   if (filter.IsConstructed())
     filter.Cluster().update(s.filter_life);
   update_operation(s);
-  if (auto *aq = server<AirQualityCluster>(2, AirQuality::Id))
+  if (auto *aq = server<AirQualityCluster>(PURIFIER_EP_AIR, AirQuality::Id))
     (void)aq->SetAirQuality(static_cast<AirQuality::AirQualityEnum>(
         s.pm25.valid ? purifier_air_quality_region(s.pm25.value, settings.air_policy) : 0));
   purifier_average_push(&average, static_cast<uint32_t>(now), s.pm25.valid, s.pm25.value);
   float mean, peak;
   bool avg = purifier_average_get(&average, &mean, &peak);
-  report(1, Vendor, vendor_contract::Attribute::MeanPM,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::MeanPM,
          avg ? esp_matter_nullable_float(mean) : esp_matter_nullable_float(nullable<float>()));
-  report(1, Vendor, vendor_contract::Attribute::PeakPM,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::PeakPM,
          avg ? esp_matter_nullable_float(peak) : esp_matter_nullable_float(nullable<float>()));
   auto estimate = matter_features_estimate(s);
-  report(1, Vendor, vendor_contract::Attribute::NoiseIndex,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::NoiseIndex,
          estimate.valid ? esp_matter_nullable_uint8(estimate.noise_index)
                         : esp_matter_nullable_uint8(nullable<uint8_t>()));
-  float pm;
-  bool source = matter_binding_pm(&pm);
-  report(1, Vendor, vendor_contract::Attribute::ExternalPM,
-         source ? esp_matter_nullable_float(pm) : esp_matter_nullable_float(nullable<float>()));
-  report(1, Vendor, vendor_contract::Attribute::ExternalAuto,
-         esp_matter_bool(automation.external_enabled()));
-#if CONFIG_MCU_MIIO_EXT
-  // A context switch never overrides the external Auto (docs/AUTO_CURVE.md).
-  mcu_port_lock();
-  autocurve_link_external(automation.external_enabled());
-  mcu_port_unlock();
-  autocurve_attrs_t curve;
-  if (matter_autocurve::attrs(&curve)) {
-    using namespace vendor_contract::Attribute;
-    report(1, Vendor, CurveDesired, esp_matter_uint8(curve.desired));
-    report(1, Vendor, CurveApplied,
-           curve.applied == AUTOCURVE_APPLIED_NULL
-               ? esp_matter_nullable_uint8(nullable<uint8_t>())
-               : esp_matter_nullable_uint8(static_cast<uint8_t>(curve.applied)));
-    report(1, Vendor, CurvePending, esp_matter_bool(curve.pending));
-    report(1, Vendor, CurveError, esp_matter_uint8(curve.error));
-  }
-#endif
-  report(1, Vendor, vendor_contract::Attribute::AutomationState,
-         esp_matter_uint8(static_cast<uint8_t>(automation.diagnostic(now))));
-  report(1, Vendor, vendor_contract::Attribute::PowerValid, esp_matter_bool(estimate.valid));
-  report(1, Vendor, vendor_contract::Attribute::EnergyCoveredMs,
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::ExternalAuto,
+         esp_matter_bool(air_bridge_enabled()));
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::PowerValid,
+         esp_matter_bool(estimate.valid));
+  report(PURIFIER_EP_CONTROL, Vendor, vendor_contract::Attribute::EnergyCoveredMs,
          esp_matter_uint64(matter_electrical_update(estimate, now)));
 }
 
 bool matter_features_reset_preferences() {
   if (!purifier_settings::reset_preferences())
     return false;
+  air_bridge_reset();
   matter_features_manual();
   return true;
 }

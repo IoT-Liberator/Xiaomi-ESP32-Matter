@@ -37,7 +37,9 @@ These ESP32 builds leave the attached controller firmware in place.
 
 ## One image for all purifiers
 
-Later releases have one purifier application, `airpurifier_matter`, in place of the five above.
+The current development source builds one purifier application, `airpurifier_matter`.
+It can [automatically replace the original or an older MCU application](MCU_UPDATE.md#by-itself)
+without a backup. Preserve the controller firmware separately before installing it.
 
 | Running now | File |
 | --- | --- |
@@ -47,21 +49,36 @@ Later releases have one purifier application, `airpurifier_matter`, in place of 
 
 The files of the last row hold the same application under the [old name](UNIFIED_IMAGE.md#over-an-image-for-one-model),
 once. For Elite, 4 and Smartmi no such file is published, because this firmware has not run on them.
-It then [replaces an older controller firmware](MCU_UPDATE.md#by-itself) by itself.
+
+### Reinstalling an experimental 0.9.4 build
+
+The experimental selector image and the Operating Profiles image both report
+9004. The Matter OTA Provider requires a higher software version. For a
+unified purifier already on the experimental image, use the signed
+`airpurifier_matter-ota.bin` through [authenticated LAN OTA](MIIO_LAN.md#authenticated-local-ota)
+with `"same_version": true`. Product, signature and boot checks still apply.
+This option cannot downgrade a device running a later build such as 9005.
+After reboot, [rediscover the layout](MATTER_ENDPOINTS.md#registry-and-visibility)
+on each fabric before resuming automations.
+
+The controller updater ignores build suffixes when comparing versions.
+If the MCU also runs an experimental 0.9.4 and needs a different build,
+use the [manual MCU procedure](MIIO_LAN.md#mcu-images) with the signed
+file for that model. Keep the original backup. Check the full build
+identifier after boot. The ESP32 reinstallation flag applies only to
+the ESP32 application.
 
 ## One-boot Matter backup
 
-On Matter firmware 0.9.1 or 0.9.2, select the matching release’s
+On Matter firmware 0.9.1, 0.9.2 or 0.9.4, select the matching release’s
 `xdumper-matter-ota.bin` through [authenticated LAN maintenance](MIIO_LAN.md#one-boot-application-backup).
-Upgrade older firmware with the correct regular Matter image first. The regular Matter
-Provider and `miIO.ota` continue to require a newer release of the installed
-project. The maintenance app has a different descriptor and is never offered as
+Upgrade older firmware with the correct regular Matter image first. Regular Matter OTA requires a newer release. LAN OTA also accepts an explicit reinstall where supported. The maintenance app has a different descriptor and is never offered as
 a routine upgrade.
 
 The device verifies the retained signature before selecting the temporary
 application. That application selects the previous Matter slot for reboot and
 offers the complete post-restoration SPI flash and readable eFuse registers over authenticated BLE. The job replaces the contents of
-the inactive slot. Preserve the OEM backup first. See the [XDUMPER client guide](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/blob/v0.9.2/docs/BACKUP.md)
+the inactive slot. Preserve the OEM backup first. See the [XDUMPER client guide](https://github.com/IoT-Liberator/Xiaomi-ESP32-XDUMPER/blob/75de39950c00198a03424577d16319700ce81540/docs/BACKUP.md)
 for the scope of each backup.
 
 An ordinary ESP32 update writes the inactive application slot and updates boot selection. It keeps the existing partition table, bootloader and eFuses. The 3H has a [separate MCU update procedure](MCU_UPDATE.md). See the [MJSTG1 installation and restore notes](../robot/docs/RVC_OTA.md) for the robot.
@@ -84,7 +101,7 @@ is checked independently.
 
 For local builds, use the [pinned SDK pair](BUILDING.md) and retain your original
 ESP32 signing key. `tools/verify-firmware.py` checks the purifier image.
-`tools/build-rvc-release.sh v0.9.2` builds MJSTG1 FULL from the v0.9.2 checkout and calls
+`tools/build-rvc-release.sh v0.9.4` builds MJSTG1 FULL from the 0.9.4 sources and calls
 `tools/verify-rvc-release.py`. FULL includes MIoT control, Xiaomi Cloud and
 Xiaomi Home setup through the device's SoftAP. The release excludes the simulated
 Amicro peer, lab provisioning adapters and the 16.e1 diagnostic.
@@ -102,8 +119,8 @@ Amicro peer, lab provisioning adapters and the 16.e1 diagnostic.
    The third argument selects the provider endpoint, normally 0 for the example.
    Check the arguments with the pinned SDK's chip-tool.
 4. Observe download, signature validation, apply and reboot. Read the new software
-   version over CASE and confirm that the original fabric still works. For 0.9.2,
-   expect 9002. The update checks signature, identity and version independently of
+   version over CASE and confirm that the original fabric still works. For 0.9.4,
+   expect 9004. The update checks signature, identity and version independently of
    clock synchronization ([host tests](../tests/matter_ota_test.cpp)).
 5. In a test setup, exercise rejected signatures, same or older versions, interrupted
    downloads, network loss and a missing controller response. The application

@@ -2,6 +2,7 @@
  * the probe against our MCU and against the stock one, the information read after arming, the
  * pairing code and its repetition after an MCU restart, the panel's commissioning request, the
  * curve requests, 91:30 and Identify (91:21). */
+#include "air_session.h"
 #include "mcu_link.h"
 #include "miot_map_3h.h"
 #include "miot_uart_ext.h"
@@ -363,7 +364,100 @@ static void parse(void) {
   assert(miot_ext_pairing("MT:A", "349701123320000000000", 900, 0));
 }
 
+static void accepted(const char *line) {
+  mcu(line);
+  expect("ok\r");
+}
+static void private_air(void) {
+  start();
+  for (uint16_t id = 50; id <= 59; ++id) {
+    miot_property_t v = {91, id, "\"00\""};
+    for (int op = MIOT_GET; op <= MIOT_ACTION; ++op) {
+      assert(miot_map_refusal(op, &v) == -4004);
+      assert(!miot_uart_request(op, &v, 1));
+    }
+  }
+  poll_expect("down get_properties 91 1\r");
+  accepted("result 91 1 0 1\r");
+  poll_expect("down get_properties 91 2 91 3 91 4 91 5 91 6 91 10 91 11 91 13\r");
+  accepted("result 91 2 0 33121 91 3 0 0 91 4 -4004 91 5 -4004 91 6 -4004 "
+           "91 10 -4004 91 11 -4004 91 13 -4004\r");
+  poll_expect("down get_properties 91 50\r");
+  accepted("result 91 50 0 \"010818303c3f01\"\r");
+  poll_expect("down get_properties 91 12 91 14\r");
+  accepted("result 91 12 -4004 91 14 0 \"H43\"\r");
+  poll_expect("down air_get 91 58\r");
+  accepted("result 91 58 0 \"0000000000000000000000000000000000000000\"\r");
+  poll_expect("down air_set 91 53 \"010000000100000000\"\r");
+  accepted("result 91 53 0\r");
+  poll_expect("down air_get 91 58\r");
+  accepted("result 91 58 0 \"0100000001000000010000000000000000000000\"\r");
+  assert(air_bridge_mode() == AIR_COOPERATIVE && !air_bridge_enabled());
+  miot_cache_entry_t e;
+  accepted("properties_changed 91 58 \"0100000002000000\"\r");
+  assert(!miot_uart_cached(91, 58, &e) && !miot_uart_cached(91, 50, &e));
+  assert(!miot_uart_ext_request(MIOT_GET, &(miot_property_t){91, 54, ""}, 1, 99));
+
+  air_bridge_bind(0, 1, "A\r\nB", 4);
+  air_bridge_report(0, 0, AIR_VALID, 34, now, 66000);
+  assert(air_bridge_participate(true));
+  poll_expect("down air_set 91 51 \"01000000020000000100014142\"\r");
+  accepted("result 91 51 0\r");
+  assert(miot_uart_ext_request(MIOT_GET, &(miot_property_t){91, 40, ""}, 1, 21));
+  poll_expect("down get_properties 91 40\r");
+  accepted("result 91 40 -4004\r");
+  poll_expect("down air_set 91 52 \"0100000003000000010001003a07000096fa00000100002200\"\r");
+  tick(MIOT_RPC_MS);
+  poll_expect("down air_get 91 58\r");
+  mcu("result 91 52 0\r");
+  expect("error\r");
+  accepted("result 91 58 0 \"0100000003000000010000000000000000000000\"\r");
+  poll_expect("down air_set 91 57 \"010000000400000001\"\r");
+  accepted("result 91 57 0\r");
+  assert(air_bridge_enabled());
+  assert(air_bridge_present(3, 0));
+  air_bridge_report(0, 0, AIR_VALID, 42, now, 330000);
+  air_bridge_unbind(0);
+  assert(!air_bridge_present(3, 0));
+  poll_expect("down air_set 91 53 \"0100000005000000010100\"\r");
+  accepted("result 91 53 0\r");
+  poll_expect("down none\r");
+  assert(air_bridge_participate(false));
+  poll_expect("down air_set 91 57 \"010000000600000000\"\r");
+  accepted("result 91 57 0\r");
+  assert(!air_bridge_enabled());
+
+  // A PM-only binding can survive a temporary legacy companion. Do not
+  // replay an earlier measurement if it was invalidated while in legacy mode.
+  air_bridge_bind(0, 1, "A", 1);
+  air_bridge_report(0, 0, AIR_VALID, 42, now, 66000);
+  air_negotiate(0);
+  assert(air_bridge_mode() == AIR_LOCAL_ONLY);
+  air_bridge_report(0, 0, AIR_INVALID, 0, now, 66000);
+  poll_expect("down none\r");
+  air_negotiate(256);
+  poll_expect("down get_properties 91 50\r");
+  accepted("result 91 50 0 \"010818303c3f01\"\r");
+  poll_expect("down air_get 91 58\r");
+  accepted("result 91 58 0 \"0100000006000000010000000000000000000000\"\r");
+  poll_expect("down air_set 91 53 \"020000000100000000\"\r");
+  accepted("result 91 53 0\r");
+  poll_expect("down air_get 91 58\r");
+  accepted("result 91 58 0 \"0200000001000000010000000000000000000000\"\r");
+  poll_expect("down air_set 91 51 \"020000000200000001000141\"\r");
+  accepted("result 91 51 0\r");
+  poll_expect("down air_set 91 52 \"020000000300000001000100e0100000f0f00000000001\"\r");
+  accepted("result 91 52 0\r");
+  air_bridge_unbind(0);
+  assert(miot_uart_begin_maintenance());
+  assert(!air_bridge_present(1, 0));
+  poll_expect("down MIIO_net_change updating\r");
+  miot_uart_maintenance_blocked(false);
+  assert(air_bridge_mode() == AIR_PENDING);
+}
+
 int main(void) {
+  private_air();
   stock_mcu();
   silent_then_our_mcu();
   asked_without_an_answer();

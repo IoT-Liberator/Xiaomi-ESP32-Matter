@@ -64,12 +64,11 @@ def get(model_id):
         raise KeyError(f'unknown model {model_id}') from None
 
 
-# The purifier builds reserve 13 endpoints and include Scenes for the 3H profile.
+# Keep the 9004 endpoint capacity because ESP-Matter sizes the group table from it.
 # The shared configuration enables Xiaomi BLE and suppresses connectedhomeip logs
 # and ESP-IDF error names to fit the stock slot (docs/SIZE_BUDGET.md).
 
 EXT_KCONFIG = ('CONFIG_MCU_MIIO_EXT=y\n'
-                 'CONFIG_SUPPORT_SCENES_CLUSTER=y\n'
                  'CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=13\n'
                  'CONFIG_CHIP_LOG_DEFAULT_LEVEL_NONE=y\n'
                  '# CONFIG_CHIP_LOG_DEFAULT_LEVEL_ERROR is not set\n'

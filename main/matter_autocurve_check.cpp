@@ -1,11 +1,8 @@
-// The check after esp_matter::start (docs/AUTO_CURVE.md, "Safe mode"): the server and every
-// endpoint started, and endpoints 6 to 12 show a client exactly the composition of
-// matter_autocurve_composition.h, read through the data model provider the server uses.
+// Retain the safe-mode supervisor around the new server and its published metadata.
 #include "matter_autocurve.h"
-#include "matter_autocurve_composition.h"
-extern "C" {
-#include "autocurve_matter.h"
-}
+#include "operating_commands.h"
+#include "operating_values.h"
+#include "purifier_endpoints.h"
 #include <app-common/zap-generated/cluster-objects.h>
 #include <app/AttributeValueEncoder.h>
 #include <app/InteractionModelEngine.h>
@@ -70,8 +67,9 @@ template <typename Entry, typename Match> bool contains(const Entry &entries, Ma
   return false;
 }
 
-bool cluster_ok(DataModel::Provider &provider, chip::EndpointId ep, const Cluster &want) {
-  ConcreteClusterPath path(ep, want.id);
+bool cluster_ok(DataModel::Provider &provider) {
+  namespace op = operating_profiles;
+  ConcreteClusterPath path(PURIFIER_EP_CONTROL, op::ClusterId);
   chip::ReadOnlyBufferBuilder<DataModel::AttributeEntry> attributes;
   chip::ReadOnlyBufferBuilder<DataModel::AcceptedCommandEntry> commands;
   if (provider.Attributes(path, attributes) != CHIP_NO_ERROR ||
@@ -85,68 +83,24 @@ bool cluster_ok(DataModel::Provider &provider, chip::EndpointId ep, const Cluste
   for (chip::AttributeId id : kGlobals)
     if (!has_attribute(id))
       return false;
-  for (const uint32_t *id = want.attributes; *id != kEnd; ++id)
-    if (!has_attribute(*id))
+  for (uint8_t id : op::Attributes)
+    if (!has_attribute(id))
       return false;
-  for (const uint32_t *id = want.commands; *id != kEnd; ++id)
-    if (!contains(accepted,
-                  [id](const DataModel::AcceptedCommandEntry &e) { return e.commandId == *id; }))
+  for (uint32_t id = 0; id <= op::commands::SetStartUpContext; ++id)
+    if (!contains(accepted, [id](const DataModel::AcceptedCommandEntry &e) {
+          return e.commandId == id && e.GetInvokePrivilege() == chip::Access::Privilege::kManage;
+        }))
       return false;
   uint8_t buffer[64];
   chip::TLV::TLVReader data;
   uint32_t features;
-  return read(provider, ConcreteAttributePath(ep, want.id, Globals::Attributes::FeatureMap::Id),
+  return read(provider,
+              ConcreteAttributePath(PURIFIER_EP_CONTROL, op::ClusterId,
+                                    Globals::Attributes::FeatureMap::Id),
               buffer, sizeof(buffer), data) &&
-         DataModel::Decode(data, features) == CHIP_NO_ERROR && features == want.features;
+         DataModel::Decode(data, features) == CHIP_NO_ERROR && features == op::FeatureMap;
 }
 
-// TagList: the endpoint's one tag, as autocurve_matter.c names it.
-bool tag_ok(DataModel::Provider &provider, chip::EndpointId ep) {
-  uint8_t buffer[128];
-  chip::TLV::TLVReader data;
-  Descriptor::Attributes::TagList::TypeInfo::DecodableType tags;
-  if (!read(provider,
-            ConcreteAttributePath(ep, Descriptor::Id, Descriptor::Attributes::TagList::Id), buffer,
-            sizeof(buffer), data) ||
-      DataModel::Decode(data, tags) != CHIP_NO_ERROR)
-    return false;
-  const auto label = chip::CharSpan::fromCharString(autocurve_tag_label(ep));
-  unsigned count = 0;
-  bool match = false;
-  auto it = tags.begin();
-  while (it.Next()) {
-    const auto &tag = it.GetValue();
-    match = tag.mfgCode.IsNull() && tag.namespaceID == AUTOCURVE_TAG_NAMESPACE &&
-            tag.tag == autocurve_tag_number(ep) && tag.label.HasValue() &&
-            !tag.label.Value().IsNull() && tag.label.Value().Value().data_equal(label);
-    ++count;
-  }
-  return it.GetStatus() == CHIP_NO_ERROR && count == 1 && match;
-}
-
-template <size_t N>
-bool endpoint_ok(DataModel::Provider &provider, chip::EndpointId ep, const DeviceType &type,
-                 const Cluster (&want)[N]) {
-  chip::ReadOnlyBufferBuilder<DataModel::DeviceTypeEntry> types;
-  chip::ReadOnlyBufferBuilder<DataModel::ServerClusterEntry> clusters;
-  if (provider.DeviceTypes(ep, types) != CHIP_NO_ERROR ||
-      provider.ServerClusters(ep, clusters) != CHIP_NO_ERROR)
-    return false;
-  auto device_types = types.TakeBuffer();
-  auto servers = clusters.TakeBuffer();
-  if (device_types.size() != 1 || device_types[0].deviceTypeId != type.id ||
-      device_types[0].deviceTypeRevision != type.revision || servers.size() != N)
-    return false;
-  for (const Cluster &cluster : want)
-    if (!contains(
-            servers,
-            [&](const DataModel::ServerClusterEntry &e) { return e.clusterId == cluster.id; }) ||
-        !cluster_ok(provider, ep, cluster)) {
-      ESP_LOGE(TAG, "EP %u: cluster 0x%04" PRIX32 " changed", ep, cluster.id);
-      return false;
-    }
-  return tag_ok(provider, ep);
-}
 } // namespace
 
 bool composition_ok() {
@@ -156,20 +110,7 @@ bool composition_ok() {
   }
   chip::DeviceLayer::PlatformMgr().LockChipStack();
   DataModel::Provider *provider = InteractionModelEngine::GetInstance()->GetDataModelProvider();
-  bool ok = provider != nullptr;
-  chip::ReadOnlyBufferBuilder<DataModel::EndpointEntry> endpoints;
-  ok = ok && provider->Endpoints(endpoints) == CHIP_NO_ERROR;
-  auto list = endpoints.TakeBuffer();
-  for (chip::EndpointId ep = AUTOCURVE_EP_FIRST; ok && ep <= AUTOCURVE_EP_LAST; ++ep) {
-    autocurve_context_t which;
-    ok = contains(list, [ep](const DataModel::EndpointEntry &e) { return e.id == ep; }) &&
-         (autocurve_selector_at(ep) != AUTOCURVE_SEL_NONE
-              ? endpoint_ok(*provider, ep, kSelectorDevice, kSelectorClusters)
-              : autocurve_switch_at(ep, &which) &&
-                    endpoint_ok(*provider, ep, kSwitchDevice, kSwitchClusters));
-    if (!ok)
-      ESP_LOGE(TAG, "EP %u changed", ep);
-  }
+  bool ok = provider && cluster_ok(*provider);
   chip::DeviceLayer::PlatformMgr().UnlockChipStack();
   return ok;
 }

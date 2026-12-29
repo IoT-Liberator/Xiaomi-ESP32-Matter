@@ -1,21 +1,27 @@
 # Xiaomi ESP32 Matter
 
-Bring five Xiaomi and Smartmi air purifiers and the Mi Robot Vacuum-Mop Essential into your Matter home. Control them locally over Wi-Fi. Each appliance keeps its own motor controller and gets a model-specific ESP32 application.
+Bring five Xiaomi and Smartmi air purifiers and the Mi Robot Vacuum-Mop Essential into your Matter home. Control them locally over Wi-Fi. Each appliance has its own motor controller. The current source builds one ESP32 application for the five purifiers and another for the robot.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-d3vi1-db61a2?logo=githubsponsors)](https://github.com/sponsors/d3vi1)
 
 **[Download 0.9.2](https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter/releases/tag/v0.9.2)** · [Choose an OTA package](docs/OTA.md#092-downloads) · [Matter feature guide](docs/MATTER_FEATURES.md) · [All documentation](docs/README.md)
 
+The 0.9.2 download uses separate purifier images. The features below describe the **current development source**, including [Operating Profiles in 0.9.4](docs/MATTER_ENDPOINTS.md).
+
+**Before installing the development purifier image, preserve a separate copy of the original MCU firmware.** After at least 60 seconds of eligible operation, the ESP32 can [automatically install a matching signed controller image](docs/MCU_UPDATE.md#by-itself) over stock or older firmware without a backup. An ESP32 flash dump does not contain the running MCU application.
+
 ## What works in Matter?
 
 | Device | Standard Matter controls and readings | Additional features |
 | --- | --- | --- |
 | All five purifiers | Power, fan speed, modes, air quality, PM2.5, temperature, humidity, filter life where reported, faults, estimated power and energy | A compatible app can set child lock, display brightness, buzzer and schedules through the vendor cluster. |
-| All five, where the controller supplies them | PM1, PM10, particle sensor kind and serial, and [AutoCurve profiles](docs/AUTO_CURVE.md) that act on the fan. | The controller publishes what it can do. A compatible panel can show the pairing QR code. |
+| All five, where the controller supplies them | PM1 and PM10 | The vendor cluster reports particle sensor type (46) and serial (44). [Operating Profiles](docs/OPERATING_PROFILES.md) configures [AutoCurve](docs/AUTO_CURVE.md) on EP1. Its effect depends on MCU support. A compatible panel can show the pairing QR code. |
 | MJSTG1 | Start, pause, resume, return to dock, select route and suction, locate the robot, check faults, battery and charging | Water level, consumables, volume and Do Not Disturb are available over [miIO](robot/docs/MIOT_RPC.md). |
 
-All six applications support signed Matter updates. A Matter administrator can [set up Xiaomi LAN access](docs/MIIO_LAN_TOKEN_MATTER.md) on the existing fabric. This requires an app that supports the vendor command.
+**Development firmware.** [Cooperative Auto](docs/COOPERATIVE_AUTO.md) lets a purifier use [bound sensors](docs/BINDING_SOURCES.md) on any shared, authorized Matter fabric. It needs a v1 controller. The local Air Quality Sensor now includes temperature and humidity. Review [changed endpoint IDs and AutoCurve defaults](docs/COOPERATIVE_AUTO.md#development-firmware-changes) before testing.
+
+All six profiles support signed Matter updates. A Matter administrator can [set up Xiaomi LAN access](docs/MIIO_LAN_TOKEN_MATTER.md) on the existing fabric. This requires an app that supports the vendor command.
 
 **[What remains to implement](docs/MATTER_FEATURES.md#what-remains-to-implement)** includes Matter filter reset on purifiers and room selection, maps and a task countdown on the robot. A controller may also omit controls the firmware already exposes. See the [endpoint list](docs/MATTER_FEATURES.md#standard-clusters) and [robot mapping](robot/docs/RVC_MAPPING.md).
 
@@ -30,7 +36,7 @@ All six applications support signed Matter updates. A Matter administrator can [
 | Smartmi Air Purifier | `zhimi.airpurifier.za1` | [Smartmi profile](docs/PRODUCTS.md#purifier-profiles) |
 | Mi Robot Vacuum-Mop Essential · MJSTG1 | `mijia.vacuum.v2` | [Robot firmware](robot/README.md) · [Xiaomi Home setup](robot/docs/SOFTAP.md#xiaomi-home-setup) |
 
-**Hardware coverage.** Earlier firmware ran on 3H and MJSTG1 appliances. A 0.9.3 development build runs on [one 4 Pro](docs/PRODUCTS.md#4-pro-hardware-evidence). Elite, 4 and Smartmi have [simulator coverage](sim/purifiers/README.md) only. The exact 0.9.2 binaries still need device tests. An ESP32 update leaves the appliance controller in place. The separate [Xiaomi STM32 Embassy project](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) maintains the purifier controller firmware. The robot uses its original Amicro controller.
+**Hardware coverage.** Earlier firmware ran on 3H and MJSTG1 appliances. A 0.9.3 development build runs on [one 4 Pro](docs/PRODUCTS.md#4-pro-hardware-evidence). Elite, 4 and Smartmi have [simulator coverage](sim/purifiers/README.md) only. The exact 0.9.2 binaries still need device tests. The separate [Xiaomi STM32 Embassy project](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy) maintains the purifier controller firmware. The robot uses its original Amicro controller.
 
 ### One-boot Matter backup
 
@@ -61,9 +67,10 @@ The six profiles share [one application entry point](main/app_main.c). The [prod
 | --- | --- | --- |
 | [3H](sim/cortexsim/README.md) | ESP32 firmware in esp-emu and STM32 firmware in CortexSim | [Pinned STM32 commit](mcu-revision.txt) |
 | [Four additional purifiers](sim/purifiers/README.md) | ESP32 in esp-emu with a Python peer and with the matching controller in CortexSim | [Pinned STM32 commit](mcu-revision.txt) |
+| [Cooperative Auto](sim/cooperative/README.md) | Five controller images with scripted sources and paired firmware tests | [Separate cooperative revision](sim/cooperative/mcu-revision.txt) |
 | [Robot](sim/rvc/README.md) | ESP32 firmware in esp-emu and a Python model of the Amicro serial peer | Included here |
 
-For the purifier simulation, clone the repositories side by side and select the tested controller revision.
+For the base purifier harness, clone the repositories side by side and select the tested controller revision. The [Cooperative Auto harness](sim/cooperative/README.md) uses its own checkout.
 
 ```sh
 git clone https://github.com/IoT-Liberator/Xiaomi-ESP32-Matter.git

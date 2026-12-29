@@ -1,13 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.9.4 (unreleased)
+
+- Align the unified purifier, MJSTG1 FULL and the XDUMPER companion on 0.9.4 (9004). The automatic purifier controller update targets MCU 0.9.4.
+- For experimental 9004 installations with separate selectors, use [authenticated LAN reinstallation](docs/OTA.md#reinstalling-an-experimental-094-build) and rediscover the Matter endpoints.
+
+- Keep [battery and ICD reporting intervals](docs/BINDING_SOURCES.md#event-driven-acquisition) when an endpoint rename overlaps a sensor confirmation. A newer report takes priority for the same metadata field.
+- Report 100% for [MCU installation](docs/MCU_UPDATE.md#after-the-transfer) when the bootloader acknowledges EOT. Boot confirmation remains separate.
+- Move [Operating Profiles](docs/OPERATING_PROFILES.md) to EP1. Review [9003 and 9004 paths](docs/MATTER_ENDPOINTS.md) before upgrading.
+- [Cooperative Auto](docs/COOPERATIVE_AUTO.md) accepts six measurement channels from up to eight bound endpoints across authorized fabrics. A v1 companion owns the fan loop and OLED presentations. The previous external Favorite controller is gone.
+- Publish local climate and particulate measurements on Air Quality Sensor endpoint 2. Electrical measurements move to 3. Check [changed paths and profile defaults](docs/COOPERATIVE_AUTO.md#development-firmware-changes) before upgrading development units.
+- Store AutoCurve profiles as binary records. Text profiles are ignored. Use the existing Mijia DER root and share CHIP's Base64 encoder between factory setup and Xiaomi OTS.
 
 - Bring the controller firmware that belongs with the application. A purifier with the original or an older controller firmware fetches the signed file from `ota.iot-liberator.org` and installs it. An image that the owner installed over the LAN stays.
 - Wait for the original controller firmware of the Smartmi, which restarts only two seconds after it has taken the offer of an update.
 - Take the image for all five purifiers over an image for one model. `tools/rename-image.py` makes the file for that step.
 - Register PM1 and PM10 in Matter only when the particle sensor of the unit supplies them. A 3H with an H43 sensor has neither. With an H42 or H44 sensor the unit restarts once and then has both.
 - Publish the particle sensor (serial, kind and fan), the MCU version, the target RPM, the filter days and the ionizer setting in the vendor cluster, attributes 44 to 50.
-- AutoCurve on every purifier: endpoints 6 to 12, vendor attributes 36 to 43 and the 60 s PM2.5 average. The profiles act when the controller publishes the curve capability.
+- AutoCurve on every purifier uses the 60 s PM2.5 average. The profiles act when the controller publishes the curve capability.
 - Build one image for all five purifiers, `airpurifier_matter`, in place of one for each model. It finds its model at the start, see [One image for five purifiers](docs/UNIFIED_IMAGE.md).
 - Pass on the filter reset (action `4:1`) of the 4 and 4 Pro, and the used filter hours, statistics and filter tag of the Elite and Smartmi. Read the filter life of these two periodically, for controllers that supply it.
 - Update the controller of the 4 and Smartmi over the LAN, as on the 4 Pro. It has not run on a real unit of these three. A file for another model is refused, also between 4 and 4 Pro, whose files are alike in length and checks.
@@ -17,7 +27,7 @@
 - Take the Xiaomi account from the original settings whenever the purifier has none, whatever LAN token it has. A return from the original firmware no longer leaves it offline in Xiaomi Home.
 - Delete the account from the original settings too when it is removed in Xiaomi Home or by a factory reset.
 
-## 0.9.3
+## 0.9.3 (development only)
 
 - Update the 4 Pro controller over the LAN with the methods of the 3H. The original bootloader overwrites the application in place, so the update is recorded and taken up again after a restart or a power cut. The image needs the project's signature, made with `sign-mcu-image.py sign --product vb4`.
 - Elite, 4 and Smartmi answer the MCU update methods with a clear error. Their way into the bootloader is not known or not implemented.

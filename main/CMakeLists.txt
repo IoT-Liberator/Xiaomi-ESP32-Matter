@@ -39,7 +39,7 @@ set(APP_SRCS ${PLATFORM_SRCS} ${PLATFORM_NETWORK_SRCS}
 # mcu_port.c owns the UART, to hand it to the MCU updater.
 list(APPEND APP_SRCS "miot_map_3h.c" "mcu_link_miio.c")
 if(CONFIG_MCU_MIIO_EXT)
-    list(APPEND APP_SRCS "miot_ext.c" "mcu_port.c")
+    list(APPEND APP_SRCS "miot_ext.c" "mcu_port.c" "air_session.c" "air_wire.c" "air_sources.c" "matter_air.cpp")
 endif()
 if(CONFIG_MCU_MIIO_EXT)
     # The Auto and Sleep curve profiles (docs/AUTO_CURVE.md), on every purifier. Whether they act is

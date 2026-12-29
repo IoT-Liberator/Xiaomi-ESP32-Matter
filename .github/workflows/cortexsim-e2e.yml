@@ -33,8 +33,11 @@ jobs:
       - name: Read the pinned revisions
         id: pins
         run: |
-          echo "mcu=$(cat mcu-revision.txt)" >> "$GITHUB_OUTPUT"
-          echo "cortexsim=$(cat cortexsim-revision.txt)" >> "$GITHUB_OUTPUT"
+          {
+            echo "air=$(cat sim/cooperative/mcu-revision.txt)"
+            echo "mcu=$(cat mcu-revision.txt)"
+            echo "cortexsim=$(cat cortexsim-revision.txt)"
+          } >> "$GITHUB_OUTPUT"
       - name: Check out the MCU workspace and the stand-ins
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,6 +73,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
+      - name: Check out the Cooperative Auto controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.MCU_REPOSITORY || 'IoT-Liberator/Xiaomi-STM32-Embassy' }}
+          ref: ${{ steps.pins.outputs.air }}
+          path: .air-mcu
+          persist-credentials: false
+      - name: Cooperative Auto vectors and paired controller firmware
+        run: MCU_ROOT="$PWD/.air-mcu" CC=clang sim/cooperative/run.sh
       # The harness itself needs the standard library only.
       - name: Harness, and every scenario present
         run: python3 -B -m unittest -v sim.cortexsim.test_harness

@@ -11,10 +11,19 @@ for arg in "$@"; do
   esac
 done
 source tools/host-compilers.sh
+if [[ -n ${THREEH_CHIP_SDK:-${ESP_MATTER_PATH:-}} ]]; then
+  if (( sanitizers )); then
+    bash tools/run-operating-tests.sh --sanitize
+  else
+    bash tools/run-operating-tests.sh
+  fi
+fi
 if (( coverage )); then export WIRE_COVERAGE=build/host-tests/wire; fi
 if (( sanitizers )); then
+  bash tools/run-binding-tests.sh --sanitize
   bash tools/run-purifier-wire-tests.sh --sanitize
 else
+  bash tools/run-binding-tests.sh
   bash tools/run-purifier-wire-tests.sh
 fi
 host_cc=${CC:-cc}
@@ -40,6 +49,9 @@ python3 -m unittest discover -s tests -p "dev_enrollment_test.py"
 ./tools/run-ble-tests.sh "$@"
 out=build/host-tests
 mkdir -p "$out"
+"$host_cc" "${flags[@]}" -o "$out/air_session_test" tests/air_session_test.c \
+  main/air_session.c main/air_wire.c main/air_sources.c
+LLVM_PROFILE_FILE="$out/air.profraw" "$out/air_session_test"
 "$host_cc" "${flags[@]}" -o "$out/decimal64_test" tests/decimal64_test.c
 # The storage map with a fake partition and NVS API.
 "$host_cc" "${flags[@]}" -Itests/support/storage_map -o "$out/storage_map_test" \
@@ -70,7 +82,7 @@ LLVM_PROFILE_FILE="$out/device_state.profraw" "$out/device_state_test"
 "$host_cc" "${flags[@]}" -o "$out/service_manager_test" tests/service_manager_test.c main/service_manager.c main/service_plan.c
 LLVM_PROFILE_FILE="$out/service_manager.profraw" "$out/service_manager_test"
 "$host_cc" "${flags[@]}" -DMIOT_EXT_HOST_TEST -DPURIFIER_PM_MAX=1000 -o "$out/miot_ext_test" tests/miot_ext_test.c \
-  main/miot_ext.c main/mcu_link_miio.c main/matter_bridge.c main/miot_map_3h.c main/miot_uart.c main/miot_protocol.c main/miot_lifecycle.c -lm
+  main/miot_ext.c main/air_session.c main/air_wire.c main/air_sources.c main/mcu_link_miio.c main/matter_bridge.c main/miot_map_3h.c main/miot_uart.c main/miot_protocol.c main/miot_lifecycle.c -lm
 LLVM_PROFILE_FILE="$out/ext.profraw" "$out/miot_ext_test"
 "$host_cc" "${flags[@]}" \
   -DCONFIG_APP_SNTP_DHCP4_ENABLE=1 -DCONFIG_APP_SNTP_DHCP6_ENABLE=1 \
@@ -100,6 +112,7 @@ LLVM_PROFILE_FILE="$out/lifecycle.profraw" "$out/miot_lifecycle_test"
 # The arm step of the vendor commands that reset the unit or reveal its LAN token.
 "$host_cc" "${flags[@]}" -o "$out/admin_arm_test" tests/admin_arm_test.c main/admin_arm.c
 LLVM_PROFILE_FILE="$out/admin_arm.profraw" "$out/admin_arm_test"
+crypto_flags=($(pkg-config --cflags --libs openssl))
 # The persistent state of the Auto and Sleep curve profiles (docs/AUTO_CURVE.md).
 "$host_cc" "${flags[@]}" -o "$out/autocurve_state_test" tests/autocurve_state_test.c \
   main/autocurve_state.c main/boot_health_core.c
@@ -128,12 +141,11 @@ LLVM_PROFILE_FILE="$out/autocurve_start.profraw" "$out/autocurve_start_test"
 # engine with a scripted MCU.
 "$host_cc" "${flags[@]}" -DMIOT_EXT_HOST_TEST -o "$out/autocurve_link_test" tests/autocurve_link_test.c \
   main/autocurve_link.c main/autocurve_sync.c main/autocurve_switch.c main/autocurve_start.c \
-  main/autocurve_state.c main/boot_health_core.c main/miot_ext.c main/mcu_link_miio.c \
+  main/autocurve_state.c main/boot_health_core.c main/miot_ext.c main/air_session.c main/air_wire.c main/air_sources.c main/mcu_link_miio.c \
   main/miot_map_3h.c main/miot_uart.c main/miot_protocol.c main/miot_lifecycle.c -lm
 LLVM_PROFILE_FILE="$out/autocurve_link.profraw" "$out/autocurve_link_test"
 "$host_cc" "${flags[@]}" -o "$out/ota_identity_test" -Itests/support/ota_identity tests/ota_identity_test.c tests/support/ota_identity_storage.c main/ota_identity.c main/xiaomi_policy.c
 LLVM_PROFILE_FILE="$out/identity.profraw" "$out/ota_identity_test"
-crypto_flags=($(pkg-config --cflags --libs openssl))
 # app_main() with the application's own boot health check, on a model unit.
 "$host_cc" "${flags[@]}" -DBOOT_HEALTH_HOST_TEST -Itests/support/ota_identity -o "$out/boot_health_test" tests/boot_health_test.c \
   main/app_main.c products/zhimi.airpurifier.mb3/application.c main/boot_health.c main/boot_health_core.c main/update_progress.c "${crypto_flags[@]}"
@@ -150,7 +162,7 @@ LLVM_PROFILE_FILE="$out/onboarding.profraw" "$out/onboarding_payload_test"
 LLVM_PROFILE_FILE="$out/factory_entropy.profraw" "$out/factory_entropy_test"
 "$host_cc" "${flags[@]}" -Itests/support/factory_record -Itests/support/storage_map -o "$out/factory_record_test" \
   tests/factory_record_test.c tests/support/factory_record/fake_nvs.c tests/support/storage_map/nvs_flash_stub.c \
-  main/factory_record.c main/onboarding_payload.c main/boot_health_core.c main/storage_map.c "${crypto_flags[@]}"
+  main/factory_record.c tests/support/base64_text.c main/onboarding_payload.c main/boot_health_core.c main/storage_map.c "${crypto_flags[@]}"
 LLVM_PROFILE_FILE="$out/factory_record.profraw" "$out/factory_record_test"
 "$host_cc" "${flags[@]}" -o "$out/miio_wire_test" tests/miio_wire_test.c main/miio_wire.c "${crypto_flags[@]}"
 LLVM_PROFILE_FILE="$out/miio.profraw" "$out/miio_wire_test"
@@ -204,6 +216,19 @@ fi
 "$host_cc" "${flags[@]}" -Itests/support/mcu_port -o "$out/mcu_port_test" tests/mcu_port_test.c
 LLVM_PROFILE_FILE="$out/mcu_port.profraw" "$out/mcu_port_test"
 cpp_flags=(${flags[@]/-std=c11/-std=c++17})
+# Run the update job against the signed 4 Pro fixture and scripted ACK timing.
+job_objects=()
+for src in purifier_profile stm32_update_store stm32_update_sender stm32_update_link; do
+  "$host_cc" "${flags[@]}" -DPURIFIER_UNIFIED=1 $(pkg-config --cflags openssl) \
+    -c "main/$src.c" -o "$out/job_$src.o"
+  job_objects+=("$out/job_$src.o")
+done
+"${CXX:-c++}" "${cpp_flags[@]}" -DPURIFIER_UNIFIED=1 -Itests -Itests/support/mcu_port \
+  '-DMCU_RELEASE="1.2.3"' '-DMCU_RELEASE_URL="http://127.0.0.1"' -o "$out/stm32_update_job_test" \
+  tests/stm32_update_job_test.cpp main/stm32_update_job.cpp "${job_objects[@]}" \
+  "$out/flash_model.o" "${crypto_flags[@]}"
+LLVM_PROFILE_FILE="$out/stm32_job.profraw" "$out/stm32_update_job_test" \
+  "$out/mcu-signature/signed.vb4.bin" "$out/mcu-signature/point.hex"
 # The controller firmware that the application brings by itself.
 "$host_cc" "${flags[@]}" '-DMCU_RELEASE="1.2.3"' -Itests -Itests/support/purifier_select -o "$out/mcu_auto_test" tests/mcu_auto_test.c main/mcu_auto.c main/xiaomi_policy.c
 LLVM_PROFILE_FILE="$out/mcu_auto.profraw" "$out/mcu_auto_test"
@@ -248,12 +273,12 @@ if (( coverage )); then
     profdata=llvm-profdata
     cov=llvm-cov
   fi
-  "$profdata" merge -sparse "$out"/wire/*.profraw "$out/parser.profraw" "$out/map.profraw" "$out/bridge.profraw" "$out/model.profraw" "$out/lifecycle.profraw" "$out/admin_arm.profraw" "$out/autocurve.profraw" "$out/autocurve_store.profraw" "$out/autocurve_matter.profraw" "$out/autocurve_safe.profraw" "$out/autocurve_sync.profraw" "$out/autocurve_switch.profraw" "$out/autocurve_start.profraw" \
+  "$profdata" merge -sparse "$out/air.profraw" "$out"/wire/*.profraw "$out/parser.profraw" "$out/map.profraw" "$out/bridge.profraw" "$out/model.profraw" "$out/lifecycle.profraw" "$out/admin_arm.profraw" "$out/autocurve.profraw" "$out/autocurve_store.profraw" "$out/autocurve_matter.profraw" "$out/autocurve_safe.profraw" "$out/autocurve_sync.profraw" "$out/autocurve_switch.profraw" "$out/autocurve_start.profraw" \
     "$out/autocurve_link.profraw" "$out/ext.profraw" "$out/service_plan.profraw" "$out/device_state.profraw" "$out/service_manager.profraw" "$out/update_progress.profraw" \
     "$out/time.profraw" "$out/time_off.profraw" "$out/miio.profraw" "$out/xiaomi.profraw" "$out/http.profraw" "$out/rpc.profraw" "$out/identity.profraw" "$out/ota.profraw" "$out/automation.profraw" "$out/storage_map.profraw" "$out/boot_health.profraw" "$out/onboarding.profraw" "$out/factory_entropy.profraw" "$out/factory_record.profraw" "$out/stm32_store.profraw" "$out/stm32_sender.profraw" "$out/stm32_fetch.profraw" "$out/mcu_auto.profraw" "$out/stm32_link.profraw" "$out/stock_records.profraw" "$out/fan_map.profraw" "$out/favorite_speed.profraw" -o "$out/miot.profdata"
-  wire=()
+  wire=(-object "$out/air_session_test")
   for profile in MEB1 MB5 VB4 ZA1; do wire+=(-object "$out/wire/$profile"); done
-  sources=("$PWD/main/miot_protocol.c" "$PWD/main/miot_map_3h.c" "$PWD/main/matter_bridge.c" "$PWD/main/purifier_model.c" "$PWD/main/miot_lifecycle.c" "$PWD/main/admin_arm.c" "$PWD/main/autocurve_state.c" "$PWD/main/autocurve_store.c" "$PWD/main/autocurve_matter.c" "$PWD/main/autocurve_safe.c" "$PWD/main/autocurve_sync.c" "$PWD/main/autocurve_switch.c" "$PWD/main/autocurve_start.c" "$PWD/components/time_sntp/time_sntp.c" "$PWD/main/miio_wire.c" "$PWD/main/xiaomi_policy.c" "$PWD/main/xiaomi_http.cpp" "$PWD/main/ota_identity.c" "$PWD/main/app_main.c" "$PWD/products/zhimi.airpurifier.mb3/application.c" "$PWD/main/matter_ota.cpp" "$PWD/main/purifier_automation.cpp" "$PWD/main/storage_map.c" "$PWD/main/matter_storage_guard.c" "$PWD/main/boot_health.c" "$PWD/main/boot_health_core.c" "$PWD/main/onboarding_payload.c" "$PWD/main/factory_entropy.c" "$PWD/main/factory_record.c" "$PWD/main/stm32_update_store.c" "$PWD/main/stm32_update_sender.c" "$PWD/main/stm32_update_fetch.cpp" "$PWD/main/mcu_auto.c" "$PWD/main/stm32_update_link.c" "$PWD/main/stock_records.c" "$PWD/main/update_progress.c")
+  sources=("$PWD/main/air_session.c" "$PWD/main/air_wire.c" "$PWD/main/air_sources.c" "$PWD/main/miot_protocol.c" "$PWD/main/miot_map_3h.c" "$PWD/main/matter_bridge.c" "$PWD/main/purifier_model.c" "$PWD/main/miot_lifecycle.c" "$PWD/main/admin_arm.c" "$PWD/main/autocurve_state.c" "$PWD/main/autocurve_store.c" "$PWD/main/autocurve_matter.c" "$PWD/main/autocurve_safe.c" "$PWD/main/autocurve_sync.c" "$PWD/main/autocurve_switch.c" "$PWD/main/autocurve_start.c" "$PWD/components/time_sntp/time_sntp.c" "$PWD/main/miio_wire.c" "$PWD/main/xiaomi_policy.c" "$PWD/main/xiaomi_http.cpp" "$PWD/main/ota_identity.c" "$PWD/main/app_main.c" "$PWD/products/zhimi.airpurifier.mb3/application.c" "$PWD/main/matter_ota.cpp" "$PWD/main/purifier_automation.cpp" "$PWD/main/storage_map.c" "$PWD/main/matter_storage_guard.c" "$PWD/main/boot_health.c" "$PWD/main/boot_health_core.c" "$PWD/main/onboarding_payload.c" "$PWD/main/factory_entropy.c" "$PWD/main/factory_record.c" "$PWD/main/stm32_update_store.c" "$PWD/main/stm32_update_sender.c" "$PWD/main/stm32_update_fetch.cpp" "$PWD/main/mcu_auto.c" "$PWD/main/stm32_update_link.c" "$PWD/main/stock_records.c" "$PWD/main/update_progress.c")
   "$cov" report "$out/miot_uart_parser_test" "${wire[@]}" -object "$out/miot_map_3h_test" -object "$out/matter_bridge_test" -object "$out/purifier_model_test" -object "$out/miot_lifecycle_test" -object "$out/admin_arm_test" -object "$out/autocurve_state_test" -object "$out/autocurve_store_test" -object "$out/autocurve_matter_test" -object "$out/autocurve_safe_test" -object "$out/autocurve_sync_test" -object "$out/autocurve_switch_test" -object "$out/autocurve_start_test" -object "$out/autocurve_link_test" -object "$out/miot_ext_test" -object "$out/service_plan_test" -object "$out/device_state_test" -object "$out/service_manager_test" -object "$out/time_sntp_test" -object "$out/miio_wire_test" -object "$out/xiaomi_policy_test" -object "$out/xiaomi_http_test" -object "$out/ota_identity_test" -object "$out/matter_ota_test" -object "$out/purifier_automation_test" -object "$out/storage_map_test" -object "$out/boot_health_test" -object "$out/onboarding_payload_test" -object "$out/factory_entropy_test" -object "$out/factory_record_test" -object "$out/stm32_update_store_test" -object "$out/stm32_update_sender_test" -object "$out/stm32_update_fetch_test" -object "$out/mcu_auto_test" -object "$out/stm32_update_link_test" -object "$out/stock_records_test" -object "$out/update_progress_test" \
     -instr-profile="$out/miot.profdata" "${sources[@]}" | tee "$out/coverage.txt"
   "$cov" export "$out/miot_uart_parser_test" "${wire[@]}" -object "$out/miot_map_3h_test" -object "$out/matter_bridge_test" -object "$out/purifier_model_test" -object "$out/miot_lifecycle_test" -object "$out/admin_arm_test" -object "$out/autocurve_state_test" -object "$out/autocurve_store_test" -object "$out/autocurve_matter_test" -object "$out/autocurve_safe_test" -object "$out/autocurve_sync_test" -object "$out/autocurve_switch_test" -object "$out/autocurve_start_test" -object "$out/autocurve_link_test" -object "$out/miot_ext_test" -object "$out/service_plan_test" -object "$out/device_state_test" -object "$out/service_manager_test" -object "$out/time_sntp_test" -object "$out/miio_wire_test" -object "$out/xiaomi_policy_test" -object "$out/xiaomi_http_test" -object "$out/ota_identity_test" -object "$out/matter_ota_test" -object "$out/purifier_automation_test" -object "$out/storage_map_test" -object "$out/boot_health_test" -object "$out/onboarding_payload_test" -object "$out/factory_entropy_test" -object "$out/factory_record_test" -object "$out/stm32_update_store_test" -object "$out/stm32_update_sender_test" -object "$out/stm32_update_fetch_test" -object "$out/mcu_auto_test" -object "$out/stm32_update_link_test" -object "$out/stock_records_test" -object "$out/update_progress_test" \

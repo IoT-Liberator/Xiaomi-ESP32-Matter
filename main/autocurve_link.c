@@ -14,7 +14,7 @@ static struct {
   autocurve_link_t link;
   uint32_t generation;
   uint32_t next_tag, read_tag, read_ms;
-  bool external, reset;
+  bool reset;
 } at;
 
 static uint32_t tag(void) {
@@ -106,7 +106,6 @@ static void view(autocurve_switch_view_t *out, bool away, bool night) {
   out->f_night = night;
   out->have_report = at.sync.have_report;
   out->mcu = at.sync.report;
-  out->external_auto = at.external;
   out->sets_confirmed = autocurve_sync_confirmed(&at.sync, AUTOCURVE_SET_AUTO) &&
                         autocurve_sync_confirmed(&at.sync, AUTOCURVE_SET_SLEEP);
   out->set[0] = at.state->set[0];
@@ -207,8 +206,6 @@ void autocurve_link_poll(uint32_t now) {
   }
 }
 
-void autocurve_link_external(bool active) { at.external = active; }
-
 void autocurve_link_edit(void) {
   if (!at.state)
     return;
@@ -295,7 +292,7 @@ bool autocurve_link_take_reset(void) {
 autocurve_host_t autocurve_link_host(void) { return autocurve_sync_host(&at.sync); }
 
 autocurve_attrs_t autocurve_link_attrs(uint32_t now, bool durable_fault) {
-  autocurve_attrs_t none = {AUTOCURVE_DESIRED_NONE, AUTOCURVE_APPLIED_NULL, false, 0};
+  autocurve_attrs_t none = AUTOCURVE_NO_FEEDBACK;
   if (!at.state)
     return none;
   return autocurve_sync_attrs(&at.sync, now, durable_fault, autocurve_switch_busy(&at.sw));

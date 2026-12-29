@@ -145,21 +145,17 @@ class RecordSetTest(unittest.TestCase):
         self.assertEqual([model.largest_subscription_entries(n) for n in (1, 8)], [22, 136])
         self.assertEqual(eight['worst']['largest_record'], 136)
 
-    def test_ext_image_groups_and_scenes(self):
-        # The image built with the MIIO extensions: 48 groups per fabric on three endpoints, scenes on EP8 and
-        # EP9 at the largest serialized size. Typical fabrics store neither and are unchanged.
-        self.assertEqual(model.EXT_GROUPS_PER_FABRIC, 48)
+    def test_extension_shares_ep1_without_scenes(self):
         records = {record.name: record for record in model.matter_records(2, True, True)}
         self.assertEqual(records['f/<i>/g/<g> groups'].count, 96)
-        self.assertEqual(records['f/<i>/g/<g>/e/<e> group endpoints'].count, 288)
-        self.assertEqual(records['f/<i>/e/<e>/sc/<k> scenes'].count, 2 * 14)
-        eight = {record.name: record for record in model.matter_records(8, True, True)}
-        self.assertEqual(eight['f/<i>/e/<e>/sc/<k> scenes'].count, 32)   # 16 per endpoint at most
+        self.assertEqual(records['f/<i>/g/<g>/e/<e> group endpoints'].count, 96)
+        self.assertFalse(any('scene' in name for name in records))
         rows = model.matter_summary(pages=16, ext=True)
-        self.assertEqual([row['typical']['entries'] for row in rows],
-                         [row['typical']['entries'] for row in model.matter_summary(pages=16)])
-        self.assertEqual([row['worst']['entries'] for row in rows], [1238, 2330, 3322, 4275, 5228, 6180, 7133, 8085])
-        self.assertEqual(max(row['fabrics'] for row in rows if row['worst']['pages_needed'] <= 16), 1)
+        self.assertEqual([row['typical'] for row in rows],
+                         [row['typical'] for row in model.matter_summary(pages=16)])
+        self.assertEqual([row['worst']['entries'] for row in rows],
+                         [792, 1444, 2096, 2749, 3402, 4054, 4707, 5359])
+        self.assertEqual(max(row['fabrics'] for row in rows if row['worst']['pages_needed'] <= 16), 2)
         gate = model.gate_summary()
         self.assertEqual((gate['ext_admitted_typical'], gate['ext_admitted_worst']), (8, 2))
         self.assertEqual((gate['admitted_typical'], gate['admitted_worst']), (8, 4))
@@ -167,7 +163,7 @@ class RecordSetTest(unittest.TestCase):
     def test_stock_nvs_holds_system_storage_with_margin(self):
         system = model.system_summary(pages=4)
         self.assertEqual((system['entries'], system['usable'], system['capacity'], system['margin']),
-                         (212, 378, 277, 65))
+                         (214, 378, 277, 63))
         self.assertEqual(system['largest_record'], 62)      # the PHY calibration data
         # Half of the content is the assumed footprint of the Wi-Fi library; the margin holds
         # up to the top of its plausible range (130 entries instead of 100).

@@ -11,6 +11,8 @@ build configuration and set of artifacts.
 | Check | What it exercises | What still requires an appliance or controller |
 | --- | --- | --- |
 | [Host tests](../tools/run-host-tests.sh) | UART parsing and recovery, property mapping, automation, storage, onboarding, Wi-Fi broker, OTA decisions and image tooling | Actual UART timing, radio coexistence and controller UI |
+| [Cooperative Auto](COOPERATIVE_AUTO.md#validation-and-qualification) | [Scripted CHIP callbacks](../tools/run-binding-tests.sh), [actual CHIP Base64](../tools/run-chip-codec-tests.sh), [five controller images and two-purifier scenarios](../sim/cooperative/README.md) | Live CASE and ACL enforcement, negotiated heartbeat, battery use and physical sample identity |
+| [Purifier endpoint contract](MATTER_ENDPOINTS.md#reproducing-the-regression) | Compiled endpoint IDs and [CHIP descriptor readback](../sim/purifiers/descriptor_probe/README.md) across five profiles and boot modes | Fabric access, cached paths and controller grouping |
 | [ESP32 build](../.github/workflows/build.yml) | Pinned SDK, NVS integration, linked components, size, configuration and artifact verification | Startup on the target board, retained data and recovery after a real interruption |
 | [3H sender on CortexSim](../.github/workflows/cortexsim-e2e.yml) | Host-side sender, MCU firmware, bootloader model and transfer behavior | ESP32 scheduling, board wiring and electrical resets |
 | [Purifier firmware emulation](../.github/workflows/cortexsim-emu.yml) | ESP32 image in esp-emu with the controller in [CortexSim](../sim/cortexsim/README.md) for 3H, plus scripted and paired controller tests for Elite, 4, 4 Pro and Smartmi | Physical controller compatibility, motor response, display and sensor accuracy |
@@ -25,6 +27,17 @@ purifier profiles](../sim/purifiers/README.md) include simulator images and
 ESP32 OTA candidates. Their MCU transfer files target simulation. See the
 [MJSTG1 harness](../sim/rvc/README.md) for the robot's separate lab profiles.
 
+## Operating Profiles
+
+With the pinned CHIP checkout in `THREEH_CHIP_SDK` or the SDK environment
+active, run `bash tools/run-operating-tests.sh --sanitize`. The [host suite](../tools/run-host-tests.sh)
+also invokes it when either SDK variable is present. It feeds valid and
+invalid commands through the [production decoder](../main/operating_commands.h)
+and round-trips the encoded structures. The [setup vectors](../tests/fixtures/operating_profiles_commands.tsv)
+are portable across mobile platforms. The [descriptor probe](../sim/purifiers/descriptor_probe/README.md)
+checks the running CHIP server. Neither host tests nor local provider
+invocations establish a real CASE session.
+
 ## Reproduce the host checks
 
 From the repository root with the [build prerequisites](BUILDING.md) installed,
@@ -38,6 +51,8 @@ CC=clang CXX=clang++ ./tools/run-host-tests.sh --sanitize --coverage
 For focused runs use the corresponding script.
 
 ```sh
+bash tools/run-binding-tests.sh --sanitize
+bash tools/run-chip-codec-tests.sh "$ESP_MATTER_PATH/connectedhomeip/connectedhomeip"
 bash tools/run-purifier-wire-tests.sh --sanitize
 bash tools/run-rvc-miot-tests.sh --sanitize
 bash tools/run-onboarding-rpc-tests.sh --sanitize
@@ -52,9 +67,16 @@ cannot establish timed CASE authorization through a phone or home controller.
 
 ## Images and versions
 
-`python3 tools/release-version.py --defaults` prints the ESP32 release pair.
-For 0.9.2 the Matter software version number is **9002**. The STM32/GD32
-firmware has its own version, **0.9.1**. See [products](PRODUCTS.md) for
+| Context | Version | Meaning |
+| --- | --- | --- |
+| [Published download](OTA.md#092-downloads) | ESP32 0.9.2 / 9002 | Separate images for the five purifiers. The historical 3H release pair used MCU 0.9.1. |
+| [Source defaults](../CMakeLists.txt) | ESP32 0.9.4 / 9004 | Run `python3 -B tools/release-version.py --defaults` from the repository root. The [experimental selectors and current Operating Profiles](MATTER_ENDPOINTS.md) share this version. Record the layout with each result. |
+| [Earlier Operating Profiles test build](MATTER_ENDPOINTS.md) | ESP32 0.9.5 / 9005 | Historical version overrides for the [descriptor probe](../sim/purifiers/descriptor_probe/README.md) and [resource comparison](COOPERATIVE_RESOURCES.md#binding-and-profile-readback-on-9005). |
+| [Automatic controller update](MCU_UPDATE.md#by-itself) | MCU 0.9.4 | [Target version](../mcu-release.txt) for a signed image matching the detected purifier. |
+
+The [base MCU simulation pin](../mcu-revision.txt) and the [cooperative simulation pin](../sim/cooperative/mcu-revision.txt)
+select source revisions for tests. Use Descriptor to identify the installed
+[endpoint layout](MATTER_ENDPOINTS.md). See [products](PRODUCTS.md) for
 application names, [size budgets](SIZE_BUDGET.md) for the target layout
 and [OTA](OTA.md) for the image checks. A build using temporary test keys
 cannot establish that an installed release accepts an update.

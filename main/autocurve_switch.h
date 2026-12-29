@@ -36,7 +36,6 @@ typedef struct {
   bool f_away, f_night;   /* the contexts now */
   bool have_report;       /* a CurveState of this session */
   autocurve_report_t mcu; /* the last one */
-  bool external_auto;     /* the external Auto is active */
   bool sets_confirmed;    /* both sets confirmed with their current revisions */
   autocurve_snapshot_t set[2];
 } autocurve_switch_view_t;
@@ -47,7 +46,7 @@ void autocurve_switch_init(autocurve_switch_t *sw, const autocurve_switch_port_t
  * never switches, not even once S3 is reached. */
 void autocurve_switch_changed(autocurve_switch_t *sw, const autocurve_switch_view_t *before,
                               uint32_t now);
-/* A user intent (EP1, MIIO, external Auto, a program action), a profile edit or a recovery that
+/* A user intent (EP1, MIIO, a program action), a profile edit or a recovery that
  * changed a switch: an unsent switch is dropped. One in flight is not withdrawn. */
 void autocurve_switch_cancel(autocurve_switch_t *sw);
 /* The session ended: nothing in flight any more, nothing pending. */
@@ -58,7 +57,7 @@ void autocurve_switch_result(autocurve_switch_t *sw, uint32_t seq, autocurve_res
 void autocurve_switch_report(autocurve_switch_t *sw, const autocurve_report_t *report);
 void autocurve_switch_tick(autocurve_switch_t *sw, const autocurve_switch_view_t *view,
                            uint32_t now);
-/* A change pending or in flight (attribute 38). */
+/* A change pending or in flight contributes to Operating Profiles Pending. */
 bool autocurve_switch_busy(const autocurve_switch_t *sw);
 /* A mode change reported with last_mode_cause 1 came from a context: never manual. */
 bool autocurve_switch_from_context(const autocurve_report_t *report);

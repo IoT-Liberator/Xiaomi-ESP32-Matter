@@ -39,6 +39,56 @@ reports `signed_app_bytes`, `ota_slot_bytes` and `slot_free_bytes` in
 `robot-verification.json`. Its release helper exports a smaller report
 than the purifier helper.
 
+## Static data and text codecs
+
+For the current image see the [0.9.4 measurements](COOPERATIVE_RESOURCES.md#operating-profiles-on-094).
+In the [initial 9003 comparison](COOPERATIVE_RESOURCES.md#measured-images), flash code grew
+from 1,230,506 to 1,235,122 bytes. The read-only data section decreased
+from 106,336 to 99,760 bytes. These two changes account for the 1,960-byte
+net decrease. The [TLS settings](../sdkconfig.defaults) use fewer software
+AES tables, omit runtime PEM parsing and retain the same trust anchor.
+Periodic [MIIO reads](../main/miot_map_3h.c) store only addresses until
+building the request. The 19,164 bytes of initialized DRAM are unchanged.
+
+| Linked object | Bytes | Format |
+| --- | ---: | --- |
+| DAC and PAI | 493 + 449 | DER certificates |
+| Certification Declaration | 235 | Signed binary declaration |
+| Shared development public and private keys | 65 + 32 | Raw key material |
+| Five size fields | 20 | 32-bit lengths |
+| Mijia Root | 367 | [DER](../main/certs/mijia-root.der), formerly 555 bytes as a PEM string |
+
+These symbols total 1,661 bytes, including 1,309 bytes of certificates.
+The [cloud client](../main/xiaomi_cloud.cpp) parses the flash-backed DER
+without a copy. The development chain is separate from the per-unit
+[setup record](FACTORY_DATA.md) and each fabric's operational credentials.
+The commissioner supplies its own attestation trust store. The device does
+not need to embed that store for its own attestation.
+
+The remaining Base64 uses have different compatibility requirements.
+
+* The [Xiaomi OTS response](../main/xiaomi_ots.c) carries a 32-byte digest
+  as a 44-character JSON `sign` field. Changing the encoding would change
+  the peer protocol.
+* The pinned CHIP `ESP32FactoryDataProvider` reads the SPAKE2+ salt and
+  verifier as Base64 strings. [Factory provisioning](../main/factory_record.c)
+  writes this format. CHIP also uses Base64 to look up resumable sessions,
+  and ESP-Matter uses it to form attribute keys from 10 binary bytes.
+
+[AutoCurve](AUTO_CURVE.md#the-persistent-state) uses 65-byte binary records
+and no text codec. The NVS blob metadata costs one more entry per record
+than the old 88-character string. The fresh [storage model](STORAGE_MAP.md)
+includes both records. On previously used units two ignored strings could
+occupy another eight entries.
+
+[One adapter](../main/base64_text.cpp) reuses the linked CHIP codec.
+In `xtensa-esp-elf-nm -CS --size-sort --radix=d` the seven CHIP Base64
+functions total 573 bytes and the C adapter uses 22 bytes.
+These are symbol sizes, not an estimate of recoverable flash. No
+`mbedtls_base64_*` or `mbedtls_pem_*` symbol remains in the purifier ELF,
+even though `CONFIG_MBEDTLS_BASE64_C` is enabled. Build-time signing tools
+can still read PEM files on the host.
+
 ## Reproduce the measurements
 
 Build and verify the [image](BUILDING.md) first, with the key paths from the
@@ -103,12 +153,11 @@ prove that runtime allocations succeed.
 ## Configuration decisions
 
 * **Purifiers.** The [product fragment](../tools/product_catalog.py)
-  enables MIIO extensions, Xiaomi BLE and Scenes support, allows 13
-  dynamic endpoints, disables CHIP log output and omits the ESP-IDF
-  error-name lookup table. Every purifier registers the AutoCurve
-  endpoints. The two switch endpoints use Scenes Management. The
-  [cluster check](../tools/matter_clusters.py) allows Scenes in this build
-  and checks that Level Control and Color Control stay out.
+  enables MIIO extensions and Xiaomi BLE, suppresses CHIP log output and
+  omits the ESP-IDF error-name lookup table. [Operating Profiles](OPERATING_PROFILES.md)
+  shares EP1. Capacity remains at 13 slots to preserve the SDK group table. The
+  [cluster inventory](../tools/matter_clusters.py) excludes Scenes Management,
+  Level Control and Color Control in both configurations.
 * **Diagnostics.** The purifier build keeps selected error logs and the
   [diagnostic journal](DIAG_JOURNAL.md). A panic restarts the ESP32
   without a UART register dump or backtrace. The partition named
