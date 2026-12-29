@@ -124,7 +124,7 @@ typedef struct {
   uint8_t error;
   uint8_t application; /* Operating Profiles ApplicationState */
 } autocurve_attrs_t;
-#define AUTOCURVE_NO_FEEDBACK {{AUTOCURVE_NO_SCENARIO, 0}, false, 0, 0}
+static const autocurve_attrs_t AUTOCURVE_NO_FEEDBACK = {{AUTOCURVE_NO_SCENARIO, 0}, false, 0, 0};
 autocurve_attrs_t autocurve_sync_attrs(const autocurve_sync_t *sync, uint32_t now,
                                        bool durable_fault, bool switching);
 
