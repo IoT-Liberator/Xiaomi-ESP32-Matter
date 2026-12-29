@@ -1,0 +1,46 @@
+{
+  "baseline": {"version": "0.9.4", "number": 9004},
+  "profiles": ["mb3", "meb1", "mb5", "vb4", "za1"],
+  "vendor": {
+    "cluster": 4294114304,
+    "accepted_commands": [0, 1, 2, 3, 4, 5, 6, 8, 10],
+    "attributes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 50],
+    "curve_attributes": [36, 37, 38, 39, 40, 41, 42, 43]
+  },
+  "endpoints": {
+    "0": {"role": "root", "shape": "root"},
+    "1": {"role": "control", "shape": "control", "description": "Purifier mode"},
+    "2": {"role": "air", "shape": "air"},
+    "3": {"role": "electrical", "shape": "electrical"},
+    "4": {"role": "home", "shape": "selector", "tag": [7, 1, "home"], "description": "Auto profile: home"},
+    "5": {"role": "sleep", "shape": "selector", "tag": [7, 2, "sleep"], "description": "Sleep profile"},
+    "6": {"role": "away_switch", "shape": "switch", "tag": [7, 1, "away"]},
+    "7": {"role": "night_switch", "shape": "switch", "tag": [7, 2, "night"]},
+    "8": {"role": "away", "shape": "selector", "tag": [7, 3, "away"], "description": "Auto profile: away"},
+    "9": {"role": "gamma", "shape": "selector", "tag": [7, 4, "gamma"], "description": "Auto custom gamma"},
+    "10": {"role": "offset", "shape": "selector", "tag": [7, 5, "offset"], "description": "Auto custom offset"}
+  },
+  "shapes": {
+    "root": {
+      "visibility": "always",
+      "types": [[22, 5], [18, 1]],
+      "servers": [29, 31, 40, 42, 47, 48, 49, 51, 54, 56, 60, 62, 63],
+      "clients": [41]
+    },
+    "control": {
+      "visibility": "always",
+      "types": [[45, 3]],
+      "servers": [3, 4, 6, 29, 30, 80, 96, 113, 514, 4294114304],
+      "clients": [1026, 1029, 1066, 1068, 1069, 1070]
+    },
+    "air": {
+      "visibility": "always",
+      "types": [[44, 1]],
+      "servers": [3, 29, 91, 1026, 1029, 1066],
+      "optional": {"pm1": 1068, "pm10": 1069}
+    },
+    "electrical": {"visibility": "always", "types": [[1296, 1]], "servers": [29, 144, 145, 156]},
+    "selector": {"visibility": "normal", "types": [[39, 1]], "servers": [29, 80]},
+    "switch": {"visibility": "internal", "types": [[266, 4]], "servers": [3, 4, 6, 29, 98]}
+  }
+}

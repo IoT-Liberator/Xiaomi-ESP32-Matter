@@ -142,7 +142,7 @@ signed FULL profile with the version in the root CMake file.
 
 ```sh
 python3 -B tools/release-version.py --defaults
-bash tools/build-rvc-release.sh v0.9.2
+bash tools/build-rvc-release.sh v0.9.4
 ```
 
 The script verifies the image and exports the signed application, Matter OTA

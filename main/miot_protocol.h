@@ -1,5 +1,11 @@
 #pragma once
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_EXT_HOST_TEST)
+#define MIOT_PRIVATE_AIR 1
+#endif
 #include "miot_lifecycle.h"
 #include "miot_product.h"
 #include <stdbool.h>
@@ -32,6 +38,10 @@ typedef struct {
   uint16_t piid;
   char value[MIOT_VALUE_MAX + 1]; /* JSON scalar spelling, including string quotes. */
 } miot_property_t;
+
+static inline bool miot_private_air(const miot_property_t *p) {
+  return p->siid == 91 && p->piid >= 50 && p->piid <= 59;
+}
 
 typedef enum { MIOT_GET, MIOT_SET, MIOT_ACTION } miot_operation_t;
 typedef enum {
@@ -115,6 +125,9 @@ typedef struct {
   bool (*recovery_ready)(void *context, const miot_request_t *request, const int32_t *status);
   /* Optional. The MCU's `model` line was accepted: the MCU (re)started. */
   void (*identity)(void *context);
+#ifdef MIOT_PRIVATE_AIR
+  bool (*allow_air)(void);
+#endif
 } miot_callbacks_t;
 
 typedef struct {
@@ -147,6 +160,9 @@ typedef struct {
   size_t queue_count;
   miot_request_t pending;
   bool active;
+#ifdef MIOT_PRIVATE_AIR
+  bool air_active, air_turn;
+#endif
   /* No wire transaction IDs: after an ambiguous failure, remain read-only until reset. */
   bool desynchronized;
   bool readback_required;

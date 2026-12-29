@@ -1,4 +1,8 @@
 #include "miot_protocol.h"
+#ifdef MIOT_PRIVATE_AIR
+#include "air_session.h"
+#include "air_wire.h"
+#endif
 #ifndef MIOT_HOST_TEST
 #include "esp_app_desc.h"
 #endif
@@ -150,6 +154,13 @@ static bool emit(miot_protocol_t *p, const char *line) {
 
 static void finish(miot_protocol_t *p, miot_outcome_t outcome, const int32_t *status) {
   p->active = false;
+#ifdef MIOT_PRIVATE_AIR
+  if (p->air_active) {
+    p->air_active = false;
+    air_timeout();
+    return;
+  }
+#endif
 #ifdef MIOT_UART_STATS
   ++p->diagnostics.completions;
   p->diagnostics.last_op = p->pending.operation;
@@ -334,6 +345,10 @@ static bool enqueue_request(miot_protocol_t *p, miot_operation_t op, const miot_
       (op == MIOT_ACTION && count != 1))
     return false;
   for (size_t i = 0; i < count; ++i) {
+#if !defined(MIOT_PRODUCT_MJSTG1) || !MIOT_PRODUCT_MJSTG1
+    if (miot_private_air(&values[i]))
+      return false;
+#endif
     if (!values[i].siid || !values[i].piid)
       return false;
     if (op == MIOT_SET && (!memchr(values[i].value, 0, sizeof(values[i].value)) ||
@@ -398,6 +413,10 @@ void miot_protocol_tick(miot_protocol_t *p, uint32_t now) {
     p->rx_length = 0;
     p->discard = true; /* A tail of the expired line must never become a command. */
   }
+#ifdef MIOT_PRIVATE_AIR
+  if (p->air_active && now - p->pending.created_ms >= MIOT_RPC_MS)
+    finish(p, MIOT_EXPIRED, NULL); // 91:58 resolves ambiguity without a generic readback.
+#endif
   if (p->active && now - p->pending.created_ms >= MIOT_RPC_MS) {
     if (p->pending.operation == MIOT_GET && !p->desynchronized) {
       /* A read changes nothing on the MCU, so an unanswered one is not ambiguous: it is
@@ -501,7 +520,29 @@ static bool poll(miot_protocol_t *p, uint32_t now) {
 #endif
   if (p->desynchronized || p->active)
     return emit(p, "error");
-  if (p->queue_count && !held(p, now) && (!p->sent_any || now - p->last_send_ms >= 500)) {
+  bool ready = !p->sent_any || now - p->last_send_ms >= 500;
+#ifdef MIOT_PRIVATE_AIR
+  // Alternate under contention. Give a queued control its normal turn first.
+  if (ready && (!p->queue_count || p->air_turn) && !p->readback_required && !p->network_dirty &&
+      p->callbacks.allow_air && p->callbacks.allow_air()) {
+    char line[AIR_LINE];
+    if (air_next(now, line, sizeof line)) {
+      p->pending.count = 0;
+      p->pending.created_ms = p->last_send_ms = now;
+      p->air_active = p->active = p->sent_any = true;
+      p->air_turn = false;
+      if (!emit(p, line)) {
+        fault(p);
+        return false;
+      }
+      return true;
+    }
+  }
+#endif
+  if (p->queue_count && !held(p, now) && ready) {
+#ifdef MIOT_PRIVATE_AIR
+    p->air_turn = true;
+#endif
     unpack(&p->pending, &p->queue[0]);
     remove_head(p);
     char line[MIOT_LINE_MAX + 1];
@@ -657,6 +698,10 @@ static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
 #endif
   if (!strcmp(a[0], "get_down"))
     return n == 1 && poll(p, now);
+#ifdef MIOT_PRIVATE_AIR
+  if (p->air_active && !strcmp(a[0], "result"))
+    return false; // Only the exact private result path below may consume it.
+#endif
   if (!strcmp(a[0], "result"))
     return result(p, a, n, now);
   if (!strcmp(a[0], "properties_changed")) {
@@ -769,6 +814,12 @@ static bool dispatch(miot_protocol_t *p, char **a, int n, uint32_t now) {
     return emit(p, reply);
   }
   if (!strcmp(a[0], "error")) {
+#ifdef MIOT_PRIVATE_AIR
+    if (p->air_active) {
+      finish(p, MIOT_REJECTED, NULL);
+      return emit(p, "ok");
+    }
+#endif
     /* No wire request ID: an unstructured error cannot safely identify a newer operation. */
     if (!p->active)
       return false;
@@ -830,6 +881,15 @@ size_t miot_protocol_feed(miot_protocol_t *p, const uint8_t *bytes, size_t lengt
         emit(p, "error");
       } else {
         p->rx[p->rx_length] = 0;
+#ifdef MIOT_PRIVATE_AIR
+        if (p->air_active && !strncmp(p->rx, "result ", 7) && air_result(p->rx)) {
+          p->active = p->air_active = false;
+          if (!emit(p, "ok"))
+            fault(p);
+          p->rx_length = 0;
+          continue;
+        }
+#endif
         char *args[64];
         int n = tokenize(p->rx, args);
         if (n < 1 || !dispatch(p, args, n, now)) {

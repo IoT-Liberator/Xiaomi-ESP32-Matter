@@ -287,8 +287,7 @@ GATE_WRAPPED = ('nvs_open', 'nvs_open_from_partition', 'nvs_close', 'nvs_set_i8'
 GATE_KCONFIG = {'CONFIG_MAX_FABRICS': '8', 'CONFIG_MAX_GROUP_KEYS_PER_FABRIC': '3',
                 'CONFIG_MAX_GROUPS_PER_FABRIC_PER_ENDPOINT': '4', 'CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT': '6',
                 'CONFIG_ENABLE_PERSIST_SUBSCRIPTIONS': 'y', 'CONFIG_ESP_MATTER_ENABLE_DATA_MODEL': 'y'}
-# The image built with the MIIO extensions (docs/AUTO_CURVE.md, "Matter endpoints"): 13 endpoints, so 48 groups
-# per fabric instead of the 20 above (tools/nvs_sizing.py).
+# The purifier preserves 48 group entries per fabric even after retiring the profile endpoints.
 GATE_KCONFIG_EXT = dict(GATE_KCONFIG, CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT='13')
 # Options that would add a writer the classification does not know.
 GATE_KCONFIG_OFF = ('CONFIG_ENABLE_ICD_SERVER', 'CONFIG_ENABLE_ROTATING_DEVICE_ID', 'CONFIG_NVS_LEGACY_DUP_KEYS_COMPATIBILITY',

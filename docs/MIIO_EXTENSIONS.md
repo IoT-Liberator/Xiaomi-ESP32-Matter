@@ -4,7 +4,10 @@
 over the [ordinary ASCII transport](MIOT_PROTOCOL.md). Both sides use the same
 `get_down`, `result`, `properties_changed` and `event_occured` grammar as the
 stock 3H controller. The [MCU reference](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/v0.9.1/docs/MIIO_EXTENSIONS.md)
-defines the fields supplied by each board.
+describes the 0.9.1 boards. The ESP32 discovers capabilities at runtime.
+
+[Cooperative Auto v1](COOPERATIVE_AUTO.md) uses the [normative controller contract](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/47e4d0fe0350a8f796d50796faf13a46ae58bc3f/docs/EXTERNAL_AIR.md)
+for 91:50–59. These addresses are private to the companion.
 
 ## 1. Principles
 
@@ -12,7 +15,7 @@ Service 91 on UART is independent of the [Matter clusters](MATTER_FEATURES.md)
 and [miIO LAN methods](MIIO_LAN.md). A property listed here identifies an MCU
 capability. It does not by itself create a control in a Matter app.
 
-| Peer | Available over this link |
+| Peer | Available over this link with the 0.9.1 project controllers or stock firmware |
 | --- | --- |
 | Stock 3H v17 | Ordinary MIIO only |
 | Project 3H | Pairing display, timer, Identify, panel requests, fault and image data, sensor readings and curve state |
@@ -43,20 +46,20 @@ only that item.
 
 ## 3. Service 91 properties
 
-R denotes a read, W a write and N a change report while armed. The common
-capability mask is 97 (1 + 32 + 64). Sensor availability can change the mask.
+R denotes a read, W a write and N a change report while armed. The 0.9.1 controllers share a base capability mask of 97 (1 + 32 + 64).
+Firmware and sensor availability can change the mask.
 
 | ID | Name | Access | Value |
 | --- | --- | --- | --- |
 | 91:1 | Extension version | R | `1` |
-| 91:2 | Capabilities | R | 1 pairing display, 2 curve writes, 4 PM1.0 or PM10, 8 sensor fan, 16 sensor serial, 32 timer only, 64 Identify |
+| 91:2 | Capabilities | R | 1 pairing display, 2 curve writes, 4 PM1.0 or PM10, 8 sensor fan, 16 sensor serial, 32 timer only, 64 Identify, 128 diagnostics, 256 Cooperative Auto |
 | 91:3 | Fault mask | R N | Bits 0 stall backoff, 1 latched motor stop, 2 stale PM, 3 stale temperature or humidity, 5 settings EEPROM failure |
 | 91:4 | Running image | R | Length and CRC-32 of the program, `"<length>,<crc32>"`, decimal length and eight lowercase hex digits |
 | 91:5 | Firmware version | R | `"<major>.<minor>.<patch>+<build>"`, build in eight hex digits. Falls back to package version and build zero. |
 | 91:6 | MCU unique ID | R | 24 lowercase hex digits |
 | 91:7 | Last stop | R | `"<cause>,<step>,<stop>"`, how the run before this start ended. The [MCU reference](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/main/docs/MIIO_EXTENSIONS.md#last-stop) explains the numbers. Read on request only. |
-| 91:10 | PM1.0 | R N | µg/m³ from an H42 or H44 sensor, `-4004` without a fresh reading |
-| 91:11 | PM10 | R N | µg/m³ from an H42 or H44 sensor, `-4004` without a fresh reading |
+| 91:10 | PM1.0 | R N | µg/m³ on H42, provisional compatibility word on H44, `-4004` without a fresh reading |
+| 91:11 | PM10 | R N | µg/m³ on H42, provisional compatibility word on H44, `-4004` without a fresh reading |
 | 91:12 | Particle sensor fan | R | H42 sensor units, independent of the purifier motor RPM |
 | 91:13 | Particle sensor serial | R | Quoted H43 identifier when available |
 | 91:14 | Particle sensor kind | R | `"H42"`, `"H43"` or `"H44"`, `-4004` before the first valid frame |
@@ -66,6 +69,8 @@ capability mask is 97 (1 + 32 + 64). Sensor availability can change the mask.
 | 91:31 | Set curve | W | §5 |
 | 91:32 | Conditional mode | W | §5 |
 | 91:33 | Conditional power or mode | W | §5 |
+| 91:50 | Cooperative Auto profile | R | Internal probe after capability 256 |
+| 91:51–59 | Cooperative Auto | Private | [Companion verbs and session](COOPERATIVE_AUTO.md) |
 
 An unavailable value or a read of a write-only property returns `-4004`.
 Writing a read-only property returns `-4002`. An unknown ID returns `-4001`
@@ -109,12 +114,17 @@ also stop the panel effect.
 
 ## 5. Curves
 
-3H exposes `91:30` even with `curve_active=0`. The production 0.9.1 MCU
-leaves the curve disabled. The forced simulation configuration uses
-synthetic anchors. The other four applications have no curve state.
-[AutoCurve](AUTO_CURVE.md) defines the write checks and their order.
+With project MCU 0.9.1, the 3H exposes `91:30` even with `curve_active=0`.
+That release leaves the curve disabled and its four other applications
+omit the curve state. The forced simulation configuration uses synthetic anchors.
 
-Modes use the MIIO `2:5` codes (0 Auto, 1 Sleep, 2 Favorite, 3 Manual).
+The [Cooperative Auto simulation](../sim/cortexsim/test_cooperative.py)
+uses a [separate MCU revision](../sim/cooperative/mcu-revision.txt).
+All five models report active curves and both parameter sets there.
+The [ESP32 adapter](../main/autocurve_link.c) checks mask `0x02` in
+`91:2` for curve support. [AutoCurve](AUTO_CURVE.md) explains synchronization.
+
+Modes use 0 Auto, 1 Sleep, 2 Favorite and 3 Manual. The [ordinary MIIO mode path](../main/purifier_wire.h) is `2:5` on 3H and Smartmi and `2:4` on Elite, 4 and 4 Pro.
 Mode 3 corresponds to Preset in Matter. Set 0 is Auto and set 1 is Sleep.
 Booleans are 0/1. An absent optional value is `-`.
 
@@ -128,11 +138,12 @@ Booleans are 0/1. An absent optional value is `-`.
 - `91:30` reports changes to the first 13 fields and every accepted `91:31`.
   A GET also returns the three running values.
 - `91:31` and `91:32` require the curve capability. Other peers refuse
-  those writes with `-4003` and leave capability bit 2 clear.
+  those writes with `-4003` and leave mask `0x02` clear.
 - `91:33` requires the current generation and at least one of power and mode.
-  All five MCU applications implement this operation. Only 3H exposes its
-  generation via `91:30`. Use ordinary writes on controllers without that
-  value. Smartmi rejects Manual.
+  All five MCU applications implement this operation. On MCU 0.9.1 only
+  the 3H exposes its generation via `91:30`. The current ESP32 uses
+  ordinary writes without an eligible session and a state report.
+  Smartmi rejects Manual.
 - Each accepted ordinary power or mode request increments the wrapping
   16-bit generation, even for an unchanged setting. A successful `91:33`
   increments it once.
@@ -148,13 +159,14 @@ The 3H factory-reset gesture uses the separate `restore` command.
 
 ## 7. Firmware update of the MCU
 
-The [3H sender](MCU_UPDATE.md) uses `down update_fw` and XMODEM for the MCU
-transfer. After the MCU restarts, the ESP32 repeats the probe and compares
-the reported length and CRC (`91:4`) and version (`91:5`) with the image it
-sent. The MCU returns the stored header fields without recomputing the CRC
-on this read. A stock MCU supplies `mcu_version` without extension data.
+The [purifier sender](MCU_UPDATE.md) supports all five models. On the 3H
+it uses `down update_fw` and XMODEM. After restart the ESP32 repeats the
+probe and checks the reported version (`91:5`) against the expected version
+when available. On 3H it also checks the length and CRC (`91:4`) from the
+stored header. The MCU does not recompute the CRC on this read. A stock MCU
+supplies `mcu_version` without extension data.
 See [post-transfer checks](MCU_UPDATE.md#after-the-transfer) for the outcome
-of each case. The four other purifier builds omit this sender.
+of each case.
 
 An ESP32 [update progress message](UPDATE_PROGRESS.md) uses
 `down MIIO_net_change updating <percent>` with a value from 0 to 100.

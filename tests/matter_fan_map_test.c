@@ -5,12 +5,11 @@
 #include <stdio.h>
 
 int main(void) {
-  /* SleepWind only while on, in Sleep and not under the external Auto. */
-  assert(fan_wind_setting(true, 1, false) == FAN_WIND_SLEEP);
-  assert(fan_wind_setting(false, 1, false) == 0);
-  assert(fan_wind_setting(true, 0, false) == 0);
-  assert(fan_wind_setting(true, 2, false) == 0);
-  assert(fan_wind_setting(true, 1, true) == 0);
+  /* SleepWind only while on, in Sleep. */
+  assert(fan_wind_setting(true, 1) == FAN_WIND_SLEEP);
+  assert(fan_wind_setting(false, 1) == 0);
+  assert(fan_wind_setting(true, 0) == 0);
+  assert(fan_wind_setting(true, 2) == 0);
   /* SleepWind asks Sleep; 0 asks Auto while Sleep runs and nothing otherwise; NaturalWind is
    * refused. */
   assert(fan_wind_write(FAN_WIND_SLEEP, 0) == FAN_WIND_SLEEP_MODE);

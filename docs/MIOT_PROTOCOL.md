@@ -19,6 +19,11 @@ quotes and escapes, up to 127 bytes. The parser accepts booleans, finite numbers
 and quoted strings. A notification can carry up to 21 property triples and a
 queued GET or SET up to eight properties, subject to the line limit.
 
+[Cooperative Auto v1](COOPERATIVE_AUTO.md) reserves service 91 properties
+50 through 59. Private traffic shares the poll cadence and active request
+slot, bypasses the public queue and cache and resolves ambiguous writes
+through a direct status read.
+
 ## Polling and completion
 
 The MCU asks for work with `get_down`. The ESP32 keeps eight queued requests and
@@ -92,7 +97,7 @@ sequence **core, core, extra**. Contention or maintenance can extend the interva
 | Batch | 3H properties |
 | --- | --- |
 | Core | Power `2:2`, mode `2:5`, Favorite index `10:10`, PM2.5 `3:6`, humidity `3:7`, temperature `3:8`, fault `2:1`, preset `2:4` |
-| Extra | Filter life `4:3`, filter hours `4:5`, child lock `7:1`, brightness `6:1`, RPM `10:8`, buzzer `5:1`, reboot cause `15:6`, door `15:5` |
+| Extra | Filter life `4:3`, filter hours `4:5`, child lock `7:1`, brightness `6:1`, RPM `10:8`, buzzer `5:1`, alternating reboot cause `15:6` and target RPM `10:9`, door `15:5` |
 
 On 3H a Matter speed of zero switches power off. Speed 1–15 requests power on,
 Favorite mode (`2:5=2`) and zero-based index `10:10` in a single SET. The
@@ -106,16 +111,22 @@ The 3H accepts PM2.5 through `3:6` up to 600 µg/m³ on the ordinary link.
 With an armed project MCU, Matter can report up to 1,000 µg/m³ while
 the [miIO getter](../main/miot_map_3h.c) caps the result at 600 µg/m³.
 
-For [miIO LAN](MIIO_LAN.md), the 3H passes unlisted property IDs to the
+The [property dispatcher](../main/miot_map_3h.c) blocks private service 91
+properties 50–59 on all five purifiers before model-specific handling.
+For [miIO LAN](MIIO_LAN.md), the 3H passes other unlisted property IDs to the
 controller. The four additional purifier profiles validate ordinary requests
 against their own property maps. This difference is independent of which
 properties have a Matter mapping.
 
 Elite, 4, 4 Pro and Smartmi cycle through **core, core, extra, core, core,
-product** with [profile-specific IDs](../main/purifier_wire.h). Their periodic
-batches omit filter counters, except on the 4 and 4 Pro, which read `4:1` and `4:3`
-from the filter tag. The original Elite, 4 and 4 Pro controllers send `set_mcu_auto_ota on`
-at start and wait for `ok`. The ESP32 accepts the line and starts no controller update. The 4 and 4 Pro have 12 Favorite levels. Their fault `2:2` is 1 for
+product** with [profile-specific IDs](../main/purifier_wire.h). The product
+batch requests filter life and hours at `4:1` and `4:3` on Elite, 4 and 4 Pro,
+and `4:3` and `4:5` on Smartmi. The 4 and 4 Pro also request filter days at
+`4:4`. A request does not guarantee that the installed controller supplies a value.
+
+The original Elite, 4 and 4 Pro controllers send `set_mcu_auto_ota on` at
+startup and wait for `ok`. This acknowledgement does not initiate a transfer.
+The 4 and 4 Pro have 12 Favorite levels. Their fault `2:2` is 1 for
 the particle sensor, 2 for temperature, 3 for humidity and 4 for a missing filter tag.
 Elite and Smartmi have 15. Smartmi omits Manual mode (Preset in Matter). The robot uses its own
 [read and action schedule](../robot/docs/MIOT_RPC.md).
@@ -155,9 +166,12 @@ schedules execution 4 s later. A failed acknowledgement cancels admission.
 The acknowledgement alone cannot establish that the reset completed.
 
 The stock manufacturing command `factory`, unsolicited `update_me` and legacy
-`props` and `event` commands are unsupported. The ESP32 initiates a
-[3H MCU update](MCU_UPDATE.md) separately with `down update_fw`. The other
-purifier builds and MJSTG1 have no MCU update sender.
+`props` and `event` commands are unsupported. The development image has a
+[controller updater](MCU_UPDATE.md) for all five purifiers. The ESP32
+offers firmware with `down update_fw`. Transfer, confirmation and recovery
+depend on the model. The [automatic update policy](MCU_UPDATE.md#by-itself)
+can replace the original application without saving a backup.
+MJSTG1 retains its original controller firmware.
 
 ## Thread ownership
 

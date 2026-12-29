@@ -292,6 +292,8 @@ CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
 # (client role, TLS 1.2, ECDHE-ECDSA); Matter and WPA3 use the primitives directly. The offered
 # curves and the session ticket extension are left as they are: they are part of the ClientHello.
 CONFIG_MBEDTLS_TLS_CLIENT_ONLY=y
+# Keep the software fallback tables in ROM, deriving rotations when needed.
+CONFIG_MBEDTLS_AES_FEWER_TABLES=y
 # Record buffers allocated per record, at the record's size, and freed when it is consumed or
 # sent, instead of a 16.7 KB input buffer held for the whole session from mbedtls_ssl_setup()
 # (Dormitor unit, 2026-12-09: that buffer did not fit with Bluetooth LE held). Invisible to the
@@ -302,6 +304,8 @@ CONFIG_MBEDTLS_KEY_EXCHANGE_ECDHE_RSA=n
 CONFIG_MBEDTLS_SSL_RENEGOTIATION=n
 CONFIG_MBEDTLS_SSL_ALPN=n
 CONFIG_MBEDTLS_ERROR_STRINGS=n
+# The only application trust anchor is already DER. No runtime PEM inputs.
+CONFIG_MBEDTLS_PEM_PARSE_C=n
 CONFIG_MBEDTLS_PEM_WRITE_C=n
 CONFIG_MBEDTLS_X509_CRL_PARSE_C=n
 CONFIG_MBEDTLS_X509_CSR_PARSE_C=n

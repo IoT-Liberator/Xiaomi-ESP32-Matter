@@ -33,6 +33,7 @@ void XiaomiHttp::close() {
   fd = -1;
 }
 #if XIAOMI_HTTP_DIAGNOSTICS
+const XiaomiHttp::Diagnostic &XiaomiHttp::diagnostic() const { return diag; }
 bool XiaomiHttp::fail(const char *reason, int code) {
   diag.reason = reason;
   diag.code = code;

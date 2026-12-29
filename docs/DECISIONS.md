@@ -2,6 +2,11 @@
 
 These decisions apply to the ESP32 applications in 0.9.2. The [feature guide](MATTER_FEATURES.md) lists implemented functions and missing Matter mappings. The [changelog](../CHANGELOG.md) records changes between releases.
 
+For development builds, see the [shared purifier image](UNIFIED_IMAGE.md),
+[Operating Profiles on EP1](OPERATING_PROFILES.md) and the [automatic MCU
+update policy](MCU_UPDATE.md#by-itself). That policy can replace the original
+controller application without a backup.
+
 ## Appliance boundaries
 
 - **One application per model.** Five purifier builds and the MJSTG1 FULL build share a version, Wi-Fi broker, OTA support and Matter administration. Each has a distinct project identity, UART mapping and set of supported commands. The development VID/PID alone cannot select an image. See [product profiles](PRODUCTS.md).

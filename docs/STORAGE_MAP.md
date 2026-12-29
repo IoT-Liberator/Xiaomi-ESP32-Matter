@@ -189,12 +189,18 @@ usable entries before reserving room for replacement and fragmentation.
 
 | Area | Pages | Usable entries | Modeled occupancy |
 | --- | ---: | ---: | --- |
-| `nvs` | 4 | 378 | 212 entries including an assumed Wi-Fi library footprint. |
+| `nvs` | 4 | 378 | 214 entries including an assumed Wi-Fi library footprint and two AutoCurve blobs. Older text profiles can occupy eight additional entries until erased. |
 | `devrec` | 5 | 504 | 73 entries including temporary onboarding renewal data. The broker requires at least 146 available before writing the journal. |
-| `coredump` | 16 | 1,890 | 766 entries for eight typical fabrics. Eight fabrics with every modeled table full would need 8,085 entries. |
+| `coredump` | 16 | 1,890 | 766 entries for eight typical fabrics. Eight fabrics with every modeled table full would need 5,359 entries. |
+
+The purifier retains the 9004 capacity of 13 dynamic endpoint slots.
+ESP-Matter uses this setting to budget 48 groups per fabric. Only EP1
+supports Groups. There are no scene servers in this build. The model
+assumes new provisioning. Previously stored groups or scenes in NVS can
+occupy additional space. No record cleanup accompanies the transition.
 
 Both builds set **eight fabrics** as the upper limit. Actual capacity depends
-on certificate sizes, groups, scenes, subscriptions, the controller's data
+on certificate sizes, groups, subscriptions, the controller's data
 and the state of NVS. A device can run out of room for another fabric before
 it reaches eight.
 

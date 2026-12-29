@@ -1,8 +1,7 @@
 #pragma once
-/* The safe mode of the profile endpoints (docs/AUTO_CURVE.md, "Safe mode"). The decision is kept
- * in RTC memory, which survives every reset but not a loss of power: a start of endpoints 6 to 12
- * that fails, or that never comes back, makes every later start of the same image leave them out
- * until the power goes. Pure: the caller keeps the record and restarts. */
+/* Safe mode for Operating Profiles. A failed or interrupted start leaves the server out
+ * on subsequent boots of the same image until power is lost. The caller owns the RTC
+ * record and restart (docs/AUTO_CURVE.md). */
 #include <stdbool.h>
 #include <stdint.h>
 

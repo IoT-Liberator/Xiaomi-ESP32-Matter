@@ -1,14 +1,26 @@
-# Updating the Mi Air Purifier 3H controller
+# Updating purifier controller firmware
 
-This procedure updates the **STM32 in the 3H** (`zhimi.airpurifier.mb3`). The
-ESP32 stores an image and offers it to the original STM32 bootloader over XMODEM.
-The **ESP32 0.9.2** release pairs with **STM32 0.9.1** on this model.
-An [ESP32 OTA update](OTA.md) alone leaves the installed controller firmware
-in place.
+The [ESP32 0.9.2 release](OTA.md#092-downloads) paired with STM32 0.9.1 on
+the 3H. That ESP32 update left the attached controller firmware in place.
+ESP32 0.9.4 targets [STM32 0.9.4](../mcu-release.txt) and can
+[install a controller update automatically](#by-itself)
+on any of the five purifiers, without a backup. Preserve the original
+controller application separately before upgrading.
+
+If an experimental MCU already reports 0.9.4 with a different build suffix,
+automatic installation skips it. To change builds, use the signed application
+for that model and follow the [manual LAN procedure](MIIO_LAN.md#mcu-images).
+Verify the complete build identifier after installation. The package named
+`mcu-simulator-0.9.1.zip` contains historical simulator inputs only.
+
+The manual example below uses the **3H** (`zhimi.airpurifier.mb3`). It
+sends the image over XMODEM to the original STM32 bootloader. Consult
+the model-specific transfer and recovery sections for the [4, 4 Pro and Smartmi](#the-4-4-pro-and-smartmi-controllers)
+and the [Elite](#the-elite-controller).
 
 ## Choose and verify the 3H image
 
-Use the signed 3H application **`app-3h.signed.slot.bin`** from
+For the historical release pair, use the signed 3H application **`app-3h.signed.slot.bin`** from
 [Xiaomi-STM32-Embassy v0.9.1](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases/tag/v0.9.1).
 Keep the original bootloader. The unsigned `app-3h.slot.bin` is an intermediate
 output of the Rust packer. Files named `*.sim.bin` are emulator inputs.
@@ -65,7 +77,7 @@ the standard Matter OTA Requestor do not install this STM32 image.
    `boot=4`** after the job finishes. Check live power, mode and sensor
    reports separately.
 
-The default install requires a verified `stock` record alongside `app`.
+The default manual install requires a verified `stock` record alongside `app`.
 The explicit `without_backup` option allows a project image without that
 record. The STM32 bootloader has no previous-application rollback slot.
 Without a backup the ESP32 cannot offer the original application for recovery.
@@ -152,10 +164,25 @@ MIIO readback is unavailable.
 
 ### After the transfer
 
-`result=0` for an installation means the bootloader acknowledged `EOT`.
-The job remains `installing` while the [boot observer](../main/stm32_update_link.c)
-checks the running controller for up to 60 s. The separate `boot` field
-describes what the ESP32 observed.
+During installation, `mcu.get_update` reports at most 99% until the MCU
+acknowledges `EOT`. The [install job](../main/stm32_update_job.cpp)
+then sets 100% even when both final acknowledgements arrive between two
+progress samples. Download progress is separate. A completed transfer can
+still be followed by a failed boot. The [host regression](../tests/stm32_update_job_test.cpp)
+covers both acknowledgement timings, a different boot image, refusal,
+cancellation and a missing final acknowledgement.
+
+Read `state`, `progress`, `result` and `boot` together. While `state` is `installing`, `result`
+can still be the previous job's result. The ESP32 publishes the new
+result when the job ends. A normal completed transfer with `result=0`
+received the final acknowledgement. The [boot observer](../main/stm32_update_link.c)
+can keep the job in `installing` for up to 60 seconds per attempt.
+Use `boot` to determine what the ESP32 observed.
+
+On 4, 4 Pro and Smartmi, [restart recovery](#the-4-4-pro-and-smartmi-controllers)
+can settle an interrupted job from a running application's response.
+This path sends no new image and can finish with `result=0` without
+a new `EOT` or a new 100% transfer reading.
 
 | `boot` | Interpretation |
 | ---: | --- |
@@ -163,12 +190,16 @@ describes what the ESP32 observed.
 | 1 | Waiting for the MCU |
 | 2 | No startup observed within 60 s |
 | 3 | A controller responded, but the expected image could not be confirmed. This is the strongest result available for stock firmware. |
-| 4 | The project MCU reported the expected image length and header CRC through `91:4` and signed version through `91:5` |
+| 4 | The project MCU passed the model-specific checks below |
 | 5 | The reported image differs, the extension probe failed after a project install, or the project firmware still answers after a stock restore |
 
+For `boot=4`, all five models require an armed service 91 session
+and a nonempty version in `91:5`. The ESP32 compares this version with
+the expected signed version, including the build number, when available.
+Only 3H also requires matching image length and CRC through `91:4`.
 The [service 91 report](MIIO_EXTENSIONS.md#7-firmware-update-of-the-mcu)
 contains stored metadata. The ESP32 does not independently read the
-running STM32 flash. A mismatch is reported without an automatic reinstall.
+running STM32 flash. The boot observer reports a mismatch to the caller.
 
 ## The way back
 
@@ -213,16 +244,17 @@ for test scope.
 
 ## By itself
 
-An application belongs with one version of the controller firmware, named in
-[mcu-release.txt](../mcu-release.txt). A minute after each start it looks at the
-controller. The original Xiaomi firmware, or an older version of this project's,
-is replaced:
+The current ESP32 development build targets the controller version in
+[mcu-release.txt](../mcu-release.txt). [Automatic installation](../main/mcu_auto.c)
+can start after at least 60 seconds of eligibility. The ESP32 needs a
+Wi-Fi address, a recognized original controller or an older project version,
+and no pairing, trial verification or other active update.
 
-1. The ESP32 fetches `http://ota.iot-liberator.org/stm32/v<version>/<model>.signed.bin`
+1. If the matching image is absent from the store, the ESP32 fetches `http://ota.iot-liberator.org/stm32/v<version>/<model>.signed.bin`
    into the slot `app`. `<model>` is `mb3`, `meb1`, `mb5`, `vb4` or `za1`. The
    server passes on the files of the
    [controller releases](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/releases).
-2. It installs the file as `mcu.install` does. The purifier stands still during
+2. It installs the signed file with `without_backup` enabled. The purifier stands still during
    the transfer, about one minute.
 
 The connection is plain HTTP. What counts is the file: the signature must verify
@@ -237,7 +269,7 @@ controller, and here it does not ask for a backup. If you want the way back,
 | Situation | What happens |
 | --- | --- |
 | The same or a newer version runs | Nothing |
-| No network, no file for this model, or the wrong file | The controller stays as it is, and `mcu.get_update` reports no failure. Next try after half an hour, then once a day |
+| No network, no file for this model, or the wrong file | No installation. With a network address, a failed automatic fetch leaves the state idle and records its result. Next fetch after half an hour, then once a day |
 | The controller does not take the file | Three tries, half an hour apart, counted across restarts. Then no more for this version |
 | A pairing, an update or a trial image | It waits |
 | You installed a controller image over the LAN | It stays, also an older one or the original, until an application wants another version |

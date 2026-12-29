@@ -17,14 +17,15 @@ cc=${CC:-cc}
 cxx=${CXX:-c++}
 cjson_cflags=($(pkg-config --cflags libcjson))
 libs=($(pkg-config --libs libcjson openssl))
+"$cc" "${flags[@]}" $(pkg-config --cflags openssl) -std=c11 -c tests/support/base64_text.c -o "$out/base64_text.o"
 for source in xiaomi_ots xiaomi_factory xiaomi_policy; do
   "$cc" "${flags[@]}" "${cjson_cflags[@]}" -std=c11 -c "main/$source.c" -o "$out/$source.o"
 done
 "$cc" "${flags[@]}" $(pkg-config --cflags openssl) -std=c11 tests/xiaomi_ots_test.c \
-  "$out/xiaomi_ots.o" "$out/xiaomi_factory.o" "${libs[@]}" -o "$out/ots_test"
+  "$out/xiaomi_ots.o" "$out/base64_text.o" "$out/xiaomi_factory.o" "${libs[@]}" -o "$out/ots_test"
 LLVM_PROFILE_FILE="$out/ots.profraw" "$out/ots_test"
 "$cxx" "${flags[@]}" "${cjson_cflags[@]}" -std=c++17 tests/xiaomi_cloud_session_test.cpp \
-  main/xiaomi_cloud_session.cpp "$out/xiaomi_ots.o" "$out/xiaomi_policy.o" \
+  main/xiaomi_cloud_session.cpp "$out/xiaomi_ots.o" "$out/base64_text.o" "$out/xiaomi_policy.o" \
   "${libs[@]}" -o "$out/session_test"
 LLVM_PROFILE_FILE="$out/session.profraw" "$out/session_test"
 "$cxx" "${flags[@]}" -std=c++17 -pthread tests/xiaomi_cloud_job_test.cpp -o "$out/job_test"

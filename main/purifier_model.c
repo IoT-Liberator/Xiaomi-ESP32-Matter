@@ -92,25 +92,6 @@ void purifier_energy_tick(purifier_energy_t *e, uint32_t now, bool valid, uint32
   e->last_power_mw = mw;
   e->previous_valid = valid;
 }
-uint8_t purifier_external_step(float pm25, uint8_t previous) {
-  if (!isfinite(pm25) || pm25 < 0 || pm25 > PURIFIER_PM_MAX)
-    return 0;
-  const float limits[] = {15, 35, 55, 125, 225};
-  static const uint8_t of_12[] = {1, 3, 5, 7, 10, 12}, of_15[] = {1, 3, 6, 9, 12, 15};
-  const uint8_t *steps = PURIFIER_LEVELS == 12 ? of_12 : of_15;
-  unsigned band = 0;
-  while (band < 5 && pm25 > limits[band])
-    ++band;
-  for (unsigned i = 0; i < 6; ++i) {
-    if (previous != steps[i])
-      continue;
-    if (band > i && pm25 <= limits[i] + 2)
-      return previous;
-    if (band < i && pm25 >= limits[i - 1] - 2)
-      return previous;
-  }
-  return steps[band];
-}
 bool purifier_schedule_valid(uint32_t rule) {
   if (rule == 0)
     return true;

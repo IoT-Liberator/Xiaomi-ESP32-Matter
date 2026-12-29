@@ -1,4 +1,5 @@
 #include "matter_electrical.h"
+#include "purifier_endpoints.h"
 #include <app/clusters/power-topology-server/PowerTopologyDelegate.h>
 #include <app/reporting/reporting.h>
 #include <climits>
@@ -9,6 +10,7 @@ using namespace chip;
 using namespace chip::app;
 using namespace chip::app::Clusters;
 namespace {
+constexpr EndpointId kElectrical = PURIFIER_EP_ELECTRICAL;
 purifier_energy_t energy{};
 namespace EPM = ElectricalPowerMeasurement;
 namespace EEM = ElectricalEnergyMeasurement;
@@ -90,7 +92,7 @@ bool matter_electrical_init(node_t *node) {
       cluster::electrical_energy_measurement::feature::imported_energy::get_id() |
       cluster::electrical_energy_measurement::feature::cumulative_energy::get_id();
   auto *ep = endpoint::electrical_sensor::create(node, &electrical, ENDPOINT_FLAG_NONE, nullptr);
-  return ep && endpoint::get_id(ep) == 5 &&
+  return ep && endpoint::get_id(ep) == kElectrical &&
          cluster::electrical_energy_measurement::attribute::create_cumulative_energy_reset(
              cluster::get(ep, EEM::Id), nullptr, 0, 0);
 }
@@ -99,7 +101,7 @@ uint64_t matter_electrical_update(const purifier_estimate_t &estimate, uint64_t 
   power.value = estimate.valid ? DataModel::Nullable<int64_t>(estimate.power_mw)
                                : DataModel::Nullable<int64_t>();
   if (old != power.value)
-    MatterReportingAttributeChangeCallback(5, EPM::Id, EPM::Attributes::ActivePower::Id);
+    MatterReportingAttributeChangeCallback(kElectrical, EPM::Id, EPM::Attributes::ActivePower::Id);
   purifier_energy_tick(&energy, static_cast<uint32_t>(now), estimate.valid, estimate.power_mw);
   static bool energy_initialized;
   if (!energy_initialized) {
@@ -113,10 +115,10 @@ uint64_t matter_electrical_update(const purifier_estimate_t &estimate, uint64_t 
     EEM::Structs::CumulativeEnergyResetStruct::Type reset;
     reset.importedResetSystime.SetValue(DataModel::Nullable<uint64_t>(0));
     energy_initialized =
-        EEM::SetMeasurementAccuracy(5, accuracy) == CHIP_NO_ERROR &&
+        EEM::SetMeasurementAccuracy(kElectrical, accuracy) == CHIP_NO_ERROR &&
         EEM::SetCumulativeReset(
-            5, DataModel::Nullable<EEM::Structs::CumulativeEnergyResetStruct::Type>(reset)) ==
-            CHIP_NO_ERROR;
+            kElectrical, DataModel::Nullable<EEM::Structs::CumulativeEnergyResetStruct::Type>(
+                             reset)) == CHIP_NO_ERROR;
   }
   static uint64_t reported_ms;
   if (energy_initialized && estimate.valid && now - reported_ms >= 60000) {
@@ -125,7 +127,8 @@ uint64_t matter_electrical_update(const purifier_estimate_t &estimate, uint64_t 
     measurement.startSystime.SetValue(0);
     measurement.endSystime.SetValue(now);
     if (EEM::NotifyCumulativeEnergyMeasured(
-            5, DataModel::Nullable<EEM::Structs::EnergyMeasurementStruct::Type>(measurement), {}))
+            kElectrical,
+            DataModel::Nullable<EEM::Structs::EnergyMeasurementStruct::Type>(measurement), {}))
       reported_ms = now;
   }
   return energy.covered_ms;

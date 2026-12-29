@@ -30,9 +30,9 @@ jobs=()
 start() { run "$@" & jobs+=($!); }
 start miot_map_3h_test MB3 main/matter_bridge.c "${engine[@]}"
 start matter_bridge_test MB3 main/matter_bridge.c "${engine[@]}"
-start miot_ext_test MB3 -DMIOT_EXT_HOST_TEST main/miot_ext.c main/matter_bridge.c "${engine[@]}"
+start miot_ext_test MB3 -DMIOT_EXT_HOST_TEST main/miot_ext.c main/air_session.c main/air_wire.c main/air_sources.c main/matter_bridge.c "${engine[@]}"
 start purifier_model_test MB3 -DPURIFIER_PM_MAX=600 main/purifier_model.c
-start autocurve_link_test MB3 -DMIOT_EXT_HOST_TEST main/miot_ext.c "${curve[@]}" "${engine[@]}"
+start autocurve_link_test MB3 -DMIOT_EXT_HOST_TEST main/miot_ext.c main/air_session.c main/air_wire.c main/air_sources.c "${curve[@]}" "${engine[@]}"
 start stm32_update_store_test MB3 "${update[@]}"
 start stm32_update_sender_test MB3 "${update[@]}" $model main/stm32_update_sender.c
 start stm32_update_link_test MB3 "${update[@]}" $model main/stm32_update_sender.c main/stm32_update_link.c

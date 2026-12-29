@@ -54,12 +54,11 @@ jobs:
         # constants must be exactly what the tool derives from the SDK's own files, and that chain
         # must verify up to the SDK's test authority.
         run: |
+          bash tools/run-chip-codec-tests.sh "$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip"
           python3 tools/gen-common-attestation.py --sdk "$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip" --check
           THREEH_CHIP_SDK="$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip" \
             python3 -m unittest discover -s tests -p "common_attestation_test.py"
-      - name: Check the composition of endpoints 6 to 12 against the pinned data model
-        # The table the 3H image checks after the start (main/matter_autocurve_composition.h)
-        # must be what CHIP's data model requires (docs/AUTO_CURVE.md, "Safe mode").
+      - name: Check Operating Profiles and the experimental selector layout
         run: |
           THREEH_CHIP_SDK="$RUNNER_TEMP/3h-sdk/esp-matter/connectedhomeip/connectedhomeip" \
             python3 -m unittest discover -s tests -p "autocurve_composition_test.py"

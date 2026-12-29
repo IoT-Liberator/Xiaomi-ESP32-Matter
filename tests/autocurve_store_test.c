@@ -18,10 +18,10 @@ static autocurve_state_t edited(unsigned n) {
 }
 
 static bool same(const autocurve_state_t *a, const autocurve_state_t *b) {
-  char x[AUTOCURVE_TEXT_MAX], y[AUTOCURVE_TEXT_MAX];
+  uint8_t x[AUTOCURVE_RECORD_BYTES], y[AUTOCURVE_RECORD_BYTES];
   autocurve_record_t ra = {1, *a}, rb = {1, *b};
   return autocurve_encode(&ra, x, sizeof(x)) && autocurve_encode(&rb, y, sizeof(y)) &&
-         !strcmp(x, y);
+         !memcmp(x, y, sizeof(x));
 }
 
 static void reboot(autocurve_store_t *store, autocurve_state_t *state) {
@@ -42,15 +42,14 @@ int main(void) {
   /* Every field survives a restart, and writes alternate between the two records. */
   autocurve_state_t one = edited(1), two = edited(2), three = edited(3);
   assert(autocurve_store_commit(&store, &one) == AUTOCURVE_STORE_OK);
-  assert(fake_nvs_find("nvs", "autocurve", "state_a") &&
-         !fake_nvs_find("nvs", "autocurve", "state_b"));
+  assert(fake_nvs_find("nvs", "autocurve", "bin_a") && !fake_nvs_find("nvs", "autocurve", "bin_b"));
   reboot(&store, &state);
   assert(same(&state, &one));
   assert(autocurve_store_commit(&store, &two) == AUTOCURVE_STORE_OK);
-  assert(fake_nvs_find("nvs", "autocurve", "state_b"));
+  assert(fake_nvs_find("nvs", "autocurve", "bin_b"));
   reboot(&store, &state);
   assert(same(&state, &two) && store.record[1].gen == 2);
-  assert(fake_nvs_find("nvs", "autocurve", "state_a")->size <= AUTOCURVE_TEXT_MAX);
+  assert(fake_nvs_find("nvs", "autocurve", "bin_a")->size == AUTOCURVE_RECORD_BYTES);
 
   /* A power cut before the write: the old state, whole; the next write goes to the same record. */
   fake_nvs_cut_after(0);
@@ -123,14 +122,25 @@ int main(void) {
   fake_nvs_reset();
   nvs_handle_t h;
   assert(nvs_open_from_partition("nvs", "autocurve", NVS_READWRITE, &h) == ESP_OK);
-  assert(nvs_set_u32(h, "state_a", 5) == ESP_OK);
-  char long_text[200];
-  memset(long_text, 'A', sizeof(long_text) - 1);
-  long_text[sizeof(long_text) - 1] = 0;
-  assert(nvs_set_str(h, "state_b", long_text) == ESP_OK);
+  assert(nvs_set_u32(h, "bin_a", 5) == ESP_OK);
+  uint8_t oversized[AUTOCURVE_RECORD_BYTES + 1] = {0};
+  assert(nvs_set_blob(h, "bin_b", oversized, sizeof(oversized)) == ESP_OK);
   nvs_close(h);
   assert(autocurve_store_load(&store, &state) && same(&state, &defaults));
   assert(!store.valid[0] && !store.valid[1]);
+
+  /* A unit with text records starts with defaults and can save binary profiles. */
+  fake_nvs_reset();
+  assert(nvs_open_from_partition("nvs", "autocurve", NVS_READWRITE, &h) == ESP_OK);
+  assert(nvs_set_str(h, "state_a", "text") == ESP_OK);
+  assert(nvs_set_str(h, "state_b", "text") == ESP_OK);
+  nvs_close(h);
+  reboot(&store, &state);
+  assert(same(&state, &defaults));
+  assert(autocurve_store_commit(&store, &one) == AUTOCURVE_STORE_OK);
+  assert(autocurve_store_commit(&store, &two) == AUTOCURVE_STORE_OK);
+  reboot(&store, &state);
+  assert(same(&state, &two) && store.valid[0] && store.valid[1]);
 
   /* The one-time key su_skip: absent, nothing written. */
   fake_nvs_reset();

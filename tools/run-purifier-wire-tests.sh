@@ -22,7 +22,7 @@ for profile in MEB1 MB5 VB4 ZA1; do
   for image in "-DPURIFIER_$profile=1 -DPURIFIER_PM_MAX=$limit" -DPURIFIER_UNIFIED=1; do
     read -ra defines <<<"$image"
     "${CC:-cc}" "${flags[@]}" "${defines[@]}" "-DTEST_ID=PURIFIER_ID_$profile" -o "$out/$profile" \
-      tests/purifier_wire_test.c main/miot_ext.c main/mcu_link_miio.c main/miot_map_3h.c \
+      tests/purifier_wire_test.c main/miot_ext.c main/air_session.c main/air_wire.c main/air_sources.c main/mcu_link_miio.c main/miot_map_3h.c \
       main/miot_uart.c main/miot_protocol.c main/miot_lifecycle.c main/purifier_model.c main/purifier_profile.c -lm
     LLVM_PROFILE_FILE="$out/$profile.profraw" "$out/$profile"
   done

@@ -74,8 +74,11 @@ stm32_update_result_t install(Job *job) {
   stm32_update_link_phase_t phase;
   while ((phase = stm32_update_link_phase()) == STM32_UPDATE_LINK_HANDOVER ||
          phase == STM32_UPDATE_LINK_TRANSFER) {
-    if (phase == STM32_UPDATE_LINK_TRANSFER)
-      percent.store(stm32_update_sender_percent(&job->link.sender));
+    if (phase == STM32_UPDATE_LINK_TRANSFER) {
+      // All data bytes may be acknowledged while EOT is still outstanding.
+      unsigned data = stm32_update_sender_percent(&job->link.sender);
+      percent.store(data < 100 ? data : 99);
+    }
     vTaskDelay(pdMS_TO_TICKS(100));
   }
   stm32_update_link_close();
@@ -86,6 +89,8 @@ stm32_update_result_t install(Job *job) {
     return STM32_UPDATE_E_REFUSED;
   const stm32_update_sender_t &sender = job->link.sender;
   if (sender.phase == STM32_UPDATE_SENT) {
+    // The final block and EOT can both be acknowledged between two progress samples.
+    percent.store(100);
     boot.store(STM32_UPDATE_BOOT_WAITING);
     return STM32_UPDATE_DONE; // transferred; what the MCU starts is watched next (watch_boot)
   }

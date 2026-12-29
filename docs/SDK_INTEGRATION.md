@@ -41,8 +41,8 @@ build run the installer. Both product build helpers run
 | Patch | Purpose |
 | --- | --- |
 | [Wi-Fi broker](../tools/sdk-patches/wifi-broker.patch) | Gives the broker station control during startup and coordinates network commits with fabric changes, fail-safe cleanup and factory reset. |
-| [Cluster selection](../tools/sdk-patches/unused-clusters.patch) | Conditions the Level Control and Color Control code generation directories and the Level Control, Color Control and Scenes Management plugin macros on their SDK options. The 3H AutoCurve switches use Scenes. |
-| [Start result](../tools/sdk-patches/start-result.patch) | Exposes `esp_matter::chip_init_result()` so the [3H startup check](../main/matter_autocurve_check.cpp) can detect server or endpoint initialization failure even when `esp_matter::start()` returns `ESP_OK`. |
+| [Cluster selection](../tools/sdk-patches/unused-clusters.patch) | Conditions the Level Control and Color Control code generation directories and the Level Control, Color Control and Scenes Management plugin macros on their SDK options. Purifier builds leave all three disabled. |
+| [Start result](../tools/sdk-patches/start-result.patch) | Exposes `esp_matter::chip_init_result()` so the [Operating Profiles startup check](../main/matter_autocurve_check.cpp) can detect server or endpoint initialization failure even when `esp_matter::start()` returns `ESP_OK`. |
 
 Both CMake projects compile a [corrected copy of NVS page recovery](../tools/nvs_page_fix.cmake)
 in the build directory. Matching by namespace, type, key **and chunk index**
@@ -88,12 +88,12 @@ group keys per fabric. Changes to these values affect the
 
 | Endpoint | Purifiers | MJSTG1 FULL |
 | --- | --- | --- |
-| 0 | Root node, commissioning, access control, diagnostics, OTA Requestor, Time Synchronization with Time Zone | Root node, commissioning, access control, diagnostics and OTA Requestor |
-| 1 | Air Purifier with On/Off, Fan Control, Mode Select, HEPA, Operational State, Identify, Groups and Binding | Robotic Vacuum Cleaner with Run Mode, Clean Mode, RVC Operational State, Identify and Power Source |
-| 2 | Air Quality and PM2.5 in µg/m³. PM1 and PM10 where the sensor supplies them. | Absent |
-| 3 and 4 | Temperature in hundredths of °C and relative humidity in hundredths of a percent | Absent |
-| 5 | Electrical Sensor with estimated active power and cumulative energy for the current boot | Absent |
-| 6–12 | [AutoCurve](AUTO_CURVE.md) selectors and switches when enabled | Absent |
+| 0 | Root node, commissioning, access control, diagnostics, OTA Requestor, Time Synchronization with Time Zone, AC Power Source | Root node, commissioning, access control, diagnostics and OTA Requestor |
+| 1 | Air Purifier with On/Off, Fan Control, Mode Select, HEPA, Operational State, Identify, Groups, Binding and [six measurement clients](BINDING_SOURCES.md#measurement-paths) | Robotic Vacuum Cleaner with Run Mode, Clean Mode, RVC Operational State, Identify and Power Source |
+| 2 | Air Quality, PM2.5 in µg/m³, temperature in hundredths of °C and relative humidity in hundredths of a percent. PM1 and PM10 where supplied. | Absent |
+| 3 | Electrical Sensor with estimated active power and cumulative energy for the current boot | Absent |
+
+The purifier registers [Operating Profiles](OPERATING_PROFILES.md) as a CHIP server on EP1 outside safe mode. Its metadata requires View to read, Manage to invoke and permits no attribute writes.
 
 Endpoint 1 also carries the manufacturer cluster `0xFFF2FC00`. Its
 [LAN access command](MIIO_LAN_TOKEN_MATTER.md) is shared by the six
@@ -111,8 +111,8 @@ guard prevents a state report from issuing a second write to the MCU.
 The [poller](../main/miot_map_3h.c) advances after successfully queuing a
 read, nominally every five seconds. The 3H cycle is core, core, extended.
 The other four profiles add two core reads and a model-specific batch.
-Their simulated controllers lack filter-life snapshots, so periodic
-batches omit those reads while explicit GETs remain available.
+The model-specific batch polls filter life and used hours on all four,
+plus filter days on 4 and 4 Pro. A missing tag can leave a value unavailable.
 Purifier samples expire after 180 seconds. A sensor fault can invalidate
 its readings sooner.
 

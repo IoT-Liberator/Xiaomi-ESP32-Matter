@@ -89,27 +89,25 @@ static uint32_t confirmed_session(uint32_t now) {
 static void test_host_states_and_attributes(void) {
   setup();
   autocurve_attrs_t a;
-  /* H0: the selection, nothing applied, nothing pending, no error. */
+  /* H0: nothing applied, nothing pending, no error. */
   autocurve_sync_link(&sync, AUTOCURVE_LINK_NONE, 0);
   assert(autocurve_sync_host(&sync) == AUTOCURVE_H0);
   a = autocurve_sync_attrs(&sync, 0, false, false);
-  assert(a.desired == 0x00 && a.applied == AUTOCURVE_APPLIED_NULL && !a.pending && a.error == 0);
-  state.f_night = true; /* Night on: the sleep set with its profile (Quiet, 1) */
-  a = autocurve_sync_attrs(&sync, 0, false, false);
-  assert(a.desired == (1 | 1 << 2 | 1 << 5));
-  state.f_away = true; /* Away over Night: the auto set, the away profile (Sensitive, 2) */
-  a = autocurve_sync_attrs(&sync, 0, false, false);
-  assert(a.desired == (2 | 1 << 4 | 1 << 5));
+  assert(a.application == 0 && a.applied.scenario == AUTOCURVE_NO_SCENARIO && !a.pending &&
+         !a.error);
   /* Durability fault: 4 in any state. */
   assert(autocurve_sync_attrs(&sync, 0, true, false).error == 4);
-  /* H1 and H2: 0xFF, null, 0, 0. */
+  /* H1 and H2: unsupported, no confirmed profile. */
   autocurve_sync_link(&sync, AUTOCURVE_LINK_MIIO, 0);
   assert(autocurve_sync_host(&sync) == AUTOCURVE_H1);
   a = autocurve_sync_attrs(&sync, 0, false, false);
-  assert(a.desired == 0xFF && a.applied == AUTOCURVE_APPLIED_NULL && !a.pending && !a.error);
+  assert(a.application == 1 && a.applied.scenario == AUTOCURVE_NO_SCENARIO && !a.pending &&
+         !a.error);
   autocurve_sync_link(&sync, AUTOCURVE_LINK_INELIGIBLE, 0);
   assert(autocurve_sync_host(&sync) == AUTOCURVE_H2);
-  assert(autocurve_sync_attrs(&sync, 0, false, false).desired == 0xFF);
+  a = autocurve_sync_attrs(&sync, 0, false, false);
+  assert(a.application == 1 && a.applied.scenario == AUTOCURVE_NO_SCENARIO && !a.pending &&
+         !a.error);
   assert(autocurve_sync_attrs(&sync, 0, true, false).error == 4);
   /* Nothing is sent outside an eligible session. */
   autocurve_sync_group_started(&sync);
@@ -119,7 +117,7 @@ static void test_host_states_and_attributes(void) {
   autocurve_sync_link(&sync, AUTOCURVE_LINK_ELIGIBLE, 10000);
   assert(autocurve_sync_host(&sync) == AUTOCURVE_H3);
   a = autocurve_sync_attrs(&sync, 10000, false, false);
-  assert(a.pending && a.error == 0 && a.desired != 0xFF);
+  assert(a.pending && a.error == 0);
   autocurve_sync_tick(&sync, 11999);
   assert(fake.get_states == 0);
   for (uint32_t t = 12000; t <= 16000; t += 2000)
@@ -171,7 +169,9 @@ static void test_loading(void) {
   autocurve_sync_report(&sync, &r, 1000);
   assert(autocurve_sync_confirmed(&sync, AUTOCURVE_SET_SLEEP));
   autocurve_attrs_t a = autocurve_sync_attrs(&sync, 1000, false, false);
-  assert(!a.pending && a.error == 0 && a.applied == 0x00); /* Auto in use, Standard */
+  assert(a.application == 4 && !a.pending && a.error == 0 &&
+         a.applied.scenario == AUTOCURVE_SCENARIO_HOME &&
+         a.applied.index == AUTOCURVE_DAY_STANDARD);
 
   /* A reconnect reuses the saved revisions and sends both sets again, even when the MCU already
    * holds them. */
@@ -289,7 +289,7 @@ static void test_errors(void) {
   autocurve_sync_result(&sync, fake.last[0].seq, AUTOCURVE_NACK_UNSUPPORTED, 30);
   autocurve_sync_result(&sync, fake.last[1].seq, AUTOCURVE_NACK_UNSUPPORTED, 30);
   autocurve_attrs_t a = autocurve_sync_attrs(&sync, 40, false, false);
-  assert(a.error == 2 && a.pending && a.applied == AUTOCURVE_APPLIED_NULL);
+  assert(a.error == 2 && a.pending && a.applied.scenario == AUTOCURVE_NO_SCENARIO);
   autocurve_sync_tick(&sync, 50);
   assert(fake.set_curves == 2);
   r = holding(0, 0, false);
@@ -321,37 +321,68 @@ static void test_errors(void) {
   assert(autocurve_sync_attrs(&sync, 160, false, true).pending);
 }
 
+static void test_confirmed_away(void) {
+  setup();
+  state.f_away = state.f_night = true;
+  uint32_t now = confirmed_session(0);
+  autocurve_assignment_t applied = autocurve_sync_attrs(&sync, now, false, false).applied;
+  assert(applied.scenario == AUTOCURVE_SCENARIO_AWAY && applied.index == AUTOCURVE_DAY_SENSITIVE);
+  /* The device still runs the confirmed Sleep row while the selected context is Away. */
+  autocurve_report_t r = holding(state.set[0].rev, state.set[1].rev, true);
+  r.mode = AUTOCURVE_MODE_SLEEP;
+  autocurve_sync_report(&sync, &r, now + 1);
+  applied = autocurve_sync_attrs(&sync, now + 1, false, false).applied;
+  assert(applied.scenario == AUTOCURVE_SCENARIO_SLEEP && applied.index == AUTOCURVE_NIGHT_QUIET);
+}
+
 static void test_applied(void) {
   setup();
   uint32_t now = confirmed_session(0);
   autocurve_report_t r = holding(state.set[0].rev, state.set[1].rev, true);
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now, false, false).applied == 0x00);
+  autocurve_assignment_t applied = autocurve_sync_attrs(&sync, now, false, false).applied;
+  assert(applied.scenario == AUTOCURVE_SCENARIO_HOME && applied.index == AUTOCURVE_DAY_STANDARD);
   /* Sleep in use: the sleep set and its snapshot (Quiet). */
   r.mode = AUTOCURVE_MODE_SLEEP;
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now, false, false).applied == (1 | 1 << 2));
+  applied = autocurve_sync_attrs(&sync, now, false, false).applied;
+  assert(applied.scenario == AUTOCURVE_SCENARIO_SLEEP && applied.index == AUTOCURVE_NIGHT_QUIET);
   /* Null when the curve is not the active row, in another mode, off, or the report is stale. */
   r.ramp_cmd = 0;
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now, false, false).applied == AUTOCURVE_APPLIED_NULL);
+  assert(autocurve_sync_attrs(&sync, now, false, false).applied.scenario == AUTOCURVE_NO_SCENARIO);
+  assert(autocurve_sync_attrs(&sync, now, false, false).application == 2);
   r.ramp_cmd = 400;
   r.mode = 2;
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now, false, false).applied == AUTOCURVE_APPLIED_NULL);
+  assert(autocurve_sync_attrs(&sync, now, false, false).applied.scenario == AUTOCURVE_NO_SCENARIO);
+  assert(autocurve_sync_attrs(&sync, now, false, false).application == 5);
   r.mode = AUTOCURVE_MODE_AUTO;
   r.power = false;
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now, false, false).applied == AUTOCURVE_APPLIED_NULL);
+  assert(autocurve_sync_attrs(&sync, now, false, false).applied.scenario == AUTOCURVE_NO_SCENARIO);
   r.power = true;
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now + AUTOCURVE_SILENCE_MS - 1, false, false).applied == 0);
-  assert(autocurve_sync_attrs(&sync, now + AUTOCURVE_SILENCE_MS, false, false).applied ==
-         AUTOCURVE_APPLIED_NULL);
+  assert(
+      autocurve_sync_attrs(&sync, now + AUTOCURVE_SILENCE_MS - 1, false, false).applied.scenario ==
+      AUTOCURVE_SCENARIO_HOME);
+  assert(autocurve_sync_attrs(&sync, now + AUTOCURVE_SILENCE_MS, false, false).applied.scenario ==
+         AUTOCURVE_NO_SCENARIO);
+  assert(autocurve_sync_attrs(&sync, now + AUTOCURVE_SILENCE_MS, false, false).application == 0);
+  /* Matching revision alone is insufficient if the MCU parameters drift. */
+  r.set[0].params.gamma_x100++;
+  autocurve_sync_report(&sync, &r, now);
+  autocurve_attrs_t drift = autocurve_sync_attrs(&sync, now, false, false);
+  assert(drift.pending && drift.application == 3 &&
+         drift.applied.scenario == AUTOCURVE_NO_SCENARIO);
+  r.set[0].params.gamma_x100--;
+  autocurve_sync_report(&sync, &r, now);
+  assert(autocurve_sync_attrs(&sync, now, false, false).application == 4);
   /* A revision that is not the confirmed one: null. */
   r.set[0].rev = (uint16_t)(state.set[0].rev + 7);
   autocurve_sync_report(&sync, &r, now);
-  assert(autocurve_sync_attrs(&sync, now, false, false).applied == AUTOCURVE_APPLIED_NULL);
+  assert(autocurve_sync_attrs(&sync, now, false, false).applied.scenario == AUTOCURVE_NO_SCENARIO);
+  assert(autocurve_sync_attrs(&sync, now, false, false).application == 3);
   /* Desired set helper. */
   assert(autocurve_desired_set(false, false) == AUTOCURVE_SET_AUTO);
   assert(autocurve_desired_set(false, true) == AUTOCURVE_SET_SLEEP);
@@ -364,6 +395,7 @@ int main(void) {
   test_loading();
   test_edits_and_retries();
   test_errors();
+  test_confirmed_away();
   test_applied();
   puts("autocurve_sync_test: ok");
   return 0;

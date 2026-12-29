@@ -2,7 +2,9 @@
 #include "matter_factory.h"
 #include "matter_features.h"
 #include "matter_lifecycle.h"
+#include "matter_power_source.h"
 #include "matter_storage_guard.h"
+#include "purifier_endpoints.h"
 #include "purifier_particles.h"
 #include "purifier_wire.h"
 #include "sdkconfig.h"
@@ -57,7 +59,7 @@ using namespace esp_matter;
 using namespace chip::app;
 using namespace chip::app::Clusters;
 using chip::Protocols::InteractionModel::Status;
-static constexpr uint16_t kPurifier = 1, kAir = 2, kTemperature = 3, kHumidity = 4;
+static constexpr uint16_t kPurifier = PURIFIER_EP_CONTROL, kAir = PURIFIER_EP_AIR;
 static constexpr uint32_t kVendor = vendor_contract::Cluster;
 static const char *TAG = "matter_3h";
 static QueueHandle_t snapshots;
@@ -145,7 +147,7 @@ class Modes final : public ModeSelect::SupportedModesManager {
 public:
   // At the start of Matter: the model is not known when static objects are built.
   void fill() {
-    const char *labels[] = {"Auto", "Sleep", "Favorite", "Preset", "Auto external"};
+    const char *labels[] = {"Auto", "Sleep", "Favorite", "Preset", "Cooperative Auto"};
     for (unsigned i = 0; i < count(); ++i) {
       // Keep the external mode ID stable on products without presets.
       const unsigned id = !PURIFIER_HAS_MANUAL && i == 3 ? 4 : i;
@@ -156,19 +158,11 @@ public:
   ModeOptionsProvider getModeOptionsProvider(chip::EndpointId ep) const override {
     if (ep == kPurifier)
       return ModeOptionsProvider(modes, modes + count());
-#if CONFIG_MCU_MIIO_EXT
-    return matter_autocurve::modes(ep);
-#else
     return ModeOptionsProvider();
-#endif
   }
   Status
   getModeOptionByMode(chip::EndpointId ep, uint8_t mode,
                       const ModeSelect::Structs::ModeOptionStruct::Type **out) const override {
-#if CONFIG_MCU_MIIO_EXT
-    if (ep != kPurifier)
-      return matter_autocurve::mode(ep, mode, out);
-#endif
     if (ep != kPurifier || mode > 4 || (!PURIFIER_HAS_MANUAL && mode == 3) || !out)
       return Status::InvalidCommand;
     *out = &modes[mode == 4 ? count() - 1 : mode];
@@ -231,10 +225,6 @@ static esp_err_t command_cb(const ConcreteCommandPath &path, chip::TLV::TLVReade
 
 static esp_err_t attribute_cb(attribute::callback_type_t type, uint16_t ep, uint32_t cluster_id,
                               uint32_t id, esp_matter_attr_val_t *v, void *) {
-#if CONFIG_MCU_MIIO_EXT
-  if (matter_autocurve::owns(ep))
-    return matter_autocurve::attribute(type, ep, cluster_id, id, v);
-#endif
   if (type != attribute::PRE_UPDATE || applying_feedback || ep != kPurifier)
     return ESP_OK;
   bool ok = false;
@@ -386,12 +376,12 @@ static void apply_snapshot(intptr_t) {
     report(kPurifier, OnOff::Id, OnOff::Attributes::OnOff::Id, esp_matter_bool(s.power.value != 0));
   if (s.mode.valid)
     report(kPurifier, ModeSelect::Id, ModeSelect::Attributes::CurrentMode::Id,
-           esp_matter_uint8(matter_features_external_enabled() ? 4 : s.mode.value));
+           esp_matter_uint8(s.mode.value));
   if (auto *fan = server<ConfirmedFan>(kPurifier, FanControl::Id)) {
     if (s.power.valid && !s.power.value)
       fan->SetFanMode(FanControl::FanModeEnum::kOff);
     else if (s.power.valid && s.mode.valid) {
-      if (s.mode.value == 0 || matter_features_external_enabled())
+      if (s.mode.value == 0)
         fan->SetFanMode(FanControl::FanModeEnum::kAuto);
       else if (s.mode.value == 1)
         fan->SetFanMode(sleep_fan_mode());
@@ -399,8 +389,7 @@ static void apply_snapshot(intptr_t) {
         fan->SetSpeedSetting(
             DataModel::Nullable<uint8_t>(static_cast<uint8_t>(s.favorite.value) + 1));
     }
-    if (!matter_features_external_enabled() && s.power.valid && s.power.value && s.mode.valid &&
-        s.mode.value == 3 && s.preset.valid) {
+    if (s.power.valid && s.power.value && s.mode.valid && s.mode.value == 3 && s.preset.valid) {
       const FanControl::FanModeEnum preset[] = {FanControl::FanModeEnum::kLow,
                                                 FanControl::FanModeEnum::kMedium,
                                                 FanControl::FanModeEnum::kHigh};
@@ -408,8 +397,7 @@ static void apply_snapshot(intptr_t) {
     }
     if (s.power.valid && (!s.power.value || s.mode.valid))
       fan->SetWindSetting(chip::BitMask<FanControl::WindBitmap>(fan_wind_setting(
-          s.power.value != 0, s.mode.valid ? static_cast<uint8_t>(s.mode.value) : 0,
-          matter_features_external_enabled())));
+          s.power.value != 0, s.mode.valid ? static_cast<uint8_t>(s.mode.value) : 0)));
     // User-approved linear RPM model; vendor attribute 12 marks these values as estimates.
     bool current_valid = estimate.valid;
     fan->SetAvailability(
@@ -468,8 +456,7 @@ static void apply_snapshot(intptr_t) {
                  : esp_matter_nullable_float(nullable<float>()));
   }
 #endif
-  if (auto *temp =
-          server<TemperatureMeasurementCluster>(kTemperature, TemperatureMeasurement::Id)) {
+  if (auto *temp = server<TemperatureMeasurementCluster>(kAir, TemperatureMeasurement::Id)) {
     DataModel::Nullable<int16_t> value;
     if (s.temperature.valid)
       value.SetNonNull(static_cast<int16_t>(lround(s.temperature.value * 100)));
@@ -477,7 +464,7 @@ static void apply_snapshot(intptr_t) {
       ESP_LOGE(TAG, "Temperature report rejected");
   }
   if (auto *rh =
-          server<RelativeHumidityMeasurementCluster>(kHumidity, RelativeHumidityMeasurement::Id)) {
+          server<RelativeHumidityMeasurementCluster>(kAir, RelativeHumidityMeasurement::Id)) {
     DataModel::Nullable<uint16_t> value;
     if (s.humidity.valid)
       value.SetNonNull(static_cast<uint16_t>(lround(s.humidity.value * 100)));
@@ -632,14 +619,15 @@ extern "C" bool matter_runtime_start() {
   prepare_discovery();
   node::config_t root;
   node_t *node = node::create(&root, attribute_cb, identify_cb);
-  if (!node)
+  if (!node || !matter_power_source::create(node))
     return false;
   // SerialNumber (optional): its value is the factory record's serial-num (the station MAC,
   // main/matter_factory.cpp), read by the server from the instance info provider. Without the
   // attribute an iPhone's read during commissioning was answered "unsupported".
   if (!cluster::basic_information::attribute::create_serial_number(
-          cluster::get(endpoint::get(node, 0), chip::app::Clusters::BasicInformation::Id), nullptr,
-          0))
+          cluster::get(endpoint::get(node, PURIFIER_EP_ROOT),
+                       chip::app::Clusters::BasicInformation::Id),
+          nullptr, 0))
     return false;
   if (!wifi_broker_configure())
     return false;
@@ -720,24 +708,23 @@ extern "C" bool matter_runtime_start() {
       ESP_OK)
     return false;
 #endif
-  endpoint::temperature_sensor::config_t temperature;
-  temperature.temperature_measurement.measured_value = nullptr;
-  temperature.temperature_measurement.min_measured_value = -4000;
-  temperature.temperature_measurement.max_measured_value = 12500;
-  ep = endpoint::temperature_sensor::create(node, &temperature, ENDPOINT_FLAG_NONE, nullptr);
-  if (!ep || endpoint::get_id(ep) != kTemperature)
-    return false;
-  endpoint::humidity_sensor::config_t humidity;
-  humidity.relative_humidity_measurement.measured_value = nullptr;
-  humidity.relative_humidity_measurement.min_measured_value = uint16_t{0};
-  humidity.relative_humidity_measurement.max_measured_value = 10000;
-  ep = endpoint::humidity_sensor::create(node, &humidity, ENDPOINT_FLAG_NONE, nullptr);
-  if (!ep || endpoint::get_id(ep) != kHumidity)
+  // One Air Quality Sensor represents the local environment. Its optional
+  // measurement clusters share a Binding target but retain independent nulls.
+  cluster::temperature_measurement::config_t temperature;
+  temperature.measured_value = nullptr;
+  temperature.min_measured_value = -4000;
+  temperature.max_measured_value = 12500;
+  cluster::relative_humidity_measurement::config_t humidity;
+  humidity.measured_value = nullptr;
+  humidity.min_measured_value = uint16_t{0};
+  humidity.max_measured_value = 10000;
+  if (!cluster::temperature_measurement::create(ep, &temperature, CLUSTER_FLAG_SERVER) ||
+      !cluster::relative_humidity_measurement::create(ep, &humidity, CLUSTER_FLAG_SERVER))
     return false;
   if (!matter_features_init(node))
     return false;
 #if CONFIG_MCU_MIIO_EXT
-  // Endpoints 6 to 12, the Auto curve profiles: after 5, before the start.
+  // Create the AutoCurve profiles after the electrical sensor on endpoint 3.
   if (!matter_autocurve::create(node))
     return false;
 #endif

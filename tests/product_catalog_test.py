@@ -150,10 +150,9 @@ class CatalogTests(unittest.TestCase):
         rust = catalog('kconfig', 'zhimi.airpurifier.mb3')
         self.assertEqual(rust.returncode, 0, rust.stderr)
         lines = rust.stdout.splitlines()
-        self.assertEqual(lines[:3], ['CONFIG_MCU_MIIO_EXT=y', 'CONFIG_SUPPORT_SCENES_CLUSTER=y',
-                                     'CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=13'])
+        self.assertEqual(lines[:2], ['CONFIG_MCU_MIIO_EXT=y', 'CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=13'])
         # No log lines of connectedhomeip, so that the image fits the stock slot.
-        self.assertEqual(lines[3:], ['CONFIG_CHIP_LOG_DEFAULT_LEVEL_NONE=y',
+        self.assertEqual(lines[2:], ['CONFIG_CHIP_LOG_DEFAULT_LEVEL_NONE=y',
                                      '# CONFIG_CHIP_LOG_DEFAULT_LEVEL_ERROR is not set',
                                      '# CONFIG_ESP_ERR_TO_NAME_LOOKUP is not set',
                                      'CONFIG_XIAOMI_BLE=y'])

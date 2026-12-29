@@ -1,7 +1,6 @@
 #pragma once
-#include "purifier_automation.h"
 #include <cstdint>
-/* Development vendor schema: IDs are a wire contract; keep values stable. */
+// Current prerelease vendor schema. See docs/MATTER_FEATURES.md.
 namespace vendor_contract {
 inline constexpr uint32_t Cluster = 0xfff2fc00;
 namespace Attribute {
@@ -18,7 +17,6 @@ inline constexpr uint32_t FullPower = 9;
 inline constexpr uint32_t StandbyPower = 10;
 inline constexpr uint32_t NoiseIndex = 11;
 inline constexpr uint32_t Estimated = 12;
-inline constexpr uint32_t ExternalPM = 13;
 inline constexpr uint32_t ExternalAuto = 14;
 inline constexpr uint32_t PowerValid = 15;
 inline constexpr uint32_t Schedule0 = 16;
@@ -29,7 +27,6 @@ inline constexpr uint32_t MeanPM = 20;
 inline constexpr uint32_t PeakPM = 21;
 inline constexpr uint32_t AirPolicy = 22;
 inline constexpr uint32_t EnergyCoveredMs = 23;
-inline constexpr uint32_t AutomationState = 24;
 inline constexpr uint32_t Buzzer = 25;
 inline constexpr uint32_t TransportState = 26;
 inline constexpr uint32_t TransportFault = 27;
@@ -41,13 +38,6 @@ inline constexpr uint32_t MalformedLines = 32;
 inline constexpr uint32_t ReadbackAgeMs = 33;
 inline constexpr uint32_t DeniedLifecycle = 34;
 inline constexpr uint32_t LifecycleResult = 35;
-/* Auto curve profiles (docs/AUTO_CURVE.md), only where the MCU runs this project's firmware, absent
- * in safe mode. */
-inline constexpr uint32_t CurveDesired = 36;
-inline constexpr uint32_t CurveApplied = 37;
-inline constexpr uint32_t CurvePending = 38;
-inline constexpr uint32_t CurveError = 39;
-inline constexpr uint32_t ContextRule0 = 40; /* to 43, write needs Manage */
 /* What the MCU says of itself and of its particle sensor over service 91. Empty while unknown. */
 inline constexpr uint32_t SensorSerial = 44; /* 91:13, 20 hex digits */
 inline constexpr uint32_t McuVersion = 45;   /* 91:5 */
@@ -62,9 +52,10 @@ inline constexpr uint32_t Commission = 0, Restart = 1, ArmReset = 2, FactoryRese
                           ConfirmPeerReset = 4, ArmLanToken = 5, ReadLanToken = 6;
 /* Generated: the answer to ReadLanToken, field 0 the 16-byte LAN token. */
 inline constexpr uint32_t LanTokenResponse = 7;
+// 8 and 9 belong to matter_lan_token.h.
+inline constexpr uint32_t CooperativeAir = 10;
 } // namespace Command
 enum class Lifecycle : uint8_t { None = 0, Pending = 1, Completed = 2, Failed = 3 };
-using Automation = PurifierAutomation::State;
 inline constexpr uint32_t DiagnosticAttributes[] = {
     Attribute::TransportState,   Attribute::TransportFault, Attribute::ExpiredRequests,
     Attribute::RejectedRequests, Attribute::RxErrors,       Attribute::Recoveries,

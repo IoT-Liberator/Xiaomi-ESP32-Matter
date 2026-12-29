@@ -8,6 +8,7 @@ set(PLATFORM_SRCS
     "${CMAKE_CURRENT_LIST_DIR}/storage_map.c"
     "${CMAKE_CURRENT_LIST_DIR}/wifi_broker.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/matter_factory.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/base64_text.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/factory_record.c"
     "${CMAKE_CURRENT_LIST_DIR}/factory_entropy.c"
     "${CMAKE_CURRENT_LIST_DIR}/onboarding_payload.c"

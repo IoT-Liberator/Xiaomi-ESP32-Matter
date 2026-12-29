@@ -5,6 +5,8 @@
 #endif
 #if defined(CONFIG_MCU_MIIO_EXT) || defined(MIOT_EXT_HOST_TEST)
 #define MIOT_EXT 1
+#include "air_session.h"
+#include "air_sources.h"
 #include "miot_ext.h"
 #include "miot_uart_ext.h"
 #endif
@@ -226,6 +228,70 @@ static bool lifecycle_callback(void *context, miot_lifecycle_action_t action,
 #ifdef MIOT_EXT
 /* Service 16 (docs/MIIO_EXTENSIONS.md). The engine's callbacks run with the MIIO lock held: they
  * touch miot_ext and this file's state only. */
+static bool allow_air(void) {
+  return miot_ext_state() == MIOT_EXT_ARMED && !lifecycle.action && !lifecycle_paused &&
+         !maintenance_paused && !maintenance_blocked && !showing_update;
+}
+
+void air_bridge_bind(uint8_t slot, uint8_t channels, const char *name, size_t length) {
+  lock();
+  // Keep the authorized snapshot current across companion changes. Only READY dispatches it.
+  air_bind(slot, channels, name, length);
+  unlock();
+}
+void air_bridge_unbind(uint8_t slot) {
+  lock();
+  air_unbind(slot);
+  unlock();
+}
+void air_bridge_report(uint8_t slot, uint8_t channel, air_state_t state, uint16_t value,
+                       uint32_t observed, uint32_t lifetime) {
+  lock();
+  if (now_ms() - observed < lifetime)
+    air_report(slot, channel, state, value, observed, lifetime);
+  unlock();
+}
+air_mode_t air_bridge_mode(void) {
+  lock();
+  air_mode_t mode = air_mode();
+  unlock();
+  return mode;
+}
+bool air_bridge_participate(bool enabled) {
+  lock();
+  bool ok = (!enabled || allow_air()) && air_participate(enabled);
+  unlock();
+  return ok;
+}
+bool air_bridge_enabled(void) {
+  lock();
+  bool active = air_enabled();
+  unlock();
+  return active;
+}
+bool air_bridge_present(uint8_t action, uint8_t slot) {
+  lock();
+  bool ok = allow_air() && air_present(action, slot);
+  unlock();
+  return ok;
+}
+static void reset_air(void) {
+  for (unsigned i = 0; i < AIR_SLOTS; ++i)
+    air_unbind(i);
+  miot_ext_restart();
+  air_participate(false);
+}
+void air_bridge_cancel_commands(void) {
+  lock();
+  air_cancel_commands();
+  unlock();
+}
+void air_bridge_reset(void) {
+  lock();
+  reset_air();
+  unlock();
+}
+
 static bool (*fabric_room)(void);
 static void ext_property(void *context, const miot_property_t *property) {
   if (upstream_callbacks.property)
@@ -400,6 +466,8 @@ bool miot_uart_init(const miot_callbacks_t *callbacks) {
   cb.property = ext_property;
   cb.event = ext_event;
   cb.identity = ext_identity;
+  cb.allow_air = allow_air;
+  reset_air();
   miot_ext_init();
   fabric_room = NULL;
 #endif
@@ -690,6 +758,7 @@ void miot_uart_test_tick(uint32_t now) {
   test_now = now;
   miot_protocol_tick(&protocol, now);
 #ifdef MIOT_EXT
+  air_sources_expire(now);
   miot_ext_tick(now, ext_enqueue, NULL);
 #endif
 }
@@ -707,6 +776,10 @@ void miot_uart_maintenance_blocked(bool blocked) {
   if (!initialized)
     return;
   lock();
+#ifdef MIOT_EXT
+  if (maintenance_blocked && !blocked)
+    miot_ext_restart();
+#endif
   maintenance_blocked = blocked;
   if (!blocked)
     update_leased = false;
@@ -733,6 +806,10 @@ miot_lifecycle_action_t miot_uart_take_lifecycle(void) {
     return MIOT_LIFE_NONE;
   lock();
   miot_lifecycle_action_t result = miot_lifecycle_take(&lifecycle, now_ms());
+#ifdef MIOT_EXT
+  if (result == MIOT_LIFE_FACTORY_RESET)
+    reset_air();
+#endif
   unlock();
   return result;
 }
@@ -761,6 +838,9 @@ bool miot_uart_confirm_peer_reset(void) {
 #endif
 #endif
   miot_protocol_peer_reset(&protocol, now_ms());
+#ifdef MIOT_EXT
+  miot_ext_restart();
+#endif
   unlock();
   return true;
 }
@@ -931,6 +1011,7 @@ void miot_uart_pump(uint32_t now) {
     return;
   lock();
   miot_protocol_tick(&protocol, now);
+  air_sources_expire(now);
   miot_ext_tick(now, ext_enqueue, NULL);
   persist_guard();
   unlock();

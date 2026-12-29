@@ -1,6 +1,7 @@
 # ESP32 product profiles
 
-The 0.9.2 release targets **five purifier profiles and one robot**.
+The current development source targets **five purifier profiles and one robot**.
+For the separate applications distributed in 0.9.2, see the [release package table](OTA.md#092-downloads).
 Each ESP32 runs Matter and communicates with its own controller over UART.
 The controller operates the motors, sensors and physical controls. Choose
 the ESP32 application by the device's exact Xiaomi model.
@@ -10,11 +11,11 @@ the ESP32 application by the device's exact Xiaomi model.
 | Profile | Standard Matter | Project-specific Matter features | Available through other interfaces |
 | --- | --- | --- | --- |
 | [All five purifiers](MATTER_FEATURES.md) | Power, fan speed and Step, Sleep Wind, mode selection, operating state and faults, filter life, air quality, PM2.5, temperature, humidity, power and energy estimates, Identify with a supporting MCU | Child lock, display brightness, buzzer, local schedules, calibration and diagnostics | [miIO LAN](MIIO_LAN.md) for MIoT properties, onboarding information and maintenance |
-| [AutoCurve](AUTO_CURVE.md), all five purifiers | Mode Select endpoints for the profiles. Average PM2.5 requires a controller with the curve capability. | Curve status and context rules. The profiles act when the controller publishes the curve capability. | None |
+| [AutoCurve](AUTO_CURVE.md), all five purifiers | Mode Select on EP1 controls the appliance mode. The PM2.5 average requires a controller with the curve capability. | On the [Operating Profiles layout](MATTER_ENDPOINTS.md), [Operating Profiles](OPERATING_PROFILES.md) on EP1 configures profiles, contexts and rules outside safe mode. The MCU needs the curve capability to apply them. | None |
 | All five purifiers | The features above | The features above | [Controller image management](MCU_UPDATE.md) over authenticated LAN and the UART sender |
 | [MJSTG1 FULL](../robot/docs/RVC_MAPPING.md#coverage-by-interface) | Auto, Edge and Spot cleaning, Idle, suction, Pause, Resume, Go Home, state, errors and completion events, Identify, battery and charging | Only the common LAN access command below | [MIoT RPC](../robot/docs/MIOT_RPC.md) for water level, direction, alarm, volume, language, Do Not Disturb, cleaning totals, consumables and resets |
 
-All six images have a standard OTA Requestor. Endpoint 1 also exposes
+All six profiles have a standard OTA Requestor. Endpoint 1 also exposes
 [GetOrProvisionLanToken](MIIO_LAN_TOKEN_MATTER.md) in the manufacturer
 cluster `0xFFF2FC00`. It requires a timed request from a Matter
 administrator. Controllers need explicit support for this command and
@@ -56,8 +57,8 @@ The ESP32 reads back the controller's state after writes.
 The selector names a model in the simulators and in the names of controller files.
 
 Mode Select offers Auto (0), Sleep (1), Favorite (2), Preset (3, called
-Manual on the MCU) and Auto external (4). Smartmi skips Preset and retains
-the value 4 for Auto external. That mode needs a bound external PM2.5 source.
+Manual on the MCU) and Cooperative Auto (4). Smartmi skips Preset and retains
+the value 4 for [Cooperative Auto](COOPERATIVE_AUTO.md). It requires a v1 companion and opts in without changing the motor mode.
 The image has AutoCurve and the [controller updater](MCU_UPDATE.md) for all of them.
 The [paired simulations](../sim/purifiers/README.md) load the controller image of each model directly into CortexSim.
 
@@ -93,16 +94,16 @@ J1 profile is for isolated serial tests.
 
 ## Release version and device names
 
-All six ESP32 applications use the release pair from the [root CMake file](../CMakeLists.txt).
+The purifier and robot builds share [ESP32 version defaults](../CMakeLists.txt).
 Run `python3 -B tools/release-version.py --defaults` in the repository to print
-the firmware version and its Matter software version number (0.9.2 and 9002).
+the current pair. The [version guide](VALIDATION.md#images-and-versions)
+distinguishes source defaults, downloads and local builds.
 The shared test VID/PID `0xFFF2/0x8001` does not distinguish the models.
 Check Basic Information ProductName and the Xiaomi model before choosing a file.
 
 A [normal OTA update](OTA.md) requires a newer signed image for the same
 product. [One-boot XDUMPER maintenance](OTA.md#one-boot-matter-backup)
-uses the signed companion matching the installed version. The separate
-STM32/GD32 firmware stays at 0.9.1.
+uses the signed companion matching the installed version. Purifiers can [update the MCU automatically](MCU_UPDATE.md#by-itself) using the version in [mcu-release.txt](../mcu-release.txt).
 
 The following examples show 3H and MJSTG1 before commissioning.
 
@@ -167,16 +168,19 @@ stand-in. Use that checkout for paths beginning with
 |---|---|---|
 | [cortexsim-e2e](../.github/workflows/cortexsim-e2e.yml) | [Pinned source](../mcu-revision.txt) | Host build of the 3H sender with the controller in CortexSim |
 | [cortexsim-emu](../.github/workflows/cortexsim-emu.yml) | Same commit | Diagnostic image as a 3H, and the purifier image as each of the five models in esp-emu with the controller in CortexSim |
+| Cooperative Auto in both CortexSim workflows | [Separate cooperative pin](../sim/cooperative/mcu-revision.txt) | [Scripted scenarios](../sim/cooperative/README.md) and [paired firmware](../sim/cortexsim/test_cooperative.py) on all five models |
 | [rvc-emu](../.github/workflows/rvc-emu.yml) | None | MJSTG1 images with the Python Amicro model or an isolated peer |
 
-The ESP32 build uses the public MCU verification key for the 3H sender.
+The purifier build embeds the public key for checking signed MCU images.
 [CortexSim](../sim/cortexsim/README.md) is pinned by [cortexsim-revision.txt](../cortexsim-revision.txt).
 Neither the MJSTG1 build nor its simulation downloads a companion MCU image.
 
 ### Local setup
 
 Keep the repositories side by side or set `MCU_ROOT` to an independent checkout.
-Use the revision in [mcu-revision.txt](../mcu-revision.txt). A firmware binary on
+Use the revision in [mcu-revision.txt](../mcu-revision.txt) for the base harness.
+Prepare the [cooperative images](../sim/cooperative/README.md) in a separate
+checkout. Restore `MCU_ROOT` to the base checkout for the [paired tests](COOPERATIVE_RESOURCES.md#two-firmware-images-on-the-simulated-uart). A firmware binary on
 its own is insufficient. The stand-in tests also read
 `mcu/boards/board-3h/src/boot_attempt.rs`. See [the launchers](../sim/cortexsim/README.md).
 

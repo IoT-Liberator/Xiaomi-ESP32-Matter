@@ -50,7 +50,8 @@ and measured values.
 | Modes and panel | Exercise Auto, Sleep, Favorite and Preset where present. Smartmi omits Preset. Confirm that panel control reaches Matter and that a rejected command leaves the actual state visible. |
 | Measurements | Compare PM2.5 in µg/m³, temperature in 0.01 °C and humidity in 0.01% with source readings. Check the 180 s freshness boundary and the controller's rendering of unavailable data. PM1.0 and PM10 are absent with an H43 sensor, and appear after one restart with an H42 or H44. |
 | Filter and faults | Compare available filter condition and warnings with the MCU. Observe door and fault reporting with interlocks intact. Filter reset is absent from the Matter endpoint. |
-| External PM2.5 | With a supported binding on the same fabric, check fresh and unchanged samples, then loss, native Auto fallback and reconnection. Verify the mode after the MCU responds. |
+| [Operating Profiles](OPERATING_PROFILES.md) | Discover EP1 server 0xFFF2FC01 outside safe mode. Check View readback, Manage invocation and refusal with View alone. Verify that a saved assignment survives restart and compare SelectedProfile and ActiveProfile with the MCU, including manual mode and power off. |
+| [Cooperative Auto](COOPERATIVE_AUTO.md#validation-and-qualification) | Check the local climate and particulate attributes on endpoint 2. Bind a source, enable participation and check fresh and unchanged samples, loss and reconnection. In Auto, the MCU stays in Auto and uses local input when external observations expire. |
 | Schedules | Check timezone and DST changes, repeated or skipped local minutes, competing rules and manual hold after a physical or Matter command. |
 
 ### Power, energy and noise

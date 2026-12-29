@@ -11,9 +11,8 @@ extern "C" {
 /* WindBitmap: SleepWind, the only one supported. */
 #define FAN_WIND_SLEEP 1u
 
-/* WindSetting for the MCU's state: SleepWind if and only if it is on and in Sleep (mode 1), the
- * external Auto not running. */
-uint8_t fan_wind_setting(bool power_on, uint8_t mode, bool external_auto);
+/* WindSetting for the MCU's state: SleepWind if and only if it is on and in Sleep (mode 1). */
+uint8_t fan_wind_setting(bool power_on, uint8_t mode);
 
 typedef enum {
   FAN_WIND_REFUSE, /* a bit that is not SleepWind */

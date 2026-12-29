@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 #define PURIFIER_AVERAGE_SECONDS 60
-/* The highest valid PM2.5 in ug/m3: publication, classifiers, the bound sensor and EP2's
+/* The highest valid PM2.5 in ug/m3: publication, classifiers and EP2's
  * MaxMeasuredValue. 1000 in the image whose MCU runs this project's firmware (main/CMakeLists.txt).
  */
 #ifndef PURIFIER_PM_MAX
@@ -47,8 +47,6 @@ typedef struct {
   bool previous_valid;
 } purifier_energy_t;
 void purifier_energy_tick(purifier_energy_t *e, uint32_t now, bool valid, uint32_t mw);
-/* External-auto requested step, 1..15, with a 2 ug/m3 hysteresis band. */
-uint8_t purifier_external_step(float pm25, uint8_t previous_step);
 /* Rule layout: enable bit31, weekdays Mon..Sun bits24..30, minute bits0..10,
    mode0..4 bits11..13, power bit14. Other bits must be zero. */
 bool purifier_schedule_valid(uint32_t rule);

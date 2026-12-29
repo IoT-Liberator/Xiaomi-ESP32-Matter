@@ -5,8 +5,8 @@ endif()
 set(ESP_MATTER_PATH "$ENV{ESP_MATTER_PATH}")
 set(MATTER_SDK_PATH "${ESP_MATTER_PATH}/connectedhomeip/connectedhomeip")
 set(CHIP_ROOT "${MATTER_SDK_PATH}")
-set(PROJECT_VER "0.9.3" CACHE STRING "Firmware version string")
-set(PROJECT_VER_NUMBER 9003 CACHE STRING "Monotonically increasing Matter OTA version")
+set(PROJECT_VER "0.9.4" CACHE STRING "Firmware version string")
+set(PROJECT_VER_NUMBER 9004 CACHE STRING "Monotonically increasing Matter OTA version")
 # The firmware derives X*1000000+Y*1000+Z from the version string and refuses to install an update
 # while it disagrees with the Matter number (main/ota_identity.c): an image built with the two out
 # of step can never update itself.

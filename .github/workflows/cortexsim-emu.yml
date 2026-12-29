@@ -14,6 +14,7 @@ on:
       - 'mcu-revision.txt'
       - 'cortexsim-revision.txt'
       - 'sim/cortexsim/**'
+      - 'sim/cooperative/**'
       - 'sim/e2e/**'
       - 'sim/purifiers/**'
       - 'partitions-*.csv'
@@ -76,14 +77,25 @@ jobs:
       - name: Read the pinned revisions
         id: pins
         run: |
-          echo "mcu=$(cat mcu-revision.txt)" >> "$GITHUB_OUTPUT"
-          echo "cortexsim=$(cat cortexsim-revision.txt)" >> "$GITHUB_OUTPUT"
+          {
+            echo "air=$(cat sim/cooperative/mcu-revision.txt)"
+            echo "mcu=$(cat mcu-revision.txt)"
+            echo "cortexsim=$(cat cortexsim-revision.txt)"
+          } >> "$GITHUB_OUTPUT"
       - name: Check out the MCU workspace and the stand-ins
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ vars.MCU_REPOSITORY || 'IoT-Liberator/Xiaomi-STM32-Embassy' }}
           ref: ${{ steps.pins.outputs.mcu }}
           path: .mcu
+          persist-credentials: false
+      - name: Check out the Cooperative Auto controller
+        if: matrix.units == 'products'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.MCU_REPOSITORY || 'IoT-Liberator/Xiaomi-STM32-Embassy' }}
+          ref: ${{ steps.pins.outputs.air }}
+          path: .air-mcu
           persist-credentials: false
       # The launchers check the commit again (sim/cortexsim/common.sh) before they build it.
       - name: Check out CortexSim
@@ -251,6 +263,12 @@ jobs:
             SCENARIO=restart ./sim/cortexsim/run-curve.sh "$profile" "$out"
             SCENARIO=particles ./sim/cortexsim/run-curve.sh "$profile" "$out"
             [[ $profile == mb3 ]] || SCENARIO=filter ./sim/cortexsim/run-curve.sh "$profile" "$out"
+          done
+          # Prepare all five Cooperative Auto images. Keep the release MCU_ROOT
+          # for the 3H stand-ins and Python flash packer in the paired tests.
+          MCU_ROOT="$PWD/.air-mcu" CC=clang sim/cooperative/run.sh
+          for profile in mb3 meb1 mb5 vb4 za1; do
+            SCENARIO=cooperative ./sim/cortexsim/run-curve.sh "$profile" "$out"
           done
           E2E_KEYS="$RUNNER_TEMP/keys" SCENARIO=release ./sim/cortexsim/run-curve.sh mb3 "$out"
           python3 -B -m sim.purifiers.unknown --build "$out" --settings zhimi.unknown.x1 --profile vb4

@@ -1,12 +1,5 @@
-"""The composition of endpoints 6 to 12 (main/matter_autocurve_composition.h) against the data
-model of the pinned CHIP (data_model/1.6): the device types and their revisions, the server
-clusters each device type requires, and in each cluster the attributes and accepted commands
-that are mandatory for its FeatureMap, with those the device type adds.
-
-The layout of the table is checked from the committed file alone. With the pinned SDK at hand
-(THREEH_CHIP_SDK, or ESP_MATTER_PATH as the firmware build has it) the table must also be exactly
-what the data model derives; CI runs that after installing the SDK.
-"""
+"""Check the Operating Profiles and experimental selector layouts of 9004."""
+import json
 import os
 from pathlib import Path
 import re
@@ -14,7 +7,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ROOT / 'main' / 'matter_autocurve_composition.h'
+TABLE = ROOT / 'tests/fixtures/legacy_autocurve_9004.h'
 MATTER = '1.6'
 END = 0xFFFFFFFF
 
@@ -91,13 +84,23 @@ def mandatory(element, features, defined=()):
 
 
 class LayoutTest(unittest.TestCase):
+    def test_operating_profiles_fixture(self):
+        # sim/purifiers/check_descriptors.py compares live descriptors with this fixture.
+        fixtures = ROOT / 'tests/fixtures'
+        current = json.loads((fixtures / 'purifier_endpoints_9004.json').read_text())
+        self.assertEqual(current['endpoints']['1']['role'], 'control')
+        self.assertEqual(current['operating_profiles']['cluster'], 0xfff2fc01)
+        self.assertEqual(current['operating_profiles']['accepted_commands'], list(range(5)))
+
     def test_the_table_has_both_kinds_and_ends_every_list(self):
         kinds = table(TABLE.read_text())
-        self.assertEqual(kinds['Selector'][:2], (0x0027, 1))
-        self.assertEqual(kinds['Switch'][:2], (0x010A, 4))
-        # Descriptor with TagList on both: the tags tell the endpoints apart.
-        for kind in kinds.values():
-            self.assertEqual(kind[2][0x001D][0], 0x1)
+        fixture = json.loads((ROOT / 'tests/fixtures/purifier_endpoints_9004_selectors.json').read_text())
+        for name, (device, revision, clusters) in kinds.items():
+            shape = fixture['shapes'][name.lower()]
+            self.assertEqual([[device, revision]], shape['types'], name)
+            self.assertCountEqual(clusters, shape['servers'], name)
+            # Descriptor with TagList on both: the tags tell the endpoints apart.
+            self.assertEqual(clusters[0x001D][0], 0x1)
 
     def test_the_lists_fit_their_arrays(self):
         text = TABLE.read_text()

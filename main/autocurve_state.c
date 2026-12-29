@@ -2,7 +2,6 @@
 #include "boot_health_core.h"
 #include <string.h>
 
-#define RAW_BYTES 65u
 #define DAY_MIN 1440
 #define WEEK_S (7 * 86400)
 
@@ -13,6 +12,16 @@ const uint16_t autocurve_gamma_table[AUTOCURVE_GAMMA_STEPS] = {60,  70,  80,  90
  * Balanced. The values marked provisional in the specification are tuned on the bench. */
 static const autocurve_params_t day_params[3] = {{100, 0, 5}, {160, 0, 5}, {60, 0, 5}};
 static const autocurve_params_t night_params[3] = {{100, 0, 0}, {200, 15, 2}, {150, 0, 3}};
+
+autocurve_set_t autocurve_desired_set(bool f_away, bool f_night) {
+  return f_night && !f_away ? AUTOCURVE_SET_SLEEP : AUTOCURVE_SET_AUTO;
+}
+
+uint8_t autocurve_scenario(autocurve_set_t set, bool away) {
+  if (set == AUTOCURVE_SET_SLEEP)
+    return AUTOCURVE_SCENARIO_SLEEP;
+  return away ? AUTOCURVE_SCENARIO_AWAY : AUTOCURVE_SCENARIO_HOME;
+}
 
 void autocurve_defaults(autocurve_state_t *state) {
   memset(state, 0, sizeof(*state));
@@ -71,12 +80,45 @@ bool autocurve_revise(autocurve_state_t *state, bool assign) {
   return changed;
 }
 
+/* The persistent layout places Night below Away. TLV and the scheduler use named fields. */
+enum {
+  RULE_NIGHT_SHIFT = 15,
+  RULE_AWAY_SHIFT = 17,
+  RULE_DAYS_SHIFT = 24,
+  RULE_ENABLED_SHIFT = 31,
+  RULE_UNUSED_BITS = 0x00f87800u
+};
+
+static bool rule_fields_valid(const autocurve_rule_t *r) {
+  return r->days && r->days <= 127 && r->minute < DAY_MIN && r->away <= 2 && r->night <= 2 &&
+         (r->away || r->night);
+}
+
+bool autocurve_rule_pack(const autocurve_rule_t *r, uint32_t *packed) {
+  if (!rule_fields_valid(r))
+    return false;
+  *packed = ((uint32_t)r->enabled << RULE_ENABLED_SHIFT) | ((uint32_t)r->days << RULE_DAYS_SHIFT) |
+            ((uint32_t)r->away << RULE_AWAY_SHIFT) | ((uint32_t)r->night << RULE_NIGHT_SHIFT) |
+            r->minute;
+  return true;
+}
+
+autocurve_rule_t autocurve_rule_unpack(uint32_t packed) {
+  return (autocurve_rule_t){.enabled = packed >> RULE_ENABLED_SHIFT,
+                            .days = (packed >> RULE_DAYS_SHIFT) & 127,
+                            .minute = packed & 0x7ffu,
+                            .away = (packed >> RULE_AWAY_SHIFT) & 3,
+                            .night = (packed >> RULE_NIGHT_SHIFT) & 3};
+}
+
+static bool decode_rule(uint32_t packed, autocurve_rule_t *fields) {
+  *fields = autocurve_rule_unpack(packed);
+  return !(packed & RULE_UNUSED_BITS) && rule_fields_valid(fields);
+}
+
 bool autocurve_rule_valid(uint32_t rule) {
-  if (rule == 0)
-    return true;
-  uint8_t night = (rule >> 15) & 3, away = (rule >> 17) & 3;
-  return !(rule & 0x00007800u) && !(rule & 0x00f80000u) && night != 3 && away != 3 &&
-         (night || away) && (rule & 0x7ffu) < DAY_MIN && (rule & 0x7f000000u);
+  autocurve_rule_t fields;
+  return rule == 0 || decode_rule(rule, &fields);
 }
 
 static bool snapshot_valid(const autocurve_snapshot_t *snap, autocurve_set_t set) {
@@ -120,7 +162,9 @@ static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static uint32_t get32(const uint8_t *p) { return get16(p) | (uint32_t)get16(p + 2) << 16; }
 static uint64_t get64(const uint8_t *p) { return get32(p) | (uint64_t)get32(p + 4) << 32; }
 
-static void pack(const autocurve_record_t *record, uint8_t raw[RAW_BYTES]) {
+bool autocurve_encode(const autocurve_record_t *record, uint8_t *raw, size_t capacity) {
+  if (capacity < AUTOCURVE_RECORD_BYTES || !autocurve_state_valid(&record->state))
+    return false;
   const autocurve_state_t *s = &record->state;
   uint8_t *p = raw;
   *p++ = AUTOCURVE_VERSION;
@@ -146,12 +190,13 @@ static void pack(const autocurve_record_t *record, uint8_t raw[RAW_BYTES]) {
     *p++ = snap->profile;
     *p++ = (uint8_t)(snap->f_away | snap->f_night << 1);
   }
-  put32(p, boot_health_crc32(raw, RAW_BYTES - 4));
+  put32(p, boot_health_crc32(raw, AUTOCURVE_RECORD_BYTES - 4));
+  return true;
 }
 
-static bool unpack(const uint8_t raw[RAW_BYTES], autocurve_record_t *record) {
-  if (raw[0] != AUTOCURVE_VERSION ||
-      get32(raw + RAW_BYTES - 4) != boot_health_crc32(raw, RAW_BYTES - 4))
+bool autocurve_decode(const uint8_t *raw, size_t size, autocurve_record_t *record) {
+  if (!raw || size != AUTOCURVE_RECORD_BYTES || raw[0] != AUTOCURVE_VERSION ||
+      get32(raw + AUTOCURVE_RECORD_BYTES - 4) != boot_health_crc32(raw, AUTOCURVE_RECORD_BYTES - 4))
     return false;
   autocurve_record_t out;
   memset(&out, 0, sizeof(out));
@@ -195,57 +240,6 @@ static bool unpack(const uint8_t raw[RAW_BYTES], autocurve_record_t *record) {
   return true;
 }
 
-static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-bool autocurve_encode(const autocurve_record_t *record, char *text, size_t size) {
-  if (!autocurve_state_valid(&record->state) || size < (RAW_BYTES + 2) / 3 * 4 + 1)
-    return false;
-  uint8_t raw[RAW_BYTES];
-  pack(record, raw);
-  char *out = text;
-  for (size_t i = 0; i < RAW_BYTES; i += 3) {
-    uint32_t v = (uint32_t)raw[i] << 16;
-    if (i + 1 < RAW_BYTES)
-      v |= (uint32_t)raw[i + 1] << 8;
-    if (i + 2 < RAW_BYTES)
-      v |= raw[i + 2];
-    *out++ = alphabet[v >> 18 & 63];
-    *out++ = alphabet[v >> 12 & 63];
-    *out++ = i + 1 < RAW_BYTES ? alphabet[v >> 6 & 63] : '=';
-    *out++ = i + 2 < RAW_BYTES ? alphabet[v & 63] : '=';
-  }
-  *out = 0;
-  return true;
-}
-
-static int sextet(char c) {
-  const char *at = c ? strchr(alphabet, c) : NULL;
-  return at ? (int)(at - alphabet) : -1;
-}
-
-bool autocurve_decode(const char *text, autocurve_record_t *record) {
-  const size_t chars = (RAW_BYTES + 2) / 3 * 4;
-  if (!text || strlen(text) != chars)
-    return false;
-  uint8_t raw[RAW_BYTES + 2];
-  for (size_t i = 0; i < chars; i += 4) {
-    size_t bytes = RAW_BYTES - i / 4 * 3 < 3 ? RAW_BYTES - i / 4 * 3 : 3;
-    uint32_t v = 0;
-    for (size_t j = 0; j < 4; ++j) {
-      int s = j > bytes ? (text[i + j] == '=' ? 0 : -1) : sextet(text[i + j]);
-      if (s < 0)
-        return false;
-      v = v << 6 | (uint32_t)s;
-    }
-    /* Bits past the last byte must be zero, so a record has a single text. */
-    if (bytes < 3 && (v & ((1u << (8 * (3 - bytes))) - 1)))
-      return false;
-    for (size_t j = 0; j < 3; ++j)
-      raw[i / 4 * 3 + j] = (uint8_t)(v >> (16 - 8 * j));
-  }
-  return unpack(raw, record);
-}
-
 bool autocurve_newer(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
 
 int autocurve_pick(bool a_valid, const autocurve_record_t *a, bool b_valid,
@@ -271,30 +265,38 @@ uint64_t autocurve_mark_from_chip(bool known, uint64_t chip_s) {
   return autocurve_mark(known, chip_s + AUTOCURVE_CHIP_EPOCH_S);
 }
 
+static bool active_rule(uint32_t packed, autocurve_rule_t *r) {
+  return decode_rule(packed, r) && r->enabled;
+}
+
 bool autocurve_rule_enabled(uint32_t rule) {
-  return rule != 0 && (rule >> 31) && autocurve_rule_valid(rule);
+  autocurve_rule_t fields;
+  return active_rule(rule, &fields);
+}
+
+static uint8_t rule_action(const autocurve_rule_t *r, autocurve_context_t which) {
+  return which == AUTOCURVE_NIGHT ? r->night : r->away;
 }
 
 uint8_t autocurve_rule_action(uint32_t rule, autocurve_context_t which) {
-  if (!autocurve_rule_enabled(rule))
-    return 0;
-  return (rule >> (which == AUTOCURVE_NIGHT ? 15 : 17)) & 3;
+  autocurve_rule_t fields;
+  return active_rule(rule, &fields) ? rule_action(&fields, which) : 0;
 }
 
-static bool rule_due(uint32_t rule, uint8_t weekday, uint16_t minute) {
-  return autocurve_rule_enabled(rule) && weekday < 7 && (rule & (1u << (24 + weekday))) &&
-         (rule & 0x7ffu) == minute;
+static bool scheduled(uint32_t packed, uint8_t weekday, autocurve_rule_t *r) {
+  return active_rule(packed, r) && weekday < 7 && (r->days & (1u << weekday));
 }
 
 void autocurve_rules_at(const uint32_t *slots, uint8_t weekday, uint16_t minute,
                         uint8_t action[2]) {
   action[0] = action[1] = 0;
   for (unsigned i = 0; i < AUTOCURVE_SLOTS; ++i) {
-    if (!rule_due(slots[i], weekday, minute))
+    autocurve_rule_t rule;
+    if (!scheduled(slots[i], weekday, &rule) || rule.minute != minute)
       continue;
     for (unsigned w = 0; w < 2; ++w)
       if (!action[w])
-        action[w] = autocurve_rule_action(slots[i], (autocurve_context_t)w);
+        action[w] = rule_action(&rule, (autocurve_context_t)w);
   }
 }
 
@@ -312,16 +314,16 @@ unsigned autocurve_recover(autocurve_state_t *state, int64_t now_utc,
   for (int64_t day = first; day <= last; ++day) {
     uint8_t weekday = (uint8_t)((day % 7 + 7 + 3) % 7); /* 1970-01-01 was a Thursday */
     for (unsigned i = 0; i < AUTOCURVE_SLOTS; ++i) {
-      uint32_t rule = state->ctx[i];
-      if (!autocurve_rule_enabled(rule) || !(rule & (1u << (24 + weekday))))
+      autocurve_rule_t rule;
+      if (!scheduled(state->ctx[i], weekday, &rule))
         continue;
       int64_t utc;
-      if (!to_utc(ctx, day * DAY_MIN + (rule & 0x7ffu), &utc))
+      if (!to_utc(ctx, day * DAY_MIN + rule.minute, &utc))
         continue; /* a skipped minute has no occurrence */
       if (utc > now_utc || utc <= now_utc - WEEK_S)
         continue;
       for (unsigned w = 0; w < 2; ++w) {
-        uint8_t action = autocurve_rule_action(rule, (autocurve_context_t)w);
+        uint8_t action = rule_action(&rule, (autocurve_context_t)w);
         /* Later wins; in the same minute the lowest slot, met first, stays. */
         if (action && utc > best[w]) {
           best[w] = utc;

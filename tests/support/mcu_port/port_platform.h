@@ -1,5 +1,5 @@
 #pragma once
-/* The ESP-IDF and FreeRTOS calls of main/mcu_port.c, for tests/mcu_port_test.c. */
+/* ESP-IDF and FreeRTOS calls used by the UART owner and the MCU update job. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -7,6 +7,7 @@
 typedef int esp_err_t;
 #define ESP_OK 0
 #define ESP_LOGE(tag, ...) ((void)(tag))
+#define ESP_LOGI(tag, ...) ((void)(tag))
 int64_t esp_timer_get_time(void);
 #define MALLOC_CAP_DEFAULT 0
 void *heap_caps_aligned_calloc(size_t align, size_t n, size_t size, uint32_t caps);
@@ -31,6 +32,9 @@ BaseType_t xQueueReset(QueueHandle_t queue);
 UBaseType_t uxQueueMessagesWaiting(QueueHandle_t queue);
 BaseType_t xTaskCreate(void (*entry)(void *), const char *name, uint32_t stack, void *arg,
                        UBaseType_t priority, TaskHandle_t *out);
+
+void vTaskDelay(TickType_t ticks);
+void vTaskDelete(TaskHandle_t task);
 
 typedef enum {
   UART_DATA,

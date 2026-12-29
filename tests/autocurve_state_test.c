@@ -1,4 +1,5 @@
 #include "autocurve_state.h"
+#include "boot_health_core.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -136,42 +137,37 @@ static void test_record(void) {
   r.state.ctx[1] = 0xFF0101A4u;
   r.state.ctx[3] = 0x7F008528u;
   autocurve_revise(&r.state, true);
-  char text[AUTOCURVE_TEXT_MAX];
-  assert(autocurve_encode(&r, text, sizeof(text)));
-  assert(strlen(text) + 1 <= AUTOCURVE_TEXT_MAX);
+  uint8_t raw[AUTOCURVE_RECORD_BYTES];
+  assert(autocurve_encode(&r, raw, sizeof(raw)));
+  assert(sizeof(raw) == 65 && raw[0] == 1 && raw[1] == 7 && raw[2] == 0);
   autocurve_record_t back;
-  assert(autocurve_decode(text, &back));
+  assert(autocurve_decode(raw, sizeof(raw), &back));
   assert(back.gen == 7 && same_state(&back.state, &r.state));
-  /* Too small a buffer, or an invalid state: nothing is encoded. */
-  char small[8];
-  assert(!autocurve_encode(&r, small, sizeof(small)));
+  assert(!autocurve_encode(&r, raw, sizeof(raw) - 1));
   autocurve_record_t bad = r;
   bad.state.home = 9;
-  assert(!autocurve_encode(&bad, text, sizeof(text)));
-  assert(autocurve_encode(&r, text, sizeof(text)));
-  /* Any changed character, the alphabet, the length and the padding are checked. */
-  for (size_t i = 0; text[i]; ++i) {
-    char copy[AUTOCURVE_TEXT_MAX];
-    strcpy(copy, text);
-    copy[i] = copy[i] == 'A' ? 'B' : 'A';
-    assert(!autocurve_decode(copy, &back));
+  assert(!autocurve_encode(&bad, raw, sizeof(raw)));
+  assert(!autocurve_decode(raw, sizeof(raw) - 1, &back));
+  assert(!autocurve_decode(raw, sizeof(raw) + 1, &back));
+  assert(!autocurve_decode(NULL, 0, &back));
+
+  /* A single flipped bit anywhere in the record disqualifies it. */
+  for (size_t i = 0; i < sizeof(raw); ++i) {
+    raw[i] ^= 1;
+    assert(!autocurve_decode(raw, sizeof(raw), &back));
+    raw[i] ^= 1;
   }
-  char copy[AUTOCURVE_TEXT_MAX];
-  strcpy(copy, text);
-  copy[3] = '*';
-  assert(!autocurve_decode(copy, &back));
-  strcpy(copy, text);
-  copy[strlen(copy) - 1] = 0;
-  assert(!autocurve_decode(copy, &back));
-  assert(!autocurve_decode("", &back));
-  assert(!autocurve_decode(NULL, &back));
-  /* Another version is not read. */
-  autocurve_record_t empty = {.gen = 1};
-  autocurve_defaults(&empty.state);
-  assert(autocurve_encode(&empty, text, sizeof(text)));
-  assert(text[0] == 'A' && text[1] == 'Q'); /* version 1 */
-  text[1] = 'g';                            /* version 2 */
-  assert(!autocurve_decode(text, &back));
+  /* A valid CRC cannot legitimize a different version or invalid fields. */
+  const uint8_t offsets[] = {0, 5, 10, 52};
+  for (size_t i = 0; i < sizeof(offsets); ++i) {
+    assert(autocurve_encode(&r, raw, sizeof(raw)));
+    raw[offsets[i]] = 0xFF;
+    uint32_t crc = boot_health_crc32(raw, sizeof(raw) - 4);
+    for (unsigned j = 0; j < 4; ++j)
+      raw[sizeof(raw) - 4 + j] = (uint8_t)(crc >> (8 * j));
+    assert(!autocurve_decode(raw, sizeof(raw), &back));
+    assert(back.gen == 7 && same_state(&back.state, &r.state));
+  }
 }
 
 static void test_pick(void) {
@@ -208,9 +204,9 @@ static void test_marks(void) {
     autocurve_defaults(&r.state);
     r.state.t_night = autocurve_mark(true, big[i]);
     assert(r.state.t_night == big[i]);
-    char text[AUTOCURVE_TEXT_MAX];
+    uint8_t raw[AUTOCURVE_RECORD_BYTES];
     autocurve_record_t back;
-    assert(autocurve_encode(&r, text, sizeof(text)) && autocurve_decode(text, &back));
+    assert(autocurve_encode(&r, raw, sizeof(raw)) && autocurve_decode(raw, sizeof(raw), &back));
     assert(back.state.t_night == big[i]);
   }
 }
@@ -228,6 +224,18 @@ static void test_rules(void) {
   /* Disabled: kept and read back, never due. */
   assert(autocurve_rule_valid(0x7F008528u) && !autocurve_rule_enabled(0x7F008528u));
   assert(autocurve_rule_action(0x7F008528u, AUTOCURVE_NIGHT) == 0);
+  /* Reading a disabled entry must preserve each action, unlike executing it. */
+  autocurve_rule_t disabled = autocurve_rule_unpack(0x7F048528u);
+  assert(!disabled.enabled && disabled.days == 127 && disabled.minute == 1320);
+  assert(disabled.away == 2 && disabled.night == 1);
+  uint32_t packed;
+  assert(autocurve_rule_pack(&disabled, &packed) && packed == 0x7F048528u);
+  assert(!autocurve_rule_action(packed, AUTOCURVE_AWAY));
+  assert(!autocurve_rule_action(packed, AUTOCURVE_NIGHT));
+  disabled.enabled = true;
+  assert(autocurve_rule_pack(&disabled, &packed) && packed == 0xFF048528u);
+  assert(autocurve_rule_action(packed, AUTOCURVE_AWAY) == 2);
+  assert(autocurve_rule_action(packed, AUTOCURVE_NIGHT) == 1);
   /* A field of 3, the reserved bits, no switch. */
   assert(!autocurve_rule_valid(0xFF018528u));
   assert(!autocurve_rule_valid(daily(22, 0, 0, 3)));

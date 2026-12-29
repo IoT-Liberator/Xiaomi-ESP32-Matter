@@ -142,16 +142,8 @@ ACL_SUBJECTS, ACL_TARGETS = 4, 3   # ..._MAX_SUBJECTS_PER_ENTRY, ..._MAX_TARGETS
 # fabric, not for connectedhomeip's CHIP_CONFIG_MAX_GROUPS_PER_FABRIC (4); the provider allows as many
 # key-map entries as groups.
 GROUPS_PER_FABRIC = (6 - 1) * 4
-# The image built with the MIIO extensions (docs/AUTO_CURVE.md, "Matter endpoints"): 13 endpoints with the same
-# 4 groups per fabric each (CHIP requires at least 4 per group endpoint), so (13 - 1) * 4, more than
-# above, though Groups is only on EP1, EP8 and EP9. A group
-# can name three endpoints. Scenes Management is on EP8 and EP9 only: per endpoint at most
-# CHIP_CONFIG_MAX_SCENES_TABLE_SIZE (16) scenes, (16 - 1) / 2 of them per fabric.
+# EP1 alone supports Groups. Preserve the 9004 per-fabric capacity without the two scene servers.
 EXT_GROUPS_PER_FABRIC = (13 - 1) * 4
-EXT_GROUP_ENDPOINTS = 3
-SCENE_ENDPOINTS = 2
-SCENES_PER_ENDPOINT = 16
-SCENES_PER_FABRIC = (SCENES_PER_ENDPOINT - 1) // 2
 GROUP_KEYS_PER_FABRIC = 3          # CONFIG_MAX_GROUP_KEYS_PER_FABRIC
 BINDINGS_PER_FABRIC = 4            # CHIP_CONFIG_MAX_BINDING_ENTRIES_PER_FABRIC
 
@@ -171,8 +163,6 @@ SESSION_STATE_MAX = struct_bytes(16, 32, 12)           # SimpleSessionResumption
 PATH_MAX = struct_bytes(1, 2, 4, 4)                    # one path of a stored subscription
 BINDING_ENTRY_MAX = struct_bytes(1, 2, 4, 2, 8, 1)     # binding::Table::kEntryStorageSize
 BINDING_LIST_MAX = struct_bytes(4, 1)                  # kListInfoStorageSize
-SCENE_ENTRY_MAX = 256                                  # CHIP_CONFIG_SCENES_MAX_SERIALIZED_SCENE_SIZE_BYTES
-FABRIC_SCENES_MAX = 128                                # Serializer::kFabricMaxBytes() of the scene table
 OTA_PROVIDER_MAX = 19                                  # kProviderMaxSerializedSize
 COMMIT_MARKER_MAX = struct_bytes(1, 1, 8, 8)           # CommitMarkerContextTLVMaxSize()
 LAST_KNOWN_GOOD_TIME_MAX = struct_bytes(4, 4)          # LastKnownGoodTimeTLVMaxSize()
@@ -211,7 +201,7 @@ def _r(name, kind, size, count, size_class, count_class, note):
 def matter_records(fabrics, worst, ext=False):
     """What connectedhomeip and esp-matter keep in the Matter partition for `fabrics` fabrics.
 
-    ext=True: the image built with the MIIO extensions, with its groups and scenes (above).
+    ext=True: the extension build has 48 group slots and one group endpoint.
 
     worst=True: every record at the largest size its code can store and every table full.
     worst=False: one typical commissioned fabric each: three certificates of the size the large
@@ -235,9 +225,7 @@ def matter_records(fabrics, worst, ext=False):
             _r('f/<i>/g/<g> groups', 'blob', GROUP_INFO_MAX, groups * n, COMPUTED, SOURCE,
                f'GroupData with a 16-character name, {groups} per fabric'),
             _r('f/<i>/g/<g>/e/<e> group endpoints', 'blob', GROUP_ENDPOINT_MAX,
-               groups * (EXT_GROUP_ENDPOINTS if ext else 1) * n, COMPUTED, SOURCE,
-               'EndpointData; the Groups cluster is on EP1, EP8 and EP9' if ext
-               else 'EndpointData; the Groups cluster is on one endpoint'),
+               groups * n, COMPUTED, SOURCE, 'EndpointData for EP1'),
             _r('f/<i>/s/<node> session state', 'blob', SESSION_STATE_MAX, SESSIONS_PER_FABRIC * n, SOURCE, SOURCE,
                'MaxStateSize(), cache of 3 per fabric'),
             _r('g/s/<id> session link', 'blob', SCOPED_NODE_MAX, SESSIONS_PER_FABRIC * n, SOURCE, SOURCE,
@@ -249,15 +237,6 @@ def matter_records(fabrics, worst, ext=False):
             _r('g/bt/<k> bindings', 'blob', BINDING_ENTRY_MAX, BINDINGS_PER_FABRIC * n, SOURCE, SOURCE,
                'kEntryStorageSize, 4 per fabric'),
         ]
-        if ext:
-            per_fabric += [
-                _r('f/<i>/e/<e>/sc fabric scene data', 'blob', FABRIC_SCENES_MAX, SCENE_ENDPOINTS * n, SOURCE, SOURCE,
-                   'kFabricMaxBytes(), EP8 and EP9'),
-                _r('f/<i>/e/<e>/sc/<k> scenes', 'blob', SCENE_ENTRY_MAX,
-                   SCENE_ENDPOINTS * min(SCENES_PER_ENDPOINT, SCENES_PER_FABRIC * n), SOURCE, SOURCE,
-                   'kEntryMaxBytes(); 16 per endpoint, 7 of them per fabric'),
-                _r('g/scc/e/<e> scene counts', 'blob', 8, SCENE_ENDPOINTS, ASSUMED, SOURCE, 'one per endpoint'),
-            ]
     else:
         per_fabric = [
             _r('f/<i>/n,i,r certificates', 'blob', 260, 3 * n, ASSUMED, ASSUMED,
@@ -313,7 +292,7 @@ def matter_records(fabrics, worst, ext=False):
 
 BOOT_HEALTH_BYTES = 28                                 # boot_health_record_t (main/boot_health_core.h)
 FACTORY_SEAL_BYTES = 164                               # the seal of main/factory_record.c
-AUTOCURVE_TEXT_BYTES = 88                              # base64 of 65 bytes (main/autocurve_state.c)
+AUTOCURVE_RECORD_BYTES = 65                            # main/autocurve_state.h
 
 
 def system_records():
@@ -337,7 +316,7 @@ def system_records():
         _r('boot_health: stock', 'blob', 8, 1, SOURCE, SOURCE, 'identifier of the stock image, recorded once'),
         # images with the MIIO extensions only (docs/AUTO_CURVE.md); counted for every image, the larger case.
         _r('namespace', 'int', 0, 1, SOURCE, SOURCE, 'autocurve'),
-        _r('autocurve: state_a, state_b', 'str', AUTOCURVE_TEXT_BYTES, 2, SOURCE, SOURCE,
+        _r('autocurve: bin_a, bin_b', 'blob', AUTOCURVE_RECORD_BYTES, 2, SOURCE, SOURCE,
            'the curve profiles, contexts and context rules, two records written in turn'),
         _r('autocurve: su_skip', 'str', 32, 1, SOURCE, SOURCE,
            'the version an OTA boots, at most 31 characters; erased at that boot'),
@@ -622,7 +601,7 @@ def main():
     parser.add_argument('--records', choices=('typical', 'worst', 'system', 'device'),
                         help='list one record set (8 fabrics; the factory record a unit draws itself)')
     parser.add_argument('--ext', action='store_true',
-                        help='the Matter records of the image built with the MIIO extensions (groups on three endpoints, scenes)')
+                        help='the Matter records of the image built with the MIIO extensions (groups on EP1)')
     parser.add_argument('--host-check', metavar='BINARY',
                         help='compare the model with the NVS implementation built by tools/nvs-host-check.sh')
     args = parser.parse_args()

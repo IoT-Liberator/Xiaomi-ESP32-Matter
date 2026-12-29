@@ -52,8 +52,7 @@ void autocurve_switch_tick(autocurve_switch_t *sw, const autocurve_switch_view_t
   /* Each of these ends the change with nothing sent. */
   if (view->host != AUTOCURVE_S3 || !view->have_report ||
       want == autocurve_desired_set(sw->before_away, sw->before_night) || !mcu->power ||
-      (mcu->mode != AUTOCURVE_MODE_AUTO && mcu->mode != AUTOCURVE_MODE_SLEEP) ||
-      view->external_auto) {
+      (mcu->mode != AUTOCURVE_MODE_AUTO && mcu->mode != AUTOCURVE_MODE_SLEEP)) {
     sw->pending = false;
     return;
   }

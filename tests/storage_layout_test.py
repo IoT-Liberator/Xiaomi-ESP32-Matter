@@ -348,7 +348,7 @@ class StorageLayoutTest(unittest.TestCase):
         for option in storage_layout.GATE_KCONFIG_OFF:
             self.assertEqual(len(storage_layout.gate_config_problems(good + f'{option}=y\n')), 1, option)
             self.assertEqual(storage_layout.gate_config_problems(good + f'# {option} is not set\n'), [])
-        # The image built with the MIIO extensions: its own endpoint limit, the rest the same.
+        # The purifier still needs the SDK group table capacity of 9004.
         ext = ''.join(f'{option}={value}\n' for option, value in storage_layout.GATE_KCONFIG_EXT.items())
         self.assertEqual(storage_layout.gate_config_problems(ext + 'CONFIG_MCU_MIIO_EXT=y\n'), [])
         self.assertEqual(len(storage_layout.gate_config_problems(ext)), 1)

@@ -1,6 +1,6 @@
 #pragma once
 /* The Auto curve state in NVS (docs/AUTO_CURVE.md): namespace `autocurve` in the `nvs` partition,
- * two records `state_a` and `state_b`. A write goes to the older record with the next generation,
+ * two records `bin_a` and `bin_b`. A write goes to the older record with the next generation,
  * so a power cut leaves the old state or the new one, whole. */
 #include "autocurve_state.h"
 
@@ -39,7 +39,7 @@ autocurve_store_result_t autocurve_store_commit(autocurve_store_t *store,
 autocurve_store_result_t autocurve_store_reset(autocurve_store_t *store);
 
 /* The one-time key `su_skip`: the version of the image an OTA is about to boot, so that its
- * first boot does not apply the StartUpOnOff policies. Written before the boot partition changes;
+ * first boot does not apply the StartUpContext policies. Written before the boot partition changes;
  * refused when the store is degraded. A failure leaves the OTA going and the store as it was. */
 #define AUTOCURVE_SKIP_MAX 32u
 bool autocurve_store_skip_write(const autocurve_store_t *store, const char *version);
