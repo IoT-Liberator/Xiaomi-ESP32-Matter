@@ -41,6 +41,11 @@ An archive has no Git identity, so the build component of 91:5 is zero.
    observations of 34. Each peer's input is drawn from the other's local
    ESP32 snapshot, cross-checked against its physical sensor property.
 
+These tests exercise **Auto policy revision 1** at the pinned MCU commit.
+[Revision 2](../../docs/COOPERATIVE_AUTO.md#physical-readings) also accepts
+separate reports from the same ID while both readings are valid. The
+following assertions describe the older controller only.
+
 The test producer alone vouches for the paired sample of 20 and 80. It calls
 `air_pair` with that explicit guarantee. Neither the compatibility word nor
 91:15 proves sample identity or physical PM10. Another test delivers two

@@ -25,15 +25,14 @@ protocols do not implement this extension.
 
 ## Controller contract
 
-The [normative v1 contract](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/47e4d0fe0350a8f796d50796faf13a46ae58bc3f/docs/EXTERNAL_AIR.md)
-and [17 exact vectors](../tests/EXTERNAL_AIR_V1.tsv) use controller commit
-`47e4d0fe0350a8f796d50796faf13a46ae58bc3f`. The update from
-`1611b9bc2653856aa41af29823cff6829cdf0bdb` adds selection rules,
-resource measurements and verification guidance. The wire layout and
-vectors are unchanged. [CI](../.github/workflows/cortexsim-e2e.yml)
-checks a dedicated [simulation pin](../sim/cooperative/mcu-revision.txt).
-The release MCU version, OTA installation policy and partition table are
-unchanged. A companion without bit 256 remains in local control.
+The [controller contract for Auto policy revision 2](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/f340234a06f30b2acc37f9dd8f4dfa41ebaeb35f/docs/EXTERNAL_AIR.md)
+preserves the [17 v1 exchange vectors](../tests/EXTERNAL_AIR_V1.tsv).
+The [simulation pin](../sim/cooperative/mcu-revision.txt) exercises the earlier
+policy. Both use the same 91:50 transport profile. A separate controller
+property, 91:60, reports policy revision 2. This radio does not query it
+and uses the installed controller's policy. A companion requiring revision 2
+must verify the revision before enabling participation. A controller
+without bit 256 remains in local control.
 
 1. The existing extension probe reads 91:1. Cooperative Auto requires
    version 1 and bit 256 of 91:2. Ignore unknown bits. Bit 128 enables
@@ -75,6 +74,10 @@ Only direct reads are useful for 91:54–56. The private page decoder
 checks the caller's expected session and transaction, sizes, state and
 UTF-8. The controller test harness exercises the 91:53 cursor. The
 shipping client has no UI polling loop and offers no page-read command.
+On the controller, 91:55 identifies the winning source for a selected
+pollutant. The 91:56 page identifies the controlling Auto demand by source
+ID, channel and requested RPM before the ramp. The two winners can differ.
+Neither page is exposed through Matter or LAN.
 
 ## Physical readings
 
@@ -90,14 +93,18 @@ the local measurement endpoint. Their mass interpretation is provisional.
 91:15 stays local. The ESP32 neither reconstructs layout 0's index nor
 publishes an index cluster.
 
-A standard Matter peer cannot establish a shared physical sample ID across
-two concentration clusters. Even one report with both values produces
-two independent 91:52 observations. A subsequent single-channel change
-breaks any existing pair. The [atomic producer requirements](BINDING_SOURCES.md#physical-sample-identity)
-are a prerequisite for using the paired encoder in production. Only the
-synthetic producer in the simulator can currently make this guarantee.
-The MCU computes 39 from the pair 20 and 80. The independent reading of
-34 wins PM2.5 and never substitutes for the paired 20.
+The radio sends separate 91:52 observations for PM2.5 and PM10 even
+when they arrive together. With [policy revision 2](BINDING_SOURCES.md#physical-sample-identity),
+the MCU computes a coarse index from the same source ID while both readings
+are valid. For example, PM2.5 of 20 and PM10 of 80 produce 39. A PM2.5
+reading of 34 from another ID can win the PM2.5 comparison without
+changing that index. PM1 and standalone PM10 cannot set fan speed.
+
+Revision 2 also admits external TVOC in ppb for Auto by default. Local
+native ppb (91:16) and an estimate available only in its absence (91:17)
+have different provenance. The radio publishes neither as a local Matter
+TVOC measurement. A gas demand on 91:56 may also reflect a local VOC
+index and does not report a concentration.
 
 ## Mobile command v1
 
@@ -244,9 +251,12 @@ The change does not migrate or erase any Matter fabrics or Xiaomi settings.
    panels. Remove that source first, then repeat with the peer removed
    first. No purifier may sustain the lost maximum through its neighbour.
    Turn one purifier off and confirm autonomous operation of the other.
-3. Confirm that asynchronous PM10 and PM2.5 never produce a remote
-   coarse index. Only the local H44 and qualified simulator pair can
-   establish that separate case. Compare demands before ramp limits.
+3. On policy revision 2, send separate PM2.5 and PM10 reports for one
+   source while both are fresh. Confirm the coarse contribution ends
+   when either expires, even if the other keeps reporting. Repeat with
+   different source IDs and confirm that they never combine. Compare
+   demand before ramp limits. The pinned revision 1 simulation requires
+   a joint observation instead.
 4. Remove one fabric, reuse the peer's old node ID only after unbinding,
    and verify that stale callbacks and queued display requests cannot
    target the replacement. Verify that a different fabric cannot request

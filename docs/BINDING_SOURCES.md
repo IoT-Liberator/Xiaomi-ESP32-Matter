@@ -171,12 +171,21 @@ Matter DataVersion is per cluster. A single ReportData message can contain
 values acquired at different times. Neither matching versions, adjacent
 callbacks nor a common endpoint proves physical simultaneity. Standard
 Matter values therefore produce separate observations even when PM2.5 and
-PM10 arrive in one report. A future paired producer needs an authenticated
-atomic record containing both qualified masses, explicit units, a shared
-sample identifier scoped by a producer restart generation, and per-channel
-freshness. The shorter lifetime must apply to the pair. Only a source with
-such evidence can use the dedicated paired UART submission. The purifier
-never forwards effective readings or another source's observations.
+PM10 arrive in one report. Keep each channel's sequence and expiry.
+
+[Auto policy revision 2](https://github.com/IoT-Liberator/Xiaomi-STM32-Embassy/blob/f340234a06f30b2acc37f9dd8f4dfa41ebaeb35f/docs/EXTERNAL_AIR.md)
+allows the MCU to derive a coarse index from separate 91:52 observations
+with the same source ID while both values remain valid. Updating either
+value recomputes the index without extending the other value's lifetime.
+A null, invalidation, withdrawal or expiry of either value immediately
+removes that contribution. Different source IDs never combine, including
+two endpoints on the same node. The radio never transmits a coarse index
+or forwards another source's effective readings.
+
+The earlier policy used by the [simulation fixture](../sim/cooperative/README.md)
+requires one joint observation. Its dedicated paired encoder assumes a
+producer that can establish a shared physical sample. Standard Matter
+reports continue to use independent observations under both policies.
 
 ## Reproduction
 
